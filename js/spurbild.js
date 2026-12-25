@@ -18,6 +18,7 @@ export function spurVon(programm) {
         y -= Math.cos(grad * Math.PI / 180) * cm;
         punkte.push([x, y]);
       } else if (s.drin) for (let i = 0; i < (s.mal ?? 12); i++) gehe(s.drin);
+      else if (s.dann) { gehe(s.dann); gehe(s.sonst); } // beides einmal, damit man beides sieht
     }
   };
   gehe(programm);

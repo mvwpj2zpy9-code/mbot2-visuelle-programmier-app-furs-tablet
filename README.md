@@ -1,6 +1,6 @@
 # Roboter-Fahrschule
 
-Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, fahren bis zur Wand, Linie oder Farbe, Schleifen, Licht, Töne und Warten auf Klatschen, Hand oder Joystick, mit Wörtern oder mit Bildern.
+Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, fahren bis zur Wand, Linie oder Farbe, Schleifen, „wenn … sonst“, Licht, Töne und Warten auf Klatschen, Hand oder Joystick, mit Wörtern oder mit Bildern.
 
 ## Benutzen
 
@@ -26,6 +26,20 @@ Der Roboter fährt, bis er sein Ziel selbst bemerkt:
 Kommt nichts, hält er nach 2 Metern an, sagt das in der App und macht mit dem nächsten Block weiter. Steht er schon auf der Linie oder Farbe, sucht er die nächste. Linien und Farben sucht er höchstens mit Tempo „normal“, sonst übersieht er sie. Vor Tischkanten schützt das nicht: Bitte auf dem Boden fahren.
 
 Bei der Probefahrt steht auf dem Übungsplatz nur, was das Programm sucht: Streifen als Vierecke um den Start, in der Reihenfolge des Programms, und außen herum eine Mauer. So ein Viereck könnt ihr auch in echt kleben.
+
+## Wenn … sonst
+
+Der Roboter stellt eine Frage und geht dann einen von zwei Wegen. Den Block gibt es nur mit Wörtern. Beim Fahren steht die Antwort als „Ja“ oder „Nein“ daneben.
+
+| Frage | So beantwortet er sie |
+|---|---|
+| Wand vorne ist | Der Abstand vorne ist kleiner als eingestellt, am Anfang 30 cm. |
+| Linie, Rot, Gelb, Grün, Blau unten ist | Mindestens zwei der vier Sensoren vorne unter dem Roboter sehen die Farbe auf dem Boden. |
+| es 1-mal, 2-mal klatscht | Er horcht bis zu 3 Sekunden. Kommt nichts, heißt die Antwort Nein. |
+
+Die Frage gilt für den Moment, in dem der Block dran ist, und der Roboter steht dabei. Was er vorher überfahren hat, zählt nicht. Darum gehört „wenn“ meist in eine Schleife mit kurzen Strecken: „wiederhole für immer: wenn Wand vorne ist, drehe rechts, sonst fahre 20 cm“. Wer während der Fahrt auf etwas warten will, nimmt „fahre bis“. Streifen auf dem Boden sind am besten so breit wie ein Schritt lang ist.
+
+Fragt ein „wenn“ nach 1-mal und das nächste, direkt danach oder als Erstes im „sonst“, nach 2-mal, gilt für beide dasselbe Klatschen. So geht: einmal klatschen für links, zweimal für rechts.
 
 ## Licht, Ton und „warte bis“
 
@@ -89,4 +103,5 @@ GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pru
 - Das Hochladen aus Bluefy heraus.
 - Licht, Töne, Hand, Joystick und Klatschen. Die Schwelle fürs Klatschen ist geschätzt. Live bringt die App dem Roboter das Horchen erst bei (`HORCHE` in `js/programm.js`). Klappt das nicht, fragt sie die Lautstärke über Bluetooth ab und kann kurze Klatscher verpassen.
 - **Fahre bis**: Bremsweg, Farbnamen des Sensors und ob Stopp die Suche mittendrin beendet. Die Suche läuft auf dem Roboter (`FAHRE_BIS` in `js/programm.js`), live bringt die App sie ihm erst bei. Klappt das nicht, fährt er in kleinen Stücken, und die App misst dazwischen.
+- **Wenn … sonst**: ob der Roboter im Stand sicher misst (`SIEHT`) und ob er ein einzelnes von einem doppelten Klatschen unterscheidet (`EINZELN` in `js/programm.js`).
 - Ob Bluefy beim **Sichern** das Teilen-Menü zeigt.

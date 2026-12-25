@@ -11,7 +11,7 @@ Zwei Gruppen, und jede Änderung muss für beide gehen:
 - Kinder, die flüssig lesen: Wörterblöcke, Zentimeter, Grad.
 - Kinder, die gerade lesen lernen: Bilderblöcke, Felder, Vierteldrehungen, kleine Wörter unter den Bildern.
 
-Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu lesen?
+Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu lesen? Bewusste Ausnahme ist „wenn … sonst“, das gibt es nur mit Wörtern.
 
 ## Entschieden, bitte nicht zurückdrehen
 
@@ -30,7 +30,7 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 - Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Framework. Fremdes liegt fest in `vendor/` und steht in `LIZENZEN.md`.
 - Die App lädt nichts von anderen Servern und schickt nichts weg.
 - Gespeicherte Programme sind das Wertvollste hier. Alte Stände müssen lesbar bleiben: Blocktypen und Feldnamen nicht umbenennen, sonst in `js/speicher.js` umsetzen und testen.
-- Ein neuer Block braucht `js/bloecke.js` (Aussehen, Kasten), `js/programm.js` (Schritt, Kurzfassung, Python), `js/fahrt.js` (live) und Tests. Bewegt er den Roboter, dann auch `js/platz.js` und `js/spurbild.js`. Fragt er etwas am Roboter, dann auch `js/roboter.js`.
+- Ein neuer Block braucht `js/bloecke.js` (Aussehen, Kasten), `js/programm.js` (Schritt, Kurzfassung, Python), `js/fahrt.js` (live) und Tests. Passen andere Blöcke hinein, dann auch `innen()` in `js/programm.js`. Bewegt er den Roboter, dann auch `js/platz.js` und `js/spurbild.js`. Fragt er etwas am Roboter, dann auch `js/roboter.js`.
 - Was schnell reagieren muss (klatschen, anhalten), läuft als Python-Funktion auf dem Roboter, live und hochgeladen dieselbe. Live bringt `lerne()` sie ihm vor der Fahrt bei, und es gibt immer eine Notlösung aus der Ferne. Jede Bewegung braucht ein festes Ende, falls die Verbindung abreißt.
 - Auswahl ohne Zahlen: in Bilderblöcken immer das Kachelfeld (`js/kachelfeld.js`), in Wörterblöcken die Liste, Farben überall als Kacheln. Was wählbar ist, steht in Tabellen in `js/programm.js`. Nur Werte aus diesen Tabellen kommen ins Python.
 - Live nur Python schicken, das sicher keinen Fehler auslöst: Danach antwortet der Roboter nicht mehr, bis er neu in den Live-Modus kommt.

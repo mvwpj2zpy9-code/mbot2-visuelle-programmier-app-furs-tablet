@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import * as P from '../js/protokoll.js';
-import { programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, HORCHE, FAHRE_BIS, LICHT, TON, ZEICHEN, ZIEL } from '../js/programm.js';
+import { programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, HORCHE, FAHRE_BIS, SIEHT, LICHT, TON, ZEICHEN, ZIEL, OB } from '../js/programm.js';
 import { Platz } from '../js/platz.js';
 import { fahreProgramm, Gestoppt } from '../js/fahrt.js';
 import { Speicher } from '../js/speicher.js';
@@ -63,7 +63,7 @@ test('Bilderblöcke: ein Feld sind 20 cm, eine Drehung ist ein Viertel', () => {
 
 // Führt das erzeugte Python mit nachgebauten Robotermodulen wirklich aus.
 // klaenge: [von, bis, wie laut] in Millisekunden. cm und joystick: was die Sensoren
-// der Reihe nach melden, das letzte bleibt.
+// der Reihe nach melden, das letzte bleibt. boden: dasselbe für die Farbe unter ihm.
 const NACHBAU = `
 import sys, types, json
 uhr = 0
@@ -77,11 +77,11 @@ cy = types.ModuleType("cyberpi")
 cy.get_loudness = lambda art: max([3] + [laut for von, bis, laut in klaenge if von <= uhr < bis])
 sys.modules.update(time=ti, cyberpi=cy)
 `;
-function python(programm, max = 12, { klaenge = [], cm = [300], joystick = [false] } = {}) {
+function python(programm, max = 12, { klaenge = [], cm = [300], joystick = [false], boden = ['white'] } = {}) {
   const code = `
 ${NACHBAU}
 log = []
-cms, drueckt = json.loads(sys.argv[2]), json.loads(sys.argv[3])
+cms, drueckt, boden = [json.loads(x) for x in sys.argv[2:5]]
 naechstes = lambda liste: liste.pop(0) if len(liste) > 1 else liste[0]
 class Genug(Exception): pass
 def merke(*a):
@@ -96,13 +96,14 @@ cy.led = types.SimpleNamespace(on=lambda *a: merke("licht", *a))
 cy.audio = types.SimpleNamespace(play_until=lambda t: merke("ton", t), stop=lambda: merke("stumm"))
 cy.controller = types.SimpleNamespace(is_press=lambda k: k == "middle" and naechstes(drueckt))
 bu = types.ModuleType("mbuild"); bu.ultrasonic2 = types.SimpleNamespace(get=lambda i: naechstes(cms))
+bu.quad_rgb_sensor = types.SimpleNamespace(get_color_sta=lambda k, i: naechstes(boden))
 ti.sleep = lambda s: (schlafe(s), merke("sleep", s) if s >= 0.5 else None)
 sys.modules.update(event=ev, mbot2=mb, mbuild=bu)
 exec(sys.stdin.read(), {})
 try: knopf["a"]()
 except Genug: pass
 print(json.dumps(log))`;
-  const werte = [klaenge, cm, joystick].map((w) => JSON.stringify(w));
+  const werte = [klaenge, cm, joystick, boden].map((w) => JSON.stringify(w));
   return JSON.parse(execFileSync('python3', ['-I', '-c', code, ...werte], { input: pythonAus(programm) }));
 }
 
@@ -281,12 +282,109 @@ test('Übungsplatz: Der Roboter findet Wand und Streifen, hält mitten im Feld u
   assert.ok(Math.hypot(...wo()) > 100, 'ohne Mauer fährt er einfach weiter');
 });
 
-test('Unbekannte Auswahl wird abgelehnt und kommt nie ins Python', () => {
-  for (const [typ, feld, wert] of [['licht', 'FARBE', 'pink'], ['bild_ton', 'TON', '"); import os #'], ['warte_bis', 'ZEICHEN', 'constructor'], ['ton', 'TON', undefined], ['bild_fahre_bis', 'ZIEL', 'mond']]) {
-    assert.ok(!istLesbar(stand(b(typ, { [feld]: wert }))), `${typ} ${wert}`);
+// Ein „wenn“ mit zwei Wegen
+const wenn = (ob, dann, sonst, next, ABSTAND = 30) => ({ ...b('wenn', { OB: ob, ABSTAND }, null, next), inputs: { ...(dann && { DANN: { block: dann } }), ...(sonst && { SONST: { block: sonst } }) } });
+const licht = (FARBE, next) => b('licht', { FARBE }, null, next);
+
+test('Klatschen zählen: keins, eins, zwei', () => {
+  const klatsch = (t) => [[t, t + 30, 88], [t + 30, t + 110, 55]];
+  assert.equal(horche([], 0, 3000)[0], 0);
+  const [eins, , , uhr] = horche(klatsch(1000), 0, 3000);
+  assert.equal(eins, 1);
+  assert.ok(uhr > 1850 && uhr < 2000, 'wartet kurz auf ein zweites');
+  assert.equal(horche([...klatsch(1000), ...klatsch(1600)], 0, 3000)[0], 2);
+  assert.equal(horche(klatsch(3300), 0, 3000)[0], 1, 'auch kurz vor Schluss');
+  assert.equal(horche([...klatsch(3200), ...klatsch(3700)], 0, 3000)[0], 2);
+});
+
+test('Sieht er das? Zwei von drei Messungen, zwei von vier Sensoren, ein Ausfall ist kein Ja', () => {
+  const sieht = (was, werte, abstand = 30) => JSON.parse(execFileSync('python3', ['-I', '-c', `
+import sys, types, json
+werte = json.loads(sys.argv[1])
+def lies(*a):
+    if not werte: raise RuntimeError("maximum recursion depth exceeded")
+    return werte.pop(0)
+ti = types.ModuleType("time"); ti.sleep = lambda s: None
+cy = types.ModuleType("cyberpi"); cy.ultrasonic2 = types.SimpleNamespace(get=lies); cy.quad_rgb_sensor = types.SimpleNamespace(get_color_sta=lies)
+sys.modules.update(time=ti, cyberpi=cy, mbuild=None)
+exec(sys.stdin.read())
+print(json.dumps(sieht("${was}", ${abstand})))`, JSON.stringify(werte)], { input: SIEHT }));
+  assert.equal(sieht('wall', [12, 300, 14]), true);
+  assert.equal(sieht('wall', [12, 300, 300]), false);
+  assert.equal(sieht('wall', [30, 30, 30]), false);
+  assert.equal(sieht('wall', [30, 30, 30], 35), true);
+  assert.equal(sieht('wall', [0, 0, 0]), false);
+  const boden = (...farben) => farben.flatMap((f) => [f, f, 'white', 'white']);
+  assert.equal(sieht('red', boden('red', 'red', 'red')), true);
+  assert.equal(sieht('red', boden('red', 'blue', 'blue')), false);
+  assert.equal(sieht('red', Array(3).fill(['white', 'red', 'white', 'white']).flat()), false); // nur einer am Rand
+  assert.equal(sieht('red', ['red', 'red']), null);
+});
+
+test('Wenn … sonst im Python: Wand mit Abstand, Farbe, leere Wege, in Schleifen', () => {
+  const p = programmAus(stand(wenn('wand', licht('rot'), licht('blau'), null, 25)));
+  assert.equal(kurzfassung(p), 'wenn Wand (Licht rot) sonst (Licht blau)');
+  assert.equal(zaehleSchritte(p), 3);
+  assert.deepEqual(python(p, 9, { cm: [24] })[1], ['licht', 255, 0, 0]);
+  assert.deepEqual(python(p, 9, { cm: [26] })[1], ['licht', 0, 0, 255]);
+  // Bei jeder Runde neu gefragt: dreimal Rot, dann nicht mehr
+  const q = programmAus(stand(b('wiederhole', { MAL: 2 }, wenn('rot', b('drehe', { WOHIN: 'rechts', GRAD: 90 }), null, b('fahre', { WOHIN: 'vor', CM: 5 })))));
+  assert.equal(kurzfassung(q), '2 × (wenn Rot (90° rechts), 5 cm vor)');
+  assert.deepEqual(python(q, 9, { boden: [...Array(12).fill('red'), 'white'] }), [['turn', 90, 50], ['straight', 5, 50], ['straight', 5, 50], ['stop', 'ALL']]);
+  const leer = programmAus(stand(wenn('linie', null, licht('rot'))));
+  assert.equal(kurzfassung(leer), 'wenn Linie (nichts) sonst (Licht rot)');
+  assert.deepEqual(python(leer, 9, { boden: ['black'] }), [['licht', 0, 0, 0], ['stop', 'ALL']]);
+  assert.match(pythonAus(leer), /def sieht\(/);
+  assert.doesNotMatch(pythonAus(leer), /horche|fahre_bis|warte_bis/);
+  assert.ok(!tutWas(programmAus(stand(wenn('wand')))) && tutWas(p) && tutWas(leer));
+  assert.deepEqual(zieleIn(programmAus(stand(wenn('rot', b('fahre_bis', { ZIEL: 'wand', ABSTAND: 10 }), wenn('klatsch1', null, wenn('blau')))))), ['rot', 'wand', 'blau']);
+  assert.ok(istLesbar(stand(wenn('wand', licht('rot')))) && !istLesbar(stand(wenn('mond', licht('rot')))) && !istLesbar(stand(wenn('wand', licht('mond')))));
+});
+
+test('Wenn es klatscht: 1-mal und 2-mal nacheinander oder im „sonst“ hören dasselbe Klatschen', () => {
+  const einmal = [[1000, 1030, 88]], zweimal = [...einmal, [1400, 1430, 88]];
+  const lauf = (programm, klaenge) => python(programm, 20, { klaenge }).filter(([was, ...rgb]) => was === 'licht' && rgb.some(Boolean)).map(([, r, g]) => (r ? 'rot' : g ? 'gruen' : 'blau'));
+  const drin = programmAus(stand(wenn('klatsch1', licht('rot'), wenn('klatsch2', licht('blau'), licht('gruen')))));
+  const danach = programmAus(stand(wenn('klatsch2', licht('blau'), null, wenn('klatsch1', licht('rot'), null))));
+  for (const p of [drin, danach]) {
+    assert.deepEqual(lauf(p, einmal), ['rot']);
+    assert.deepEqual(lauf(p, zweimal), ['blau']);
+    assert.equal(pythonAus(p).match(/= horche\(/g).length, 1);
   }
-  for (const [typ, feld, tabelle] of [['licht', 'FARBE', LICHT], ['ton', 'TON', TON], ['warte_bis', 'ZEICHEN', ZEICHEN], ['bild_fahre_bis', 'ZIEL', ZIEL]]) {
-    for (const wert of Object.keys(tabelle)) assert.ok(istLesbar(stand(b(typ, { [feld]: wert }))));
+  assert.deepEqual(lauf(drin, []), ['gruen']);
+  assert.deepEqual(lauf(danach, []), []);
+  // Allein gefragt, geht es beim ersten Klatschen sofort los. Zweimal dieselbe Frage heißt zweimal horchen.
+  const horcht = (p) => { const n = []; JSON.stringify(p, (k, w) => { if (k === 'horcht') n.push(w); return w; }); return n; };
+  assert.deepEqual(horcht(programmAus(stand(wenn('klatsch1', licht('rot'), null, wenn('klatsch1', licht('rot')))))), [1, 1]);
+  assert.deepEqual(horcht(programmAus(stand(wenn('klatsch1', licht('rot'), null, licht('blau', wenn('klatsch2', licht('rot'))))))), [1, 2]);
+  assert.deepEqual(horcht(drin), [null, 0]);
+  // Hat das „sonst“ das Klatschen schon verbraucht, hört das nächste „wenn“ neu hin.
+  const drei = programmAus(stand(wenn('klatsch1', null, wenn('klatsch2', licht('rot')), wenn('klatsch2', licht('blau')))));
+  assert.deepEqual([drei[0].horcht, drei[0].sonst[0].horcht, drei[1].horcht], [0, null, 2]);
+});
+
+test('Wenn am Bildschirm: Der Roboter weicht der Mauer aus und dreht auf dem Streifen', async () => {
+  const platz = Object.assign(Object.create(Platz.prototype), { zeichne() {}, bewege: async (_, __, setze) => setze(1) });
+  const fahre = async (ob, runden, cm, klatscher = []) => {
+    const programm = programmAus(stand(b('wiederhole', { MAL: runden }, wenn(ob, b('drehe', { WOHIN: 'rechts', GRAD: 90 }), b('fahre', { WOHIN: 'vor', CM: cm })))));
+    platz.stelleAuf(programm);
+    const antworten = [];
+    await fahreProgramm(programm, { platz, signal: new AbortController().signal, lausche: async (n) => { assert.equal(n, 1); return klatscher.shift(); }, beiRunde: (r) => { if (r.at(-1)?.ja !== undefined) antworten.push(r.at(-1).ja ? 'j' : 'n'); } });
+    return [antworten.join(''), Math.round(platz.x), Math.round(platz.y) + 0, platz.grad];
+  };
+  assert.deepEqual(await fahre('wand', 4, 20), ['nnjn', 20, -40, 90]);
+  assert.deepEqual(await fahre('rot', 4, 20), ['nnjn', 20, -40, 90]);
+  assert.deepEqual(await fahre('klatsch1', 3, 20, [0, 1, 0]), ['njn', 20, -20, 90]);
+  // Das Bild der Spur zeigt beide Wege.
+  assert.deepEqual(spurVon(programmAus(stand(b('immer', {}, wenn('wand', b('drehe', { WOHIN: 'rechts', GRAD: 90 }), b('fahre', { WOHIN: 'vor', CM: 20 })))))).slice(0, 5).map((p) => p.map((n) => Math.round(n) + 0)), [[0, 0], [20, 0], [20, 20], [0, 20], [0, 0]]);
+});
+
+test('Unbekannte Auswahl wird abgelehnt und kommt nie ins Python', () => {
+  for (const [typ, feld, wert] of [['licht', 'FARBE', 'pink'], ['bild_ton', 'TON', '"); import os #'], ['warte_bis', 'ZEICHEN', 'constructor'], ['ton', 'TON', undefined], ['bild_fahre_bis', 'ZIEL', 'mond'], ['wenn', 'OB', 'mond']]) {
+    assert.ok(!istLesbar(stand(b(typ, { [feld]: wert, ABSTAND: 30 }))), `${typ} ${wert}`);
+  }
+  for (const [typ, feld, tabelle] of [['licht', 'FARBE', LICHT], ['ton', 'TON', TON], ['warte_bis', 'ZEICHEN', ZEICHEN], ['bild_fahre_bis', 'ZIEL', ZIEL], ['wenn', 'OB', OB]]) {
+    for (const wert of Object.keys(tabelle)) assert.ok(istLesbar(stand(b(typ, { [feld]: wert, ABSTAND: 30 }))));
   }
 });
 

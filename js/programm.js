@@ -50,6 +50,21 @@ export const SUCHWEITE = 200; // cm: So weit fährt er höchstens, wenn nichts k
 // Schneller übersieht der Roboter eine Linie von 2 cm.
 export const suchtempo = (ziel, tempo) => (ZIEL[ziel].sieht ? Math.min(tempo, TEMPO.normal) : tempo);
 
+// Worauf „wenn“ achtet: was er vor oder unter sich sieht (wie in ZIEL) und Klatschen.
+export const OB = {
+  wand: { satz: 'Wand vorne ist', kurz: 'Wand' },
+  linie: { satz: 'Linie unten ist', kurz: 'Linie' },
+  rot: { satz: 'Rot unten ist', kurz: 'Rot' },
+  gelb: { satz: 'Gelb unten ist', kurz: 'Gelb' },
+  gruen: { satz: 'Grün unten ist', kurz: 'Grün' },
+  blau: { satz: 'Blau unten ist', kurz: 'Blau' },
+  klatsch1: { satz: 'es 1-mal klatscht', kurz: '1 × Klatschen', mal: 1 },
+  klatsch2: { satz: 'es 2-mal klatscht', kurz: '2 × Klatschen', mal: 2 },
+};
+// cm: So nah ist die Wand „da“. Wer in Feldern von 20 cm fährt, hält damit noch vor ihr.
+export const WAND_NAH = 30;
+export const LAUSCHEN = 3000; // ms: So lange wartet „wenn“ auf ein Klatschen.
+
 const aus = (tabelle, wert) => {
   if (!Object.hasOwn(tabelle, wert)) throw new Error(`Unbekannte Auswahl: ${wert}`);
   return wert;
@@ -59,7 +74,7 @@ const zahl = (block, feld) => Number(block.fields[feld]);
 
 function schritt(block) {
   const { id, type } = block;
-  const drin = () => kette(block.inputs?.DRIN?.block);
+  const drin = (name = 'DRIN') => kette(block.inputs?.[name]?.block);
   switch (type) {
     case 'fahre': return { id, tut: 'fahre', cm: zahl(block, 'CM') * (block.fields.WOHIN === 'zurueck' ? -1 : 1) };
     case 'drehe': return { id, tut: 'drehe', grad: zahl(block, 'GRAD') * (block.fields.WOHIN === 'links' ? -1 : 1) };
@@ -74,6 +89,7 @@ function schritt(block) {
     case 'bild_wiederhole':
     case 'wiederhole': return { id, tut: 'wiederhole', mal: zahl(block, 'MAL'), drin: drin() };
     case 'immer': return { id, tut: 'immer', drin: drin() };
+    case 'wenn': return { id, tut: 'wenn', ob: aus(OB, block.fields.OB), abstand: zahl(block, 'ABSTAND'), dann: drin('DANN'), sonst: drin('SONST') };
     case 'bild_licht':
     case 'licht': return { id, tut: 'licht', farbe: aus(LICHT, block.fields.FARBE) };
     case 'bild_ton':
@@ -90,17 +106,42 @@ function kette(block) {
   return schritte;
 }
 
+// Die Schritte in einer Schleife oder einem „wenn“. undefined: Da passt nichts hinein.
+const innen = (s) => s.drin ?? (s.dann && [...s.dann, ...s.sonst]);
+
+const klatscht = (s) => OB[s.ob]?.mal;
+
+// Fragt ein „wenn“ nach 1-mal und das nächste (danach oder im „sonst“) nach 2-mal, gilt
+// für beide dasselbe Klatschen. Sonst wäre es beim zweiten schon vorbei.
+// horcht: 1 oder 2: bis es so oft geklatscht hat. 0: zählen. null: Es gilt, was der davor
+// gehört hat. davor: das „wenn“, zu dem diese Schritte das „sonst“ sind.
+function hoertZusammen(schritte, davor = null) {
+  for (const s of schritte) {
+    const mal = klatscht(s);
+    const zweites = Boolean(mal && davor && klatscht(davor) !== mal);
+    if (mal) s.horcht = zweites ? null : mal;
+    if (zweites) davor.horcht = 0;
+    davor = null;
+    if (s.drin) hoertZusammen(s.drin);
+    if (!s.dann) continue;
+    hoertZusammen(s.dann);
+    hoertZusammen(s.sonst, mal && !zweites ? s : null);
+    if (mal && !zweites && s.horcht && !kommtVor(innen(s), klatscht)) davor = s;
+  }
+  return schritte;
+}
+
 // stand: was Blockly beim Speichern liefert. Nur was unter "Start" hängt, zählt.
 export function programmAus(stand) {
   const start = stand?.blocks?.blocks?.find((b) => b.type === 'start');
-  return kette(start?.next?.block);
+  return hoertZusammen(kette(start?.next?.block));
 }
 
 // Kann diese App mit dem Stand etwas anfangen? Auch lose Blöcke zählen, denn der
 // Editor öffnet ein Programm nur ganz oder gar nicht.
 export function istLesbar(stand) {
   const zahlenStimmen = (schritte) => schritte.every((s) =>
-    Object.values(s).every((w) => typeof w !== 'number' || Math.abs(w) <= 1000) && zahlenStimmen(s.drin ?? []));
+    Object.values(s).every((w) => typeof w !== 'number' || Math.abs(w) <= 1000) && zahlenStimmen(innen(s) ?? []));
   try {
     const bloecke = stand.blocks?.blocks ?? [];
     return bloecke.every((b) => zahlenStimmen(kette(b.type === 'start' ? b.next?.block : b)));
@@ -108,19 +149,21 @@ export function istLesbar(stand) {
 }
 
 export const zaehleSchritte = (programm) =>
-  programm.reduce((n, s) => n + 1 + (s.drin ? zaehleSchritte(s.drin) : 0), 0);
+  programm.reduce((n, s) => n + 1 + zaehleSchritte(innen(s) ?? []), 0);
 
-// Gibt es irgendwo, auch in Schleifen, einen Schritt, auf den das passt?
-export const kommtVor = (programm, passt) => programm.some((s) => (s.drin ? kommtVor(s.drin, passt) : passt(s)));
+// Gibt es irgendwo, auch in Schleifen und „wenn“, einen Schritt, auf den das passt?
+export function kommtVor(programm, passt) {
+  return programm.some((s) => passt(s) || kommtVor(innen(s) ?? [], passt));
+}
 
-// Alle Ziele von „fahre bis“, jedes einmal, in der Reihenfolge des Programms
+// Alles, was „fahre bis“ und „wenn“ suchen, jedes einmal, in der Reihenfolge des Programms
 export function zieleIn(programm) {
-  const alle = (schritte) => schritte.flatMap((s) => (s.drin ? alle(s.drin) : s.ziel ?? []));
-  return [...new Set(alle(programm))];
+  const alle = (schritte) => schritte.flatMap((s) => [s.ziel ?? s.ob, ...alle(innen(s) ?? [])]);
+  return [...new Set(alle(programm))].filter((z) => ZIEL[z]);
 }
 
 // Gibt es etwas zu sehen oder zu hören? Tempo und Warten allein sind noch kein Programm.
-export const tutWas = (programm) => kommtVor(programm, (s) => s.tut !== 'tempo' && s.tut !== 'warte');
+export const tutWas = (programm) => kommtVor(programm, (s) => !innen(s) && s.tut !== 'tempo' && s.tut !== 'warte');
 
 // Kurzfassung für die Versionsliste: "4 × (30 cm vor, 90° rechts)"
 export function kurzfassung(programm) {
@@ -137,6 +180,7 @@ export function kurzfassung(programm) {
       case 'ton': return `Ton ${TON[s.ton].wort}`;
       case 'warte_bis': return `warten auf ${ZEICHEN[s.zeichen].mal === 2 ? '2 × Klatschen' : ZEICHEN[s.zeichen].wort}`;
       case 'wiederhole': return `${s.mal} × (${kurzfassung(s.drin)})`;
+      case 'wenn': return `wenn ${OB[s.ob].kurz} (${s.dann.length ? kurzfassung(s.dann) : 'nichts'})${s.sonst.length ? ` sonst (${kurzfassung(s.sonst)})` : ''}`;
       default: return `immer (${kurzfassung(s.drin)})`;
     }
   }).join(', ');
@@ -146,11 +190,13 @@ export function kurzfassung(programm) {
 
 export const HAND = 20; // cm: So nah muss die Hand sein. Unter 5 cm sieht der Sensor sie nicht mehr.
 export const LAUT = 45; // So viel lauter als die Ruhe im Raum ist ein Klatschen (0 bis 100, Reden bis etwa 18).
+export const EINZELN = 900; // ms: Kommt danach kein zweites Klatschen, war es ein einzelnes.
 export const KNUEPPEL = 'any([cyberpi.controller.is_press(k) for k in ("up", "down", "left", "right", "middle")])';
 
 // Horcht, bis es mal-mal geklatscht hat, höchstens ms Millisekunden. Läuft auf dem
 // Roboter, denn ein Klatschen ist kürzer als eine Frage über Bluetooth. Erst klingen
 // die Motoren aus, dann misst er die Ruhe. Gibt [Klatscher, lautester Wert, Ruhe].
+// mal = 0: zählt bis zwei. Kommt nach EINZELN keins mehr, war es eins.
 export const HORCHE = `def horche(mal, ms=None, ruhe=None):
     import time
     import cyberpi
@@ -170,12 +216,14 @@ export const HORCHE = `def horche(mal, ms=None, ruhe=None):
         hoch = max(hoch, x)
         if leise and x > ruhe + ${LAUT}:
             zahl += 1
-            if zahl == mal:
+            if zahl == (mal or 2):
                 break
             zuletzt = time.ticks_ms()
             leise = False
         elif x < ruhe + 20 and seit(zuletzt) > 80:
             leise = True
+        if zahl and not mal and seit(zuletzt) > ${EINZELN}:
+            break
         if zahl and seit(zuletzt) > 1500:
             zahl = 0
         time.sleep(0.005)
@@ -242,6 +290,35 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}):
     return gefunden
 `;
 
+// Sieht er das gerade? Im Stand gemessen: Kurz warten, bis die Sensoren nachgekommen sind,
+// dann müssen zwei von drei Messungen stimmen. None, wenn ein Sensor nicht antwortet.
+export const SIEHT = `def sieht(was, abstand=${WAND_NAH}):
+    import time
+    import cyberpi
+    treffer = 0
+    try:
+        try:
+            import mbuild as sensoren
+        except ImportError:
+            sensoren = cyberpi
+        time.sleep(0.2)
+        for i in range(3):
+            if was == "wall":
+                da = 0 < sensoren.ultrasonic2.get(1) < abstand
+            else:
+                zahl = 0
+                for k in ("L2", "L1", "R1", "R2"):
+                    if sensoren.quad_rgb_sensor.get_color_sta(k, 1) == was:
+                        zahl += 1
+                da = zahl > 1
+            if da:
+                treffer += 1
+            time.sleep(0.05)
+    except Exception:
+        return None
+    return treffer > 1
+`;
+
 // Erst loslassen, dann neu: Sonst gälte ein langer Druck gleich für zwei Blöcke.
 const WARTE_BIS = `def warte_bis(da):
     while da():
@@ -254,6 +331,17 @@ function warteZeile(zeichen) {
   const { mal } = ZEICHEN[zeichen];
   if (mal) return `horche(${mal})`;
   return `warte_bis(lambda: ${zeichen === 'hand' ? `0 < mbuild.ultrasonic2.get(1) < ${HAND}` : KNUEPPEL})`;
+}
+
+// Bei horcht = null gilt noch, was das „wenn“ davor gehört hat.
+function wennZeilen(s, einruecken) {
+  const mal = klatscht(s), farbe = ZIEL[s.ob]?.sieht;
+  const frage = mal ? `gehoert == ${mal}` : farbe ? `sieht("${farbe}")` : `sieht("wall", ${s.abstand})`;
+  return [
+    ...(mal && s.horcht !== null ? [`gehoert = horche(${s.horcht}, ${LAUSCHEN})[0]`] : []),
+    `if ${frage}:`, ...einruecken(s.dann.length ? zeilen(s.dann) : ['pass']),
+    ...(s.sonst.length ? ['else:', ...einruecken(zeilen(s.sonst))] : []),
+  ];
 }
 
 function zeilen(programm) {
@@ -269,6 +357,7 @@ function zeilen(programm) {
       case 'ton': return [`cyberpi.audio.play_until("${TON[s.ton].klang}")`];
       case 'warte_bis': return [warteZeile(s.zeichen)];
       case 'wiederhole': return [`for runde in range(${s.mal}):`, ...einruecken(s.drin.length ? zeilen(s.drin) : ['pass'])];
+      case 'wenn': return wennZeilen(s, einruecken);
       // Die kleine Pause lässt dem Roboter Zeit, auf Taste B zu hören.
       default: return ['while True:', ...einruecken([...zeilen(s.drin), 'time.sleep(0.02)'])];
     }
@@ -281,7 +370,7 @@ function zeilen(programm) {
 export function pythonAus(programm) {
   const ablauf = zeilen(programm);
   const braucht = (wort) => ablauf.some((z) => z.includes(wort));
-  const hilfen = [braucht('fahre_bis(') && FAHRE_BIS, braucht('horche(') && HORCHE, braucht('warte_bis(') && WARTE_BIS].filter(Boolean);
+  const hilfen = [braucht('fahre_bis(') && FAHRE_BIS, braucht('sieht(') && SIEHT, braucht('horche(') && HORCHE, braucht('warte_bis(') && WARTE_BIS].filter(Boolean);
   const dunkel = braucht('.led.') ? ['cyberpi.led.on(0, 0, 0)'] : [], stumm = braucht('.audio.') ? ['cyberpi.audio.stop()'] : [];
   const rein = (z) => z.map((zeile) => `    ${zeile}\n`).join('');
   return `import time

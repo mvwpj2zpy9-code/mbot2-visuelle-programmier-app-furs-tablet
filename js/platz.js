@@ -63,6 +63,15 @@ export class Platz {
     return weg <= SUCHWEITE;
   }
 
+  // Antwortet wie der echte Roboter auf „wenn“.
+  async sieht(ziel, abstand, signal) {
+    await schlafe(400, signal);
+    if (ziel === 'wand') return this.bisViereck(this.mauer) - BUG < abstand - 0.01;
+    const [dx, dy] = this.richtung(), { innen, breit } = this.streifen.find((s) => s.ziel === ziel);
+    const ab = Math.max(Math.abs(this.x + dx * UNTEN), Math.abs(this.y + dy * UNTEN));
+    return ab > innen - 0.5 && ab < innen + breit + 0.5;
+  }
+
   richtung(sinn = 1) {
     const w = (this.grad * Math.PI) / 180;
     return [Math.sin(w) * sinn, -Math.cos(w) * sinn];

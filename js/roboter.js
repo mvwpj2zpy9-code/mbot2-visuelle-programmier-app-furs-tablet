@@ -4,7 +4,7 @@ import {
   DIENST, SCHREIBEN, LESEN, LADE_MODUS, LIVE_MODUS, VORBEREITEN, NEUSTART,
   AUSWERTEN, AUSFUEHREN, SOFORT, skript, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, Leser,
 } from './protokoll.js';
-import { LICHT, TON, ZEICHEN, ZIEL, SUCHWEITE, HAND, LAUT, KNUEPPEL, HORCHE, FAHRE_BIS, suchtempo, kommtVor } from './programm.js';
+import { LICHT, TON, ZEICHEN, ZIEL, OB, SUCHWEITE, HAND, LAUT, EINZELN, KNUEPPEL, HORCHE, FAHRE_BIS, SIEHT, suchtempo, kommtVor } from './programm.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -18,6 +18,12 @@ export class RoboterFehler extends Error {
     this.grund = grund; // kein-bluetooth | abgebrochen | nicht-gefunden | keine-antwort | getrennt | gestoppt
   }
 }
+
+// Eine Messung aus der Ferne: wie viele der vier Sensoren unten die Farbe sehen oder,
+// ohne Farbe, wie viele Zentimeter vorne frei sind
+const messung = (farbe) => (farbe
+  ? `sum([cyberpi.quad_rgb_sensor.get_color_sta(k,1)=="${farbe}" for k in ("L2","L1","R1","R2")])`
+  : 'cyberpi.ultrasonic2.get(1)');
 
 export class Roboter {
   // zustand: getrennt | verbinde | bereit | laedt
@@ -228,19 +234,30 @@ export class Roboter {
     // Notlösung: kleine Stücke fahren und dazwischen über Bluetooth messen. Einfach losfahren
     // darf die App nicht: Reißt die Verbindung ab, hielte den Roboter niemand mehr an.
     const stueck = sieht ? 2 : 5;
-    const messung = sieht
-      ? `sum([cyberpi.quad_rgb_sensor.get_color_sta(k,1)=="${sieht}" for k in ("L2","L1","R1","R2")])`
-      : 'cyberpi.ultrasonic2.get(1)';
     let frei = !sieht;
     for (let weg = 0; ; weg += stueck) {
       if (signal.aborted) throw new RoboterFehler('gestoppt');
-      const x = await this.miss(messung);
+      const x = await this.miss(messung(sieht));
       const da = sieht ? x > 1 : x > 0 && x < abstand + stueck / 2;
       if (da && frei) return true;
       frei ||= !da;
       if (weg >= SUCHWEITE) return false;
       await this.fahre(stueck, tempo);
     }
+  }
+
+  // Sieht er das gerade vor oder unter sich?
+  async sieht(ziel, abstand) {
+    const { sieht } = ZIEL[ziel];
+    if (this.kann.sieht) {
+      const da = await this.miss(`cyberpi.sieht("${sieht ?? 'wall'}",${abstand})`);
+      if (typeof da === 'boolean') return da;
+      this.kann.sieht = false;
+      this.protokolliere('sieht: Ein Sensor antwortet nicht');
+    }
+    await pause(200); // Der Abstand kommt etwas verzögert.
+    const x = await this.miss(messung(sieht));
+    return sieht ? x > 1 : x > 0 && x < abstand;
   }
 
   akku() { return this.frage('cyberpi.get_battery()'); }
@@ -276,8 +293,9 @@ export class Roboter {
   // jetzt. Mitten in der Fahrt würde er zum Beispiel das erste Klatschen verpassen.
   async bereite(programm) {
     if (this.leuchtet) await this.licht('aus');
-    if (kommtVor(programm, (s) => ZEICHEN[s.zeichen]?.mal)) await this.lerne('horche', HORCHE);
+    if (kommtVor(programm, (s) => ZEICHEN[s.zeichen]?.mal || OB[s.ob]?.mal)) await this.lerne('horche', HORCHE);
     if (kommtVor(programm, (s) => s.tut === 'fahre_bis')) await this.lerne('fahre_bis', FAHRE_BIS);
+    if (kommtVor(programm, (s) => ZIEL[s.ob])) await this.lerne('sieht', SIEHT);
   }
 
   licht(farbe) {
@@ -328,27 +346,34 @@ export class Roboter {
     if (!this.kann[name]) this.protokolliere(`${name} klappt nur aus der Ferne`);
   }
 
-  async horche(mal, signal, beiWert) {
+  // Gibt zurück, wie oft es geklatscht hat. mal = 0: zählt bis zwei. Nach ms ohne
+  // Klatschen ist Schluss.
+  async horche(mal, signal, beiWert, ms = Infinity) {
+    const anfang = Date.now();
     let ruhe = null, zahl = 0, leise = true, zuletzt = 0;
     for (;;) {
       if (signal.aborted) throw new RoboterFehler('gestoppt');
+      const rest = ms - (Date.now() - anfang);
+      if (!zahl && rest <= 0) return 0;
       if (this.kann.horche) {
-        const fenster = 1200;
+        const fenster = Math.min(1200, rest);
         const [gehoert, hoch, still] = await this.miss(`cyberpi.horche(${mal}, ${fenster}, ${ruhe ?? 'None'})`, fenster + 5000);
         ruhe = still;
-        beiWert(gehoert >= mal ? 1 : Math.min(0.95, Math.max(0, (hoch - ruhe) / LAUT)));
-        if (gehoert >= mal) return;
+        const genug = gehoert >= (mal || 1);
+        beiWert(genug ? 1 : Math.min(0.95, Math.max(0, (hoch - ruhe) / LAUT)));
+        if (genug) return gehoert;
         continue;
       }
       // Notlösung: jede Messung einzeln über Bluetooth. Kurze Klatscher gehen dabei verloren.
       const x = await this.miss('cyberpi.get_loudness("maximum")');
       ruhe = Math.min(ruhe ?? 40, x);
       beiWert(Math.min(1, (x - ruhe) / LAUT));
+      if (zahl && !mal && Date.now() - zuletzt > EINZELN) return zahl;
       if (zahl && Date.now() - zuletzt > 1500) zahl = 0;
       if (x < ruhe + 20) leise = true;
       else if (leise && x > ruhe + LAUT) {
         leise = false; zuletzt = Date.now();
-        if (++zahl === mal) return;
+        if (++zahl === (mal || 2)) return zahl;
       }
     }
   }

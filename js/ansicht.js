@@ -16,6 +16,9 @@ export function kopfzeile(block) {
   return { rechts: ort(letztes).x + letztes.getSize().width + 16, mitte: ort(erstes).y + erstes.getSize().height / 2 };
 }
 
+// Eine Schleife oder ein „wenn“? Neben der ersten Zeile hängt dort beim Fahren ein Schild.
+const umfasst = (block) => Boolean(block.getInput('DRIN') ?? block.getInput('DANN'));
+
 // Wie weit man schieben muss, damit von–bis in 0–sicht liegt.
 function schiebe(von, bis, sicht) {
   if (bis - von > sicht) return 0;
@@ -69,7 +72,7 @@ export class Ansicht {
     this.dran = null;
     const teile = this.flaeche.getBlocksByType('start')[0].getDescendants(false).flatMap((b) => {
       const { x, y } = b.getRelativeToSurfaceXY();
-      const schleife = b.getInput('DRIN');
+      const schleife = umfasst(b);
       const block = { left: x, top: y, right: x + (schleife ? kopfzeile(b).rechts : b.width), bottom: y + b.height };
       return schleife ? [block, { left: x, top: y, right: block.right + SCHILD, bottom: y + 64 }] : [block];
     });
@@ -101,7 +104,7 @@ export class Ansicht {
     if (!block || this.uhr || this.vonHand) return;
     const { x, y } = block.getRelativeToSurfaceXY();
     const lage = this.#lage();
-    const r = { left: x, top: y, right: x + block.width, bottom: y + block.height };
+    const r = { left: x, top: y, right: x + block.width, bottom: y + (umfasst(block) ? 64 : block.height) };
     if (this.#frei(r, lage)) return;
     const { breit, hoch, stopp } = this.#sicht();
     const p = this.#inPunkten(r, lage);

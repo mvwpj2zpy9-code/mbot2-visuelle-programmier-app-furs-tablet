@@ -170,6 +170,11 @@ progress::-webkit-progress-value { background: var(--gelb); }
 #warten .da { color: #0e7a3c; stroke-width: 3; }
 #pegel { height: 18px; border-radius: 9px; }
 #pegel::-webkit-progress-value { background: var(--ampel); }
+@media (max-width: 599px) { /* Mit Balken wird die Karte höher und läge sonst auf dem Roboter. */
+  #warten:enabled:has(#pegel:not([hidden])) { padding-block: 8px 10px; }
+  #warten:enabled:has(#pegel:not([hidden])) svg { width: 40px; height: 40px; }
+  #warten:enabled #pegel { height: 12px; margin-top: 6px; }
+}
 @media (prefers-reduced-motion: no-preference) {
   #warten:enabled { animation: ruft 1.1s ease-in-out infinite alternate; }
   @keyframes ruft { to { transform: scale(1.05); } }
@@ -199,6 +204,8 @@ progress::-webkit-progress-value { background: var(--gelb); }
 /* In welcher Runde die Schleife ist */
 .runde { pointer-events: none; }
 .runde rect { fill: var(--gelb); }
+.runde.ja rect { fill: #7ad795; }
+.runde.nein rect { fill: #ffc2ba; }
 .runde text { fill: var(--tinte); font: 600 19px Fredoka, sans-serif; }
 @media (prefers-reduced-motion: no-preference) {
   .runde .neu { transform-origin: 0 0; animation: neue-runde .25s ease-out; }

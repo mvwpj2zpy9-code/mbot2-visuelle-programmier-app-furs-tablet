@@ -5,7 +5,7 @@ import { Ansicht, kopfzeile } from './ansicht.js';
 import { Bildfeld } from './bildfeld.js';
 import { blockmenue } from './blockmenue.js';
 import { Kachelfeld } from './kachelfeld.js';
-import { LICHT, TON, ZEICHEN, ZIEL, ABSTAND } from './programm.js';
+import { LICHT, TON, ZEICHEN, ZIEL, OB, ABSTAND, WAND_NAH } from './programm.js';
 import { Zahlenfeld, stufen } from './zahlenrad.js';
 
 const { Blockly } = globalThis;
@@ -79,13 +79,15 @@ block('drehe', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField(zahl(90, KLEIN, [15, 360, 5], [36, 324, 36]), 'GRAD')
   .appendField('Grad'));
 
-// Nur zur Wand kann man Abstand halten.
-block('fahre_bis', FARBEN.fahren, (b) => {
-  const ziel = auswahl(...Object.entries(ZIEL).map(([wert, { satz }]) => [satz, wert]));
-  b.appendDummyInput().appendField('fahre bis').appendField(ziel, 'ZIEL');
-  const abstand = b.appendDummyInput().appendField('Abstand').appendField(zahl(ABSTAND, [10, 60, 5]), 'ABSTAND').appendField('cm');
-  ziel.setValidator((neu) => { abstand.setVisible(neu === 'wand'); });
-});
+// Eine Auswahl aus Sätzen und darunter der Abstand: Den gibt es nur zur Wand.
+function mitAbstand(b, wort, feld, tabelle, vorAbstand, cm) {
+  const wahl = auswahl(...Object.entries(tabelle).map(([wert, { satz }]) => [satz, wert]));
+  b.appendDummyInput().appendField(wort).appendField(wahl, feld);
+  const abstand = b.appendDummyInput().appendField(vorAbstand).appendField(cm, 'ABSTAND').appendField('cm');
+  wahl.setValidator((neu) => { abstand.setVisible(neu === 'wand'); });
+}
+
+block('fahre_bis', FARBEN.fahren, (b) => mitAbstand(b, 'fahre bis', 'ZIEL', ZIEL, 'Abstand', zahl(ABSTAND, [10, 60, 5])));
 
 block('tempo', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField('Tempo')
@@ -121,6 +123,14 @@ block('immer', FARBEN.schleifen, (b) => {
   b.appendStatementInput('DRIN');
 }, { ende: true });
 
+// Nur mit Wörtern: Zwei Wege auf einmal zu denken, kommt nach den Bilderblöcken.
+block('wenn', FARBEN.schleifen, (b) => {
+  mitAbstand(b, 'wenn', 'OB', OB, 'näher als', zahl(WAND_NAH, [10, 100, 5]));
+  b.appendStatementInput('DANN');
+  b.appendDummyInput().appendField('sonst');
+  b.appendStatementInput('SONST');
+});
+
 // Dieselben Blöcke als Bilder: Felder statt Zentimeter, Vierteldrehung statt Grad.
 const bildblock = (name, wort, farbe, mehr = () => {}) => block(`bild_${name}`, farbe, (b) => {
   mehr(b, b.appendDummyInput().appendField(new Bildfeld(name, wort)));
@@ -153,6 +163,7 @@ const KASTEN = {
     { kind: 'block', type: 'fahre_bis' },
     { kind: 'block', type: 'wiederhole' },
     { kind: 'block', type: 'immer' },
+    { kind: 'block', type: 'wenn' },
     { kind: 'block', type: 'licht' },
     { kind: 'block', type: 'ton' },
     { kind: 'block', type: 'warte_bis' },
@@ -272,8 +283,9 @@ export function hebeHervor(flaeche, id = null) {
   flaeche.ansicht.folge(id && flaeche.getBlockById(id));
 }
 
-// Hängt an jede laufende Schleife ein Schild mit ihrer Runde, rechts neben
-// ihre erste Zeile: Dort liegt nie ein anderer Block. Leere Liste: keins.
+// Hängt an jede laufende Schleife ein Schild mit ihrer Runde und an jedes „wenn“ eins
+// mit seiner Antwort, rechts neben die erste Zeile: Dort liegt nie ein anderer Block.
+// Leere Liste: keins.
 export function zeigeRunden(flaeche, runden = []) {
   const svg = (name, werte, eltern) => Blockly.utils.dom.createSvgElement(name, werte, eltern);
   const alt = new Map();
@@ -282,16 +294,16 @@ export function zeigeRunden(flaeche, runden = []) {
     schild.remove();
   }
   const schmal = flaeche.getInjectionDiv().clientWidth < 450;
-  for (const { id, runde, von } of runden) {
+  for (const { id, runde, von, ja } of runden) {
     const block = flaeche.getBlockById(id);
     if (!block) continue;
     const { rechts, mitte } = kopfzeile(block);
-    const schild = svg('g', { class: 'runde', transform: `translate(${rechts + 10}, ${mitte})` }, block.getSvgRoot());
+    const schild = svg('g', { class: `runde ${ja === undefined ? '' : ja ? 'ja' : 'nein'}`, transform: `translate(${rechts + 10}, ${mitte})` }, block.getSvgRoot());
     schild.dataset.block = id;
     const innen = svg('g', {}, schild);
     const tafel = svg('rect', { y: -21, height: 42, rx: 21 }, innen);
     const text = svg('text', { x: 14, y: 7 }, innen);
-    text.textContent = schmal ? `${runde}${von ? `/${von}` : ''}` : `Runde ${runde}${von ? ` von ${von}` : ''}`;
+    text.textContent = ja !== undefined ? (ja ? 'Ja' : 'Nein') : schmal ? `${runde}${von ? `/${von}` : ''}` : `Runde ${runde}${von ? ` von ${von}` : ''}`;
     tafel.setAttribute('width', text.getComputedTextLength() + 28);
     if (alt.get(id) !== text.textContent) innen.classList.add('neu');
   }

@@ -1,7 +1,7 @@
 // Führt ein Programm Schritt für Schritt aus: immer auf dem Übungsplatz am
 // Bildschirm und, wenn einer verbunden ist, gleichzeitig mit dem Roboter.
 
-import { TEMPO } from './programm.js';
+import { OB, TEMPO } from './programm.js';
 
 export class Gestoppt extends Error {}
 
@@ -16,27 +16,45 @@ export function schlafe(ms, signal) {
 
 // beiSchritt(id): dieser Block ist dran. beiRunde([{id, runde, von}]): von außen
 // nach innen, in welcher Runde jede Schleife gerade ist. von ist null bei „für immer“.
+// Dazwischen stehen als {id, ja} die „wenn“, in denen er gerade ist.
 // beiNichts(ziel): „fahre bis“ hat nichts gefunden, danach geht es weiter.
+// lausche(horcht): wie oft es klatscht, 0 bis 2. horcht wie in programm.js
 // warteBis(zeichen): fertig, wenn die Hand kommt, es klatscht oder der Joystick gedrückt ist.
-export async function fahreProgramm(programm, { platz, roboter, signal, warteBis, beiSchritt = () => {}, beiRunde = () => {}, beiNichts = () => {} }) {
+export async function fahreProgramm(programm, { platz, roboter, signal, warteBis, lausche, beiSchritt = () => {}, beiRunde = () => {}, beiNichts = () => {} }) {
   let tempo = TEMPO.normal;
   const runden = [];
+  let gehoert = 0;
 
   const bewege = (amBildschirm, echt) => Promise.all([amBildschirm, echt]);
+
+  const zeigeRunden = () => beiRunde(runden.map((r) => ({ ...r })));
 
   async function schleife(schritt) {
     const stand = { id: schritt.id, runde: 0, von: schritt.mal ?? null };
     runden.push(stand);
     while (stand.von === null || stand.runde < stand.von) {
       stand.runde++;
-      beiRunde(runden.map((r) => ({ ...r })));
+      zeigeRunden();
       const beginn = Date.now();
       await alle(schritt.drin);
       // Eine leere Schleife darf das iPad nicht blockieren.
       if (Date.now() - beginn < 5) { beiSchritt(schritt.id); await schlafe(20, signal); }
     }
     runden.pop();
-    beiRunde(runden.map((r) => ({ ...r })));
+    zeigeRunden();
+  }
+
+  async function wenn({ id, ob, abstand, horcht, dann, sonst }) {
+    const { mal } = OB[ob];
+    if (mal && horcht !== null) gehoert = await lausche(horcht);
+    const ja = mal ? gehoert === mal : await (roboter ?? platz).sieht(ob, abstand, signal);
+    runden.push({ id, ja });
+    zeigeRunden();
+    const weiter = ja ? dann : sonst;
+    if (weiter.length) await alle(weiter);
+    else await schlafe(500, signal); // damit man die Antwort sieht
+    runden.pop();
+    zeigeRunden();
   }
 
   async function alle(schritte) {
@@ -53,6 +71,7 @@ export async function fahreProgramm(programm, { platz, roboter, signal, warteBis
         case 'licht': await bewege(platz.licht(s.farbe, signal), roboter?.licht(s.farbe)); break;
         case 'ton': await bewege(platz.ton(s.ton, signal), roboter?.ton(s.ton)); break;
         case 'warte_bis': await warteBis(s.zeichen); break;
+        case 'wenn': await wenn(s); break;
         default: await schleife(s);
       }
     }

@@ -1,7 +1,7 @@
 // Verbindet alles: Blöcke, Übungsplatz, Roboter und gespeicherte Programme.
 
 import { richteEin, lade, speichere, hebeHervor, zeigeRunden, sperre, BEISPIEL, LEER } from './bloecke.js';
-import { programmAus, pythonAus, kurzfassung, tutWas, ZEICHEN, ZIEL } from './programm.js';
+import { programmAus, pythonAus, kurzfassung, tutWas, ZEICHEN, ZIEL, EINZELN, LAUSCHEN } from './programm.js';
 import { fahreProgramm, Gestoppt } from './fahrt.js';
 import { Platz } from './platz.js';
 import { Roboter } from './roboter.js';
@@ -150,28 +150,52 @@ function programmZumFahren() {
 // man sie an, statt zu klatschen. In echt zeigt ein Balken, was der Sensor merkt.
 async function warteBis(zeichen, echt, signal) {
   const { bitte, erst, mal = 1 } = ZEICHEN[zeichen];
-  const karte = $('warten'), bilder = $('warten-bilder'), balken = $('pegel');
-  bilder.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${zeichnung(zeichen, { ...ZEICHEN[zeichen], mal: 1 })}</svg>`.repeat(mal);
-  $('warten-text').textContent = bitte;
-  karte.disabled = Boolean(echt);
+  const balken = $('pegel');
   balken.value = 0;
   balken.hidden = !echt || zeichen === 'joystick';
-  karte.hidden = false;
-  melde(`Der Roboter wartet: ${bitte}`, { still: true });
-  try {
-    if (echt) { await echt.warteBis(zeichen, signal, (anteil, schon) => {
+  await mitKarte(zeichen, mal, bitte, echt, signal, (getippt) => (echt
+    ? echt.warteBis(zeichen, signal, (anteil, schon) => {
       balken.value = anteil;
       $('warten-text').textContent = schon ? erst : bitte;
-    }); return; }
-    await new Promise((ok, nein) => {
-      let getippt = 0;
-      karte.onclick = () => {
-        bilder.children[getippt++]?.classList.add('da');
-        if (getippt >= mal) ok();
-      };
-      signal.addEventListener('abort', () => nein(new Gestoppt()), { once: true });
-    });
-  } finally {
+    })
+    : getippt()));
+}
+
+// „wenn es klatscht“: Er horcht nur kurz, der Balken zeigt, wie lange noch. Gibt zurück,
+// wie oft es geklatscht hat. horcht wie in programm.js
+async function lausche(horcht, echt, signal) {
+  const balken = $('pegel'), anfang = Date.now();
+  const zeige = () => { balken.value = Math.max(0, 1 - (Date.now() - anfang) / LAUSCHEN); };
+  zeige();
+  balken.hidden = false;
+  const uhr = setInterval(zeige, 60);
+  try {
+    return await mitKarte('klatsch1', horcht || 2, ['Klatscht es 1-mal oder 2-mal?', 'Klatscht es?', 'Klatscht es 2-mal?'][horcht], echt, signal,
+      (getippt) => (echt ? echt.horche(horcht, signal, () => {}, LAUSCHEN) : getippt(LAUSCHEN)));
+  } finally { clearInterval(uhr); }
+}
+
+// Zeigt die Karte mit mal Bildern, solange tue läuft. getippt(ms) wartet, bis alle Bilder
+// angetippt sind, und gibt zurück, wie viele. Mit ms ist Schluss, wenn so lange nichts
+// kommt oder nach einem Tipp kein zweiter.
+async function mitKarte(zeichen, mal, text, echt, signal, tue) {
+  const karte = $('warten'), bilder = $('warten-bilder');
+  bilder.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${zeichnung(zeichen, { ...ZEICHEN[zeichen], mal: 1 })}</svg>`.repeat(mal);
+  $('warten-text').textContent = text;
+  karte.disabled = Boolean(echt);
+  karte.hidden = false;
+  melde(`Der Roboter wartet: ${text}`, { still: true });
+  const getippt = (ms) => new Promise((ok, nein) => {
+    let zahl = 0, uhr = ms && setTimeout(ok, ms, 0);
+    karte.onclick = () => {
+      bilder.children[zahl++]?.classList.add('da');
+      clearTimeout(uhr);
+      if (zahl >= mal) ok(zahl);
+      else if (ms) uhr = setTimeout(ok, EINZELN, zahl);
+    };
+    signal.addEventListener('abort', () => nein(new Gestoppt()), { once: true });
+  });
+  try { return await tue(getippt); } finally {
     karte.hidden = true;
     karte.onclick = null;
   }
@@ -200,6 +224,7 @@ async function starte(echt) {
       roboter: echt,
       signal,
       warteBis: (zeichen) => warteBis(zeichen, echt, signal),
+      lausche: (horcht) => lausche(horcht, echt, signal),
       beiSchritt: (id) => hebeHervor(flaeche, id),
       beiNichts(ziel) {
         vermisst = `${ZIEL[ziel].fehlt} gefunden. Nach 2 Metern hält der Roboter an.${echt && ZIEL[ziel].sieht ? ' Farben und Linien sieht er am besten auf hellem Boden.' : ''}`;
@@ -209,8 +234,8 @@ async function starte(echt) {
       beiRunde(runden) {
         zeigeRunden(flaeche, runden);
         if (Date.now() < hinweisBis) return;
-        melde([wo, ...runden.map((r, i) =>
-          `${i ? 'Schleife darin: ' : ''}Runde ${r.runde}${r.von ? ` von ${r.von}` : ''}.`)].join(' '), { still: true });
+        melde([wo, ...runden.map((r, i) => (r.ja !== undefined ? `Antwort: ${r.ja ? 'ja' : 'nein'}.` :
+          `${i ? 'Schleife darin: ' : ''}Runde ${r.runde}${r.von ? ` von ${r.von}` : ''}.`))].join(' '), { still: true });
       },
     });
     if (vermisst) melde(vermisst);
