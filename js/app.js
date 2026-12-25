@@ -194,7 +194,7 @@ async function starte(echt) {
   melde(wo, { still: true });
   const { signal } = abbruch;
   try {
-    if (echt?.leuchtet) await echt.licht('aus'); // von der letzten Fahrt
+    await echt?.bereite(programm);
     await fahreProgramm(programm, {
       platz,
       roboter: echt,

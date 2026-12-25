@@ -4,7 +4,7 @@ import {
   DIENST, SCHREIBEN, LESEN, LADE_MODUS, LIVE_MODUS, VORBEREITEN, NEUSTART,
   AUSWERTEN, AUSFUEHREN, SOFORT, skript, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, Leser,
 } from './protokoll.js';
-import { LICHT, TON, ZEICHEN, HAND, LAUT, KNUEPPEL, HORCHE } from './programm.js';
+import { LICHT, TON, ZEICHEN, HAND, LAUT, KNUEPPEL, HORCHE, kommtVor } from './programm.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -244,6 +244,13 @@ export class Roboter {
     }
   }
 
+  // Vor der Fahrt: Licht vom letzten Mal aus. Und wer auf Klatschen warten soll, lernt
+  // jetzt das Horchen. Mitten in der Fahrt würde er das erste Klatschen verpassen.
+  async bereite(programm) {
+    if (this.leuchtet) await this.licht('aus');
+    if (this.horcht === null && kommtVor(programm, (s) => ZEICHEN[s.zeichen]?.mal)) await this.bringeHorchenBei();
+  }
+
   licht(farbe) {
     this.leuchtet = farbe !== 'aus';
     return this.nebenbei(`cyberpi.led.on(${LICHT[farbe].rgb})`, this.zeiten.messen);
@@ -292,7 +299,6 @@ export class Roboter {
   }
 
   async horche(mal, signal, beiWert) {
-    if (this.horcht === null) await this.bringeHorchenBei();
     let ruhe = null, zahl = 0, leise = true, zuletzt = 0;
     for (;;) {
       if (signal.aborted) throw new RoboterFehler('gestoppt');

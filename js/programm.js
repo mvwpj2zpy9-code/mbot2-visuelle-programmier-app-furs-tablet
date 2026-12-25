@@ -93,9 +93,11 @@ export function istLesbar(stand) {
 export const zaehleSchritte = (programm) =>
   programm.reduce((n, s) => n + 1 + (s.drin ? zaehleSchritte(s.drin) : 0), 0);
 
+// Gibt es irgendwo, auch in Schleifen, einen Schritt, auf den das passt?
+export const kommtVor = (programm, passt) => programm.some((s) => (s.drin ? kommtVor(s.drin, passt) : passt(s)));
+
 // Gibt es etwas zu sehen oder zu hören? Tempo und Warten allein sind noch kein Programm.
-export const tutWas = (programm) =>
-  programm.some((s) => (s.drin ? tutWas(s.drin) : s.tut !== 'tempo' && s.tut !== 'warte'));
+export const tutWas = (programm) => kommtVor(programm, (s) => s.tut !== 'tempo' && s.tut !== 'warte');
 
 // Kurzfassung für die Versionsliste: "4 × (30 cm vor, 90° rechts)"
 export function kurzfassung(programm) {

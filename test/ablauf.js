@@ -46,7 +46,7 @@ function falscherRoboter(art) {
       if (code.startsWith('cyberpi.audio.play_until(')) { macht(code, 400); return; }
       if (code === 'cyberpi.ultrasonic2.get(1)') { antwort(R.cm ?? 300); return; }
       if (code.includes('is_press')) { antwort(Boolean(R.joystick)); return; }
-      if (code === 'cyberpi.get_loudness("maximum")') { antwort(R.laut ?? 3); return; }
+      if (code === 'cyberpi.get_loudness("maximum")') { R.gemessen = (R.gemessen ?? 0) + 1; antwort(R.laut ?? 3); return; }
       const horcht = code.match(/^cyberpi\.horche\((\d), 1200, (None|\d+)\)$/);
       if (horcht) {
         R.horcht = (R.horcht ?? 0) + 1;
@@ -1121,6 +1121,7 @@ pruefe('Licht, Ton und „warte bis“ am Roboter: Er wartet wirklich, der Balke
   await s.meldung('^Verbunden');
   await s.tap('#los');
   await wartet(s, 'zweimal');
+  assert.equal(await s.evaluate(() => R.beigebracht), 1, 'Horchen lernt er vor der Fahrt, nicht erst jetzt');
   assert.ok(await s.isDisabled('#warten'), 'hier zählt nur echtes Klatschen');
   const balken = () => s.evaluate(() => document.getElementById('pegel').value);
   await s.evaluate(() => { R.klatscher = 1; R.laut = 30; });
@@ -1179,8 +1180,10 @@ pruefe('Kann der Roboter nicht selbst horchen, horcht die App über Bluetooth', 
   await s.meldung('^Verbunden');
   await s.tap('#los');
   await wartet(s, 'zweimal');
-  await s.waitForTimeout(500);
-  for (const laut of [90, 3, 90]) { await s.evaluate((l) => { R.laut = l; }, laut); await s.waitForTimeout(200); }
+  for (const laut of [3, 90, 3, 90]) { // jede Lautstärke so lange, bis die App sie sicher gemessen hat
+    const bisher = await s.evaluate((l) => { R.laut = l; return R.gemessen ?? 0; }, laut);
+    await s.waitForFunction((n) => R.gemessen >= n + 2 || !document.body.matches('.unterwegs'), bisher);
+  }
   await s.meldung('^Fertig gefahren');
   assert.deepEqual(await s.evaluate(() => R.befehle), BUNT.slice(3));
   await s.ende();
