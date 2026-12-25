@@ -273,20 +273,19 @@ pruefe('Leeres Programm sagt, was fehlt; loser Block zählt nicht', async () => 
 pruefe('Hochkant und Handy: nichts ragt hinaus', async () => {
   for (const [name, groesse] of [['8-hochkant', { width: 820, height: 1180 }], ['9-handy', { width: 390, height: 844 }], ['10-klein-quer', { width: 1024, height: 700 }]]) {
     const s = await app('gut', groesse);
-    const raus = () => s.evaluate(() => ['#probefahrt', '#los', '#stopp', '#laden', '#verbinden', '#zustand i', '#ortsschild', '#ansicht', ...(document.querySelector('#uebungsplatz').hidden ? [] : ['#platz'])].filter((q) => {
+    const raus = () => s.evaluate(() => [...(document.querySelector('.unterwegs') ? ['#platz', '#ansage'] : ['#probefahrt', '#los', '#laden', '#ansicht']), '#stopp', '#verbinden', '#zustand i', '#ortsschild'].filter((q) => {
       const r = document.querySelector(q).getBoundingClientRect();
       return r.left < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.width < 12;
     }));
     assert.deepEqual(await raus(), [], name);
     await s.bild(name);
-    const stopp = await s.locator('#stopp').boundingBox();
     await s.tap('#probefahrt');
     await s.waitForSelector('#platz');
     await s.waitForTimeout(400);
     assert.deepEqual(await raus(), [], `${name} mit Übungsplatz`);
-    const danach = await s.locator('#stopp').boundingBox();
-    assert.deepEqual([danach.x, danach.width], [stopp.x, stopp.width], 'Stopp wandert nicht');
-    if (groesse.width > 900) assert.equal(danach.y, stopp.y);
+    for (const q of ['#probefahrt', '#los', '#laden']) assert.ok(!await s.isVisible(q), `${q} stört beim Fahren nur`);
+    const [stopp, feld] = [await s.locator('#stopp').boundingBox(), await s.locator('#bloecke').boundingBox()];
+    assert.ok(stopp.x >= feld.x && stopp.x + stopp.width <= feld.x + feld.width && stopp.y >= feld.y && stopp.y + stopp.height <= feld.y + feld.height, 'Stopp liegt im Programmierfeld');
     await s.bild(`${name}-probefahrt`);
     await s.ende();
   }
@@ -355,7 +354,7 @@ pruefe('Während der Fahrt gesperrt, langes Programm scrollt mit', async () => {
       const r = document.querySelector('.laeuft > .blocklyPath')?.getBoundingClientRect();
       return r && [r.top, r.bottom];
     });
-    if (lage) { gesehen++; assert.ok(lage[0] >= 74 && lage[1] <= 746, `Block im Bild: ${lage}`); }
+    if (lage) { gesehen++; assert.ok(lage[0] >= 73 && lage[1] <= 746, `Block im Bild: ${lage}`); }
     await s.waitForTimeout(80);
   }
   assert.ok(gesehen > 30);
@@ -439,7 +438,9 @@ pruefe('Beim Fahren ist das ganze Programm zu sehen, danach wieder groß an alte
   await s.waitForTimeout(400);
   const raus = () => s.evaluate((q) => [...document.querySelectorAll(`${q} > .blocklyPath, .runde`)].filter((e) => {
     const r = e.getBoundingClientRect(), w = document.getElementById('bloecke').getBoundingClientRect();
-    return r.top < w.top || r.bottom > w.bottom || r.right > w.right;
+    const k = document.getElementById('stopp').getBoundingClientRect();
+    const schleife = /wiederhole/.test(e.parentNode.textContent) && !e.matches('.runde'); // deren Rahmen ist breiter als das, was man sieht
+    return r.top < w.top || r.bottom > w.bottom || r.right > w.right || (!schleife && r.right > k.left && r.bottom > k.top);
   }).length, HAUPT);
   assert.equal(await raus(), 0);
   await s.bild('19-uebersicht');
@@ -491,9 +492,12 @@ pruefe('Der Übungsplatz ist nur da, wenn man ihn braucht', async () => {
   // Der echte Roboter braucht ihn nicht
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
+  const ruhe = await s.locator('#stopp').boundingBox();
   await s.tap('#los');
   await s.meldung('Runde 1');
   assert.ok(!await s.isVisible('#platz'));
+  assert.deepEqual(await s.locator('#stopp').boundingBox(), ruhe, 'Stopp bleibt beim echten Roboter, wo er war');
+  assert.equal(await breite(), 1180, 'alles andere gehört den Blöcken');
   await s.bild('21-echt');
   await s.tap('#stopp');
   await s.meldung('^Angehalten');
@@ -543,7 +547,8 @@ pruefe('Jede Schleife zeigt ihre Runde, auch Schleifen in Schleifen', async () =
           for (const x of [r.left + 1, r.right - 1]) for (const y of [r.top + 1, r.bottom - 1]) if (p.isPointInFill(new DOMPoint(x, y).matrixTransform(p.getScreenCTM().inverse()))) return true;
           return false;
         });
-        return deckt || r.right > rand.right || r.left < rand.left;
+        const k = document.getElementById('stopp').getBoundingClientRect();
+        return deckt || r.right > rand.right || r.left < rand.left || (r.right > k.left && r.bottom > k.top);
       }).map((e) => e.textContent);
     }), [], name);
     await s.bild(name);

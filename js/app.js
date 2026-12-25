@@ -99,10 +99,11 @@ function zeigeZustand() {
 
 // --- Übungsplatz -----------------------------------------------------------
 
-// Nur zu sehen, wenn man ihn braucht: Sonst gehört der Platz den Blöcken.
-function zeigePlatz(offen) {
-  if ($('uebungsplatz').hidden !== offen) return;
+// Der Übungsplatz ist nur zu sehen, wenn man ihn braucht. Solange etwas fährt,
+// bleibt von der Knopfleiste nur Stopp übrig und liegt über den Blöcken.
+function ordne({ platz: offen, faehrt: unterwegs }) {
   $('uebungsplatz').hidden = !offen;
+  document.querySelector('main').classList.toggle('unterwegs', unterwegs);
   flaeche.ansicht.fensterNeu();
 }
 
@@ -111,7 +112,7 @@ function zeigePlatz(offen) {
 function raeumePlatz() {
   if (abbruch || $('uebungsplatz').hidden) return;
   if (globalThis.Blockly.DropDownDiv.isVisible()) setTimeout(raeumePlatz, 250);
-  else zeigePlatz(false);
+  else ordne({ platz: false, faehrt: false });
 }
 
 // --- Fahren ----------------------------------------------------------------
@@ -130,11 +131,11 @@ async function starte(echt) {
   if (!programm) return;
   merke();
   speicher.version('gestartet');
-  const wo = echt ? 'Der Roboter fährt.' : 'Probefahrt auf dem Übungsplatz.';
+  const wo = echt ? 'Der Roboter fährt.' : 'Probefahrt.';
   abbruch = new AbortController();
   zeigeZustand();
-  zeigePlatz(!echt);
-  flaeche.ansicht.uebersicht();
+  ordne({ platz: !echt, faehrt: true });
+  flaeche.ansicht.uebersicht($('stopp'));
   platz.zurueck();
   melde(wo);
   try {
@@ -166,6 +167,7 @@ async function starte(echt) {
     abbruch = null;
     hebeHervor(flaeche);
     zeigeRunden(flaeche);
+    ordne({ platz: !echt, faehrt: false });
     flaeche.ansicht.zurueck();
     zeigeZustand();
   }
@@ -286,7 +288,7 @@ $('stopp').addEventListener('pointerdown', stoppe); // beim Berühren, nicht ers
 $('stopp').addEventListener('click', stoppe);
 $('verbinden').addEventListener('click', verbinde);
 $('laden').addEventListener('click', ladeAufRoboter);
-$('platz-zu').addEventListener('click', () => zeigePlatz(false));
+$('platz-zu').addEventListener('click', () => ordne({ platz: false, faehrt: false }));
 $('zum-start').addEventListener('click', () => flaeche.ansicht.zeigeStart());
 // Die Blöcke sind während der Fahrt gesperrt: Der Tipp landet dann hier.
 $('bloecke').addEventListener('pointerdown', (e) => {

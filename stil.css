@@ -127,6 +127,21 @@ main { flex: 1; display: grid; grid-template: "bloecke platz steuerung" minmax(0
 #los { grid-area: los; }
 #laden { grid-area: laden; min-height: 56px; padding: 4px 8px; line-height: 1.15; }
 #probefahrt, #los { min-height: 60px; padding: 0 8px; font-size: 21px; }
+/* Unterwegs zählt nur Stopp. Er liegt dann über den Blöcken, beim echten
+   Roboter genau dort, wo er vorher in der Leiste war. */
+main.unterwegs { grid-template: "bloecke platz" minmax(0, 1fr) / minmax(0, 1fr) auto; }
+.unterwegs #uebungsplatz { width: clamp(280px, 40vw, 540px); }
+.unterwegs #steuerung {
+  grid-area: bloecke; align-self: end; z-index: 40;
+  display: flex; align-items: flex-end; justify-content: space-between;
+  padding: 0 calc(42px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) 12px;
+  background: none; pointer-events: none;
+}
+.unterwegs #steuerung > button:not(#stopp) { display: none; }
+.unterwegs #stopp { flex: none; margin: 0; pointer-events: auto; }
+/* Die Ansage liegt über der Blockauswahl, die beim Fahren gesperrt ist. */
+.unterwegs #ansage { width: 244px; padding: 12px 14px; border-radius: 8px; background: #363b40; }
+
 /* Gelb wie die Spur am Bildschirm, Grün für die echte Fahrt */
 #probefahrt { background: var(--gelb); color: var(--schwarz); }
 #los { background: var(--gruen); }
@@ -217,6 +232,9 @@ pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 10px; backgr
   #uebungsplatz { width: auto; height: 30vh; }
   #steuerung { grid-template: "ansage ansage ansage stopp" minmax(48px, auto) "probe los laden stopp" auto / 1fr 1fr 1.2fr auto; column-gap: 12px; }
   #stopp { width: 118px; height: 118px; margin: 0; align-self: center; }
+  main.unterwegs { grid-template: "bloecke" minmax(0, 1fr) "platz" auto / minmax(0, 1fr); }
+  .unterwegs #uebungsplatz { width: auto; height: 38vh; }
+  .unterwegs #steuerung { padding-right: 16px; }
   header { gap: 10px; }
   .rechts { gap: 10px; }
   #zurueck, #vor { width: 48px; padding: 0; display: grid; place-items: center; }
@@ -231,6 +249,9 @@ pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 10px; backgr
   #verbinden { padding: 0 10px; }
   .spalten { grid-template-columns: minmax(0, 1fr); }
   #uebungsplatz { height: 24vh; }
+  .unterwegs #uebungsplatz { height: 36vh; }
+  .unterwegs #steuerung { padding: 0 12px 12px 8px; }
+  .unterwegs #ansage { width: 166px; padding: 8px 10px; }
   #steuerung { grid-template: "ansage ansage" minmax(40px, auto) "probe stopp" auto "los stopp" auto "laden laden" auto / minmax(0, 1fr) auto; gap: 8px 12px; padding-top: 10px; }
   #ansicht { bottom: 104px; right: 10px; }
   #stopp { width: 100px; height: 100px; }

@@ -10,7 +10,7 @@ Block-Programmierung für den Makeblock mBot2 auf dem iPad. Erste Version: fahre
 
 Ohne Roboter geht nur die Probefahrt. Der Übungsplatz erscheint dafür von selbst und verschwindet beim Weiterbauen.
 
-Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Zwei Finger verschieben und zoomen die Blöcke.
+Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Von den Knöpfen bleibt nur **Stopp**, er liegt über den Blöcken. Zwei Finger verschieben und zoomen die Blöcke.
 
 ## Aufbau
 

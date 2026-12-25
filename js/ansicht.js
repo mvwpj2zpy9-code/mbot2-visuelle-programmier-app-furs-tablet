@@ -16,6 +16,13 @@ export function kopfzeile(block) {
   return { rechts: ort(letztes).x + letztes.getSize().width + 16, mitte: ort(erstes).y + erstes.getSize().height / 2 };
 }
 
+// Wie weit man schieben muss, damit von–bis in 0–sicht liegt.
+function schiebe(von, bis, sicht) {
+  if (bis - von > sicht) return 0;
+  if (von < 0) return -von;
+  return bis > sicht ? sicht - bis : 0;
+}
+
 export class Ansicht {
   // element: enthält die Fläche und bekommt die Finger auch, wenn sie gesperrt ist
   constructor(flaeche, element, { normal, klein }) {
@@ -38,22 +45,29 @@ export class Ansicht {
     this.#gleite({ mass: this.normal, x: 36 - x * this.normal, y: 60 - y * this.normal }, sofort);
   }
 
-  // Zu Beginn der Fahrt: das ganze Programm ins Bild holen.
-  uebersicht() {
+  // Zu Beginn der Fahrt: das ganze Programm ins Bild holen, so groß es geht.
+  // stopp: der Knopf liegt über der Fläche und soll nichts davon verdecken.
+  uebersicht(stopp) {
+    this.stopp = stopp;
     this.vorher = this.#lage();
     this.vonHand = false;
     this.dran = null;
-    const start = this.flaeche.getBlocksByType('start')[0];
-    const { left, top, right, bottom } = start.getBoundingRectangle();
-    const breit = Math.max(right, ...start.getDescendants(false).filter((b) => b.getInput('DRIN'))
-      .map((b) => b.getRelativeToSurfaceXY().x + kopfzeile(b).rechts + SCHILD)) - left;
-    const { viewWidth, viewHeight } = this.flaeche.getMetrics();
-    const passt = Math.min((viewWidth - 2 * RAND) / breit, (viewHeight - 2 * RAND) / (bottom - top));
-    const mass = Math.min(this.vorher.mass, Math.max(this.klein, passt));
-    const { x, y } = this.vorher;
-    const sichtbar = mass === this.vorher.mass && left * mass + x >= 0 && top * mass + y >= 0
-      && (left + breit) * mass + x <= viewWidth && bottom * mass + y <= viewHeight;
-    if (!sichtbar) this.#gleite({ mass, x: RAND - left * mass, y: RAND - top * mass });
+    const teile = this.flaeche.getBlocksByType('start')[0].getDescendants(false).flatMap((b) => {
+      const { x, y } = b.getRelativeToSurfaceXY();
+      const schleife = b.getInput('DRIN');
+      const block = { left: x, top: y, right: x + (schleife ? kopfzeile(b).rechts : b.width), bottom: y + b.height };
+      return schleife ? [block, { left: x, top: y, right: block.right + SCHILD, bottom: y + 64 }] : [block];
+    });
+    const left = Math.min(...teile.map((t) => t.left)), top = Math.min(...teile.map((t) => t.top)) - 20; // runder Kopf
+    const passt = (lage) => teile.every((t) => this.#frei(t, lage));
+    if (passt(this.vorher)) return;
+    let ziel;
+    for (let mass = this.vorher.mass; ; mass -= 0.01) {
+      mass = Math.max(mass, Math.min(this.klein, this.vorher.mass));
+      ziel = { mass, x: RAND - left * mass, y: RAND - top * mass };
+      if (passt(ziel) || mass <= this.klein) break;
+    }
+    this.#gleite(ziel);
   }
 
   // Nach der Fahrt: wieder da, wo man gebaut hat.
@@ -66,7 +80,16 @@ export class Ansicht {
   // Wer selbst verschoben hat, behält seinen Ausschnitt.
   folge(block) {
     this.dran = block;
-    if (block && !this.uhr && !this.vonHand) this.flaeche.scrollBoundsIntoView(block.getBoundingRectangleWithoutChildren(), 40);
+    if (!block || this.uhr || this.vonHand) return;
+    const { x, y } = block.getRelativeToSurfaceXY();
+    const lage = this.#lage();
+    const r = { left: x, top: y, right: x + block.width, bottom: y + block.height };
+    if (this.#frei(r, lage)) return;
+    const { breit, hoch, stopp } = this.#sicht();
+    const p = this.#inPunkten(r, lage);
+    const dx = schiebe(p.left - 20, p.right + 20, breit);
+    const unten = p.right + dx > stopp.left ? stopp.top : hoch;
+    this.#setze({ ...lage, x: lage.x + dx, y: lage.y + schiebe(p.top - 30, p.bottom + 30, unten) });
   }
 
   // Unter dem abgelegten Block soll noch Platz für den nächsten zu sehen sein.
@@ -75,14 +98,28 @@ export class Ansicht {
     const { mass, x, y } = this.#lage();
     const { viewWidth, viewHeight } = this.flaeche.getMetrics();
     const r = block.getBoundingRectangleWithoutChildren();
-    const schiebe = (von, bis, sicht) => {
-      if (bis - von > sicht) return 0;
-      if (von < 0) return -von;
-      return bis > sicht ? sicht - bis : 0;
-    };
     const dx = schiebe(r.left * mass + x - 12, r.right * mass + x + 12, viewWidth);
     const dy = schiebe(r.top * mass + y - 12, r.bottom * mass + y + 80, viewHeight);
     if (dx || dy) this.#gleite({ mass, x: x + dx, y: y + dy });
+  }
+
+  #inPunkten(r, { mass, x, y }) {
+    return { left: r.left * mass + x, top: r.top * mass + y, right: r.right * mass + x, bottom: r.bottom * mass + y };
+  }
+
+  // Der sichtbare Teil der Fläche und wo darin der Stopp-Knopf liegt.
+  #sicht() {
+    const { viewWidth: breit, viewHeight: hoch, absoluteLeft, absoluteTop } = this.flaeche.getMetrics();
+    const flaeche = this.flaeche.getInjectionDiv().getBoundingClientRect();
+    const knopf = this.stopp.getBoundingClientRect();
+    return { breit, hoch, stopp: { left: knopf.left - flaeche.left - absoluteLeft - 8, top: knopf.top - flaeche.top - absoluteTop - 8 } };
+  }
+
+  // Ganz im Bild und nicht unter dem Stopp-Knopf?
+  #frei(r, lage) {
+    const p = this.#inPunkten(r, lage);
+    const { breit, hoch, stopp } = this.#sicht();
+    return p.left >= 0 && p.top >= 0 && p.right <= breit && p.bottom <= hoch && !(p.right > stopp.left && p.bottom > stopp.top);
   }
 
   #lage() { return { mass: this.flaeche.scale, x: this.flaeche.scrollX, y: this.flaeche.scrollY }; }
