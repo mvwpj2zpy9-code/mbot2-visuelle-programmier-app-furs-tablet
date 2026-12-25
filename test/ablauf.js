@@ -12,7 +12,7 @@ const server = await starte(Number(process.env.PORT ?? 8124));
 const browser = await playwright[BROWSER].launch();
 
 function falscherRoboter(art) {
-  const R = window.R = { befehle: [], dateien: {}, neustarts: 0, verbindungen: 0, auswahl: 0, gestoppt: 0, groesstes: 0, fertig: 0 };
+  const R = window.R = { vorher: 0, unterwegs: [], weit: () => R.vorher + (R.fahrt ? R.fahrt.cm * Math.min(1, ((R.fahrt.halt ?? performance.now()) - R.fahrt.los) / R.fahrt.dauer) : 0), befehle: [], dateien: {}, neustarts: 0, verbindungen: 0, auswahl: 0, gestoppt: 0, groesstes: 0, fertig: 0 };
   let puffer = [], melde = null, verbunden = false, datei = null, warteschlange = Promise.resolve();
   const geraet = new EventTarget();
   const summe = (a) => a.reduce((x, y) => x + y, 0) & 255;
@@ -28,7 +28,8 @@ function falscherRoboter(art) {
     for (const z of new TextEncoder().encode('PYB: fast reboot\r\n')) melde([z]);
     setTimeout(trenne, 30);
   };
-  const rahmen = (b) => {
+  const rahmen = (b) => rahmenJetzt(b);
+  const rahmenJetzt = (b) => {
     if (b[0] === 0x0d) { R.taub = false; sag(b); return; }
     if (b[0] === 0x28) {
       const code = new TextDecoder().decode(Uint8Array.from(b.slice(6)));
@@ -40,6 +41,16 @@ function falscherRoboter(art) {
       // gegen die Wand, sobald ein Sensor in der Schleife etwas anderes sagt als hier nachgestellt.
       const achteAuf = (text) => { if (/drive_|forward|backward|turn_|EM_(?!stop)/.test(text)) R.ohneEnde = text; };
       achteAuf(code);
+      // SOFORT geht an der Warteschlange vorbei, auch während er fährt. Etwas Normales hängt
+      // dann fest, und mit ihm alles, was danach kommt (so steht es in der Firmware 44.01.011).
+      const eilig = b[1] === 3;
+      if (R.riegel) { R.riegel = R.riegel.then(() => rahmenJetzt(b)); return; }
+      if (R.fahrt && !eilig && !code.startsWith('mbot2.EM_stop')) { R.gedraengelt = code; R.riegel = R.fahrt.ende.then(() => { R.riegel = null; rahmenJetzt(b); }); return; }
+      if (eilig && R.fahrt) {
+        if (art === 'taub') return; // eine Firmware, die unterwegs nichts sagt
+        if (code === 'mbot2.EM_stop("ALL")') { R.fahrt.halt ??= performance.now(); R.gestoppt++; antwort('None'); return; }
+        if (code.startsWith('cyberpi.audio.play_tone(')) { R.unterwegs.push([code, Math.round(R.weit())]); setTimeout(() => antwort('None'), 50); return; }
+      }
       // Wie der echte: Zu lange Befehle verschwinden ohne Antwort.
       if (b.length - 6 > 255) { R.zuLang = code; return; }
       // Er lernt eine Funktion in Stücken. „dumm“ kann sie nicht zusammensetzen, „altklug“
@@ -99,7 +110,12 @@ function falscherRoboter(art) {
       if (fahrt) {
         R.befehle.push(code);
         if (art === 'reisst') { setTimeout(trenne, 200); return; }
-        warteschlange = warteschlange.then(() => new Promise((ok) => setTimeout(() => { R.fertig++; antwort('None'); ok(); }, R.dauer ?? 250)));
+        // Der echte schläft so lange, wie die Fahrt dauert, auch wenn ihn jemand früher anhält.
+        warteschlange = warteschlange.then(() => new Promise((ok) => {
+          const cm = fahrt[1] === 'straight' ? Number(fahrt[2]) : 0, dauer = R.dauer ?? 250;
+          const diese = R.fahrt = { cm, dauer, los: performance.now() };
+          diese.ende = new Promise((da) => setTimeout(() => { R.vorher = R.weit(); R.fahrt = null; R.fertig++; antwort('None'); ok(); da(); }, dauer));
+        }));
         return;
       }
       antwort(code.includes('firmware') ? '"44.01.013"' : code.includes('battery') ? (art === 'schwach' ? 12 : 87) : 'None');
@@ -1340,6 +1356,79 @@ pruefe('Fahre bis zur Wand mit kaputtem Sensor: Ob er nichts meldet oder hängt,
     assert.equal(await s.evaluate(() => R.weg()), 200, `Sensor zeigt immer ${cm}`);
     await s.ende();
   }
+});
+
+// Der Versuch steht offen auf der Karte unter „Verbunden“ und ist am Anfang aus.
+async function mitVersuch(art, ...bloecke) {
+  const s = await app(art);
+  await mitBloecken(s, ...bloecke);
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await s.tap('#zustand');
+  assert.equal(await s.isChecked('#fluessig'), false, 'am Anfang aus');
+  await s.tap('.schalter');
+  assert.equal(await s.isChecked('#fluessig'), true);
+  assert.ok((await s.locator('.schalter').boundingBox()).height >= 44);
+  if (art === 'gut') await s.bild('49-versuch');
+  await s.keyboard.press('Escape');
+  return s;
+}
+const protokoll = async (s) => { await s.tap('#zustand'); return s.locator('#karte pre').textContent(); };
+const an = { type: 'piepser', fields: { AN: 'an' } };
+
+pruefe('Versuch flüssig zur Wand: Er fährt am Stück, misst und piept unterwegs, immer schneller', async () => {
+  const s = await mitVersuch('gut', an, bis('wand'), { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } });
+  await s.evaluate(() => { R.dauer = 3000; R.cm = () => Math.max(3, Math.round(70 - R.weit())); });
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren');
+  const r = await s.evaluate(() => ({ ...R, fahrt: 0, riegel: 0 }));
+  assert.deepEqual(r.befehle.filter((c) => c.startsWith('mbot2')), ['mbot2.straight(60,50)', 'mbot2.turn(90,50)'], 'ein Stück mit festem Ende');
+  assert.equal(r.befehle.filter((c) => c === 'cyberpi.audio.play_tone(880,0.6)').length, 1, 'an der Wand ein langer Ton');
+  const wo = r.unterwegs.map(([, cm]) => cm);
+  assert.ok(wo.length >= 6 && wo[1] - wo[0] > 2 * (wo.at(-1) - wo.at(-2)), `piept schneller, je näher: ${wo}`);
+  assert.equal(r.gedraengelt, undefined, 'beim Fahren kommt nichts Normales dazwischen');
+  assert.match(await protokoll(s), /Flüssig 60 cm: \d+ Messungen in je \d+ ms, Abstand (6|7)\d .* 1\d, \d+ Pieptöne/);
+  await s.ende();
+});
+
+pruefe('Versuch flüssig zur Wand: Etwas steht im Weg, der Sensor hängt, Stopp, und er sagt unterwegs nichts', async () => {
+  // Nach 20 cm steht jemand vor ihm.
+  let s = await mitVersuch('gut', bis('wand'));
+  await s.evaluate(() => { R.dauer = 2000; R.cm = () => (R.weit() < 20 ? 100 : 9); });
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren');
+  assert.ok(await s.evaluate(() => R.weit() < 32), 'er hält früher an');
+  assert.match(await protokoll(s), /früher angehalten/);
+  await s.keyboard.press('Escape');
+  // Stopp mitten im Fahren, mit Piepser und ohne
+  await s.evaluate(() => { R.cm = 100; R.befehle = []; R.gestoppt = 0; R.gedraengelt = undefined; });
+  await s.tap('#los');
+  await s.waitForFunction(() => R.fahrt);
+  await s.waitForTimeout(500);
+  await s.tap('#stopp');
+  await s.meldung('^Angehalten', 1000);
+  await s.waitForFunction(() => R.gestoppt >= 1 && !R.fahrt);
+  await s.waitForTimeout(300);
+  assert.deepEqual(await s.evaluate(() => [R.befehle, R.gedraengelt]), [['mbot2.straight(60,50)'], undefined]);
+  await s.ende();
+  // Der Abstand hängt oder fehlt: Das feste Ende gilt trotzdem.
+  for (const cm of [0, 150]) {
+    s = await mitVersuch('gut', an, bis('wand'));
+    await s.evaluate((x) => { R.dauer = 300; R.cm = x; }, cm);
+    await s.tap('#los');
+    await s.waitForFunction(() => /^Keine Wand gefunden/.test(document.getElementById('meldung').textContent), null, { timeout: 30000 });
+    assert.equal(await s.evaluate(() => Math.round(R.weit())), 200);
+    await s.ende();
+  }
+  // Antwortet er beim Fahren nicht, schaltet sich der Versuch ab, und er fährt wieder in Stücken.
+  s = await mitVersuch('taub', an, bis('wand'));
+  await s.evaluate(() => { R.dauer = 1500; R.cm = () => Math.round(95 - R.weit()); });
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren');
+  assert.deepEqual((await s.evaluate(() => R.befehle)).filter((c) => c.startsWith('mbot2')), ['mbot2.straight(60,50)', ...Array(2).fill('mbot2.straight(10,50)'), 'mbot2.straight(5,50)']);
+  assert.match(await protokoll(s), /Flüssig klappt nicht/);
+  assert.equal(await s.isChecked('#fluessig'), false);
+  await s.ende();
 });
 
 pruefe('Fahre bis: zur Wand am Stück, zur Linie in kleinen Schritten', async () => {

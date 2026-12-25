@@ -33,7 +33,7 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 - Die App lädt nichts von anderen Servern und schickt nichts weg.
 - Gespeicherte Programme sind das Wertvollste hier. Alte Stände müssen lesbar bleiben: Blocktypen und Feldnamen nicht umbenennen, sonst in `erneuere()` in `js/programm.js` umsetzen und testen.
 - Ein neuer oder geänderter Block berührt viele Dateien. Welche, und was der Roboter dabei kann, steht im Skill `neuer-block`.
-- **Live bewegen nur `mbot2.straight()` und `mbot2.turn()` die Räder.** Der Roboter kennt dann das Ende, bevor er losfährt. Gemessen wird im Stand davor. Kein `drive_speed()`, `forward()` oder `turn_right()` live, auch nicht in einer Schleife mit Sensor. `test/ablauf.js` prüft das in jedem Fall.
+- **Live bewegen nur `mbot2.straight()` und `mbot2.turn()` die Räder.** Der Roboter kennt dann das Ende, bevor er losfährt. Gemessen wird im Stand davor. Wer unterwegs messen will, nimmt `SOFORT` (`fahreMitBlick()` in `js/roboter.js`), und das darf nur früher anhalten. Kein `drive_speed()`, `forward()` oder `turn_right()` live, auch nicht in einer Schleife mit Sensor. `test/ablauf.js` prüft das in jedem Fall.
 - Was schnell reagieren muss (klatschen), läuft als Python-Funktion auf dem Roboter, live und hochgeladen dieselbe. Live bringt `lerne()` sie ihm vor der Fahrt bei (`LERNSTOFF` in `js/roboter.js`). Lange Funktionen hat der echte Roboter so nie gelernt, darum gibt es immer eine Notlösung aus der Ferne.
 - Auswahl ohne Zahlen: in Bilderblöcken immer das Kachelfeld (`js/kachelfeld.js`), in Wörterblöcken die Liste, Farben überall als Kacheln. Was wählbar ist, steht in Tabellen in `js/programm.js`. Nur Werte aus diesen Tabellen kommen ins Python.
 - Ein Befehl an den Roboter hat höchstens 240 Bytes (`MAX_SKRIPT`). Längere verschluckt er ohne Antwort. Längeres Python kommt mit `lehre()` in Stücken an.
@@ -44,7 +44,7 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 Einmal ersetzte eine neue, flüssigere Fahrt die alte, die am echten Roboter vor der Wand hielt. Alle Tests waren grün, der echte Roboter fuhr gegen die Wand. Der nachgestellte Sensor lieferte bei jeder Abfrage einen frischen Wert, der echte wahrscheinlich nicht. Seitdem gilt:
 
 - Ein Fahrweg, der in der README unter „Am echten Roboter geprüft“ steht, wird nicht ersetzt, bevor der neue auch dort steht. Nachgestellte Tests ersetzen das nicht, egal wie viele es sind.
-- Neues Fahrverhalten kommt zuerst als Versuch für Eltern, ausgeschaltet, neben dem alten. Erst nach „klappt“ vom echten Roboter wird es der Normalfall.
+- Neues Fahrverhalten kommt zuerst als Versuch neben dem alten, am Anfang ausgeschaltet, mit Schalter auf der Karte unter „Verbunden“. Erst nach „klappt“ vom echten Roboter wird es der Normalfall.
 - Ein Messwert, der fehlt (0), hängt oder zu spät kommt, darf nie zu einer Fahrt ohne Ende führen. Dafür gibt es Tests mit totem und mit hängendem Sensor.
 - Vorher im Stand genau das messen, worauf sich die Fahrt verlässt. „Stopp kommt durch“ sagt nichts darüber, ob der Abstand sich in der Schleife ändert.
 

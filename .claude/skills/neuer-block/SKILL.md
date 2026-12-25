@@ -36,6 +36,7 @@ Gemessen am echten Roboter, von anderen Projekten oder in der Firmware nachgeles
 - Einmal fragen und antworten dauert etwa 0,1 Sekunden.
 - `ultrasonic2.get()` misst nicht, es liest den zuletzt gemeldeten Wert. Gibt es keinen, kommt 0. Neue Werte bringt ein Hintergrundprogramm auf dem Roboter. In einer Schleife ohne Pause kommt es wohl nicht dran, dann bleibt der Abstand stehen. Unter 5 cm sieht der Sensor nichts.
 - Eine Schleife mit `drive_speed()` als einzelner Befehl, die am Sensor anhalten soll, ist am echten Roboter gescheitert: Er fuhr gegen die Wand, die Räder liefen weiter, der Piepser kam nur einmal.
+- **Überholspur:** Normale Befehle warten in einer Schlange, bis der laufende fertig ist. Mit `SOFORT` rechnet er einen Ausdruck gleich und antwortet auch, während er fährt, denn `straight()` startet die Motoren und wartet dann nur (Firmware 44.01.011: `common_online.py`, `starter_shield.py`). Während er fährt, darf nur `SOFORT` hinaus. Ein normaler Befehl hängt fest und mit ihm alles danach, auch Stopp. Hält man ihn früher an, meldet er sich trotzdem erst, wenn die Fahrzeit um wäre. So fährt der Versuch in `fahreMitBlick()`. Gelesen, am echten Roboter noch nicht geprüft.
 - Kein `import` live, dabei starten manche neu. Höchstens 240 Bytes je Befehl.
 - Lange Funktionen hat er live nicht gelernt, warum, ist ungeklärt. Nichts Neues darauf bauen.
 - Nach einem Fehler schweigt er, bis er neu in den Live-Modus kommt, und die Räder laufen weiter.
@@ -46,7 +47,7 @@ Gemessen am echten Roboter, von anderen Projekten oder in der Firmware nachgeles
 1. Aufschreiben, worauf sich die neue Fahrt verlässt, zum Beispiel „der Abstand ändert sich, während die Schleife läuft“. Was davon ist am echten Roboter gemessen, was nur vermutet?
 2. Das Vermutete im Stand messen lassen, mit stehenden Rädern: Hand vor dem Sensor bewegen, Werte ins Protokoll.
 3. Ein Ende, das der Roboter ohne Sensor kennt. Der Sensor darf nur früher anhalten.
-4. Als Versuch für Eltern einbauen, ausgeschaltet. Der alte Weg bleibt der Normalfall, bis am echten Roboter geprüft ist, dass der neue klappt.
+4. Als Versuch einbauen, am Anfang ausgeschaltet, mit einem Schalter auf der Karte unter „Verbunden“ (verstecken muss man ihn nicht). Klappt er nicht, schaltet er sich ab. Der alte Weg bleibt der Normalfall, bis am echten Roboter geprüft ist, dass der neue klappt.
 
 Auf dem Roboter läuft MicroPython 1.11, und das kann weniger als Python (`next()` ohne Ersatzwert zum Beispiel). Neues Python dort ausprobieren, bevor es online geht:
 

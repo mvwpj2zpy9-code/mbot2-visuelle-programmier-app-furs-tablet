@@ -501,7 +501,13 @@ $('zurueck').addEventListener('click', () => flaeche.undo(false));
 $('vor').addEventListener('click', () => flaeche.undo(true));
 $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
 $('laden').addEventListener('click', ladeAufRoboter);
-$('zustand').addEventListener('click', () => { zeigeProtokoll(); klappeAuf($('karte'), $('zustand')); leseAkku(); });
+$('zustand').addEventListener('click', () => {
+  zeigeProtokoll();
+  $('fluessig').checked = roboter.fluessig; // Er schaltet es selbst ab, wenn es nicht klappt.
+  klappeAuf($('karte'), $('zustand'));
+  leseAkku();
+});
+$('fluessig').addEventListener('change', () => { roboter.fluessig = $('fluessig').checked; });
 for (const id of ['karte', 'programmkarte', 'neukarte']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
 $('trennen').addEventListener('click', trenne);
 $('neu').addEventListener('click', () => klappeAuf($('neukarte'), $('neu')));

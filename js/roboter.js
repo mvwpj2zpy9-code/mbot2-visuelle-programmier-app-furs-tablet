@@ -28,6 +28,7 @@ export class RoboterFehler extends Error {
 // "color": dieselbe, egal welche) oder, ohne Farbe, wie viele Zentimeter vorne frei sind
 const UNTEN = 'cyberpi.quad_rgb_sensor.get_color_sta(k,1)', VIER = 'for k in ("L2","L1","R1","R2")]';
 const VORNE = 'cyberpi.ultrasonic2.get(1)';
+const pieps = (lang) => `cyberpi.audio.play_tone(${PIEPS.hoehe},${lang ? PIEPS.lang : PIEPS.kurz})`;
 const messung = (farbe) => (!farbe ? VORNE
   : farbe === 'color' ? `max(map([${UNTEN} ${VIER}.count,${BUNTE}))`
     : `sum([${UNTEN}=="${farbe}" ${VIER})`);
@@ -43,7 +44,7 @@ export class Roboter {
   constructor({ beiZustand = () => {}, protokolliere = () => {}, zeiten = {} } = {}) {
     this.beiZustand = beiZustand;
     this.protokolliere = protokolliere;
-    this.zeiten = { antwort: 3000, neustart: 4000, neustartBefohlen: 6000, messen: 2000, ton: 12000, ...zeiten };
+    this.zeiten = { antwort: 3000, neustart: 4000, neustartBefohlen: 6000, messen: 2000, ton: 12000, blick: 600, ...zeiten };
     this.zustand = 'getrennt';
     this.geraet = null;
     this.kanal = null;
@@ -54,6 +55,7 @@ export class Roboter {
     this.neustartGesehen = false;
     this.leuchtet = this.klingt = false; // muss Stopp auch das beenden?
     this.kann = {}; // was die App ihm schon beigebracht hat, false: klappt bei ihm nicht
+    this.fluessig = false; // Versuch: siehe fahreMitBlick()
   }
 
   static get moeglich() { return Boolean(globalThis.navigator?.bluetooth?.requestDevice); }
@@ -239,6 +241,44 @@ export class Roboter {
     return this.frage(`mbot2.turn(${grad},${tempo})`, 5000 + (Math.abs(grad) * 60 * 50) / tempo);
   }
 
+  // Versuch, am echten Roboter noch nicht geprüft und darum am Anfang aus: Das Stück hat dasselbe
+  // feste Ende wie immer. Solange er fährt, fragt die App an der Warteschlange vorbei nach dem
+  // Abstand, piept dazu und hält früher an, wenn etwas im Weg ist. Laut Firmware (44.01.011) wartet
+  // sein Python beim Fahren nur, also kommt das durch. Nichts Normales dazwischen schicken: Das
+  // hinge in der Schlange fest und mit ihm alles danach, auch Stopp.
+  async fahreMitBlick(cm, tempo, abstand, piept) {
+    const werte = [], zeiten = [], haelt = abstand + 2;
+    let faehrt = true, toene = 0, stumm = 0, frueher = false;
+    const fahrt = this.fahre(cm, tempo).finally(() => { faehrt = false; });
+    fahrt.catch(() => {}); // Bei Stopp scheitert vielleicht zuerst die Messung.
+    while (faehrt && !frueher && stumm < 2) {
+      try {
+        const los = Date.now(), x = await this.frage(VORNE, this.zeiten.blick, SOFORT);
+        zeiten.push(Date.now() - los);
+        werte.push(x);
+        if (!faehrt) break;
+        frueher = x > 0 && x < haelt;
+        if (frueher) await this.sende(skript('mbot2.EM_stop("ALL")', SOFORT, 0));
+        else if (piept && x > 0 && this.piepDran(x - abstand)) {
+          this.piep = Date.now();
+          await this.frage(pieps(), this.zeiten.blick, SOFORT);
+          toene++;
+        }
+        stumm = 0;
+        await pause(20);
+      } catch (fehler) {
+        if (fehler.grund !== 'keine-antwort') throw fehler;
+        stumm++;
+      }
+    }
+    await fahrt; // Auch nach dem frühen Halt antwortet er erst, wenn die Fahrzeit um wäre.
+    const mittel = Math.round(zeiten.reduce((a, b) => a + b, 0) / zeiten.length);
+    this.protokolliere(`Flüssig ${cm} cm: ${werte.length} Messungen${werte.length ? ` in je ${mittel} ms, Abstand ${werte.join(' ')}` : ''}, ${toene} Pieptöne${frueher ? ', früher angehalten' : ''}`);
+    if (stumm < 2) return;
+    this.fluessig = false;
+    this.protokolliere('Flüssig klappt nicht: Beim Fahren antwortet er nicht. Ab jetzt wieder in Stücken.');
+  }
+
   // Gibt zurück, ob er etwas gefunden hat.
   async fahreBis(ziel, tempo, abstand, signal, piept) {
     const { sieht } = ZIEL[ziel];
@@ -259,9 +299,10 @@ export class Roboter {
       if (da && frei) return true;
       frei ||= !da;
       if (weg >= SUCHWEITE) return false;
-      stueck = sieht ? 2 : Math.min(piept ? 10 : FERN, // Beim Fahren kann er aus der Ferne nicht piepen.
+      const blick = this.fluessig && !sieht;
+      stueck = sieht ? 2 : Math.min(piept && !blick ? 10 : FERN, // Sonst piept er nur zwischen den Stücken.
         SUCHWEITE - weg, x > 0 ? Math.round(x - abstand) : FERN);
-      await this.fahre(stueck, tempo);
+      await (blick ? this.fahreMitBlick(stueck, tempo, abstand, piept) : this.fahre(stueck, tempo));
     }
   }
 
@@ -304,10 +345,12 @@ export class Roboter {
 
   // Ein Piep, mit denselben Pausen wie PIEPSE im hochgeladenen Programm
   async piepse(cm, lang = false) {
-    if (!lang && (cm > PIEPSWEITE || Date.now() - (this.piep ?? 0) < piepspause(cm))) return;
-    await this.nebenbei(`cyberpi.audio.play_tone(${PIEPS.hoehe},${lang ? PIEPS.lang : PIEPS.kurz})`, this.zeiten.ton);
+    if (!lang && !this.piepDran(cm)) return;
+    await this.nebenbei(pieps(lang), this.zeiten.ton);
     this.piep = Date.now();
   }
+
+  piepDran(cm) { return cm <= PIEPSWEITE && Date.now() - (this.piep ?? 0) >= piepspause(cm); }
 
   // Sieht er das gerade vor oder unter sich?
   async sieht(ziel, abstand) {

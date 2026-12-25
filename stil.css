@@ -302,6 +302,14 @@ input {
   -webkit-user-select: text; user-select: text;
 }
 input:focus { border-color: var(--tinte); outline: none; }
+.schalter { display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 0 0 14px; font-size: 17px; line-height: 1.25; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.schalter input {
+  flex: none; width: 56px; min-height: 34px; margin: 0; padding: 0; border: 0; border-radius: 999px; cursor: pointer;
+  -webkit-appearance: none; appearance: none; transition: background-color .15s;
+  background: var(--leise) radial-gradient(circle closest-side, #fff 96%, transparent) 3px 50% / 28px 28px no-repeat;
+}
+.schalter input:checked { background-color: #1f7a45; background-position-x: 25px; }
+.schalter input:focus-visible { outline: 3px solid var(--tinte); outline-offset: 2px; }
 /* Klappt unter seinem Knopf auf, app.js setzt die Stelle. */
 .karte { width: 280px; padding: 18px; border-radius: 24px; }
 .karte::backdrop { background: rgba(20, 36, 50, .12); }

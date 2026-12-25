@@ -11,7 +11,7 @@ Was auf `main` liegt, benutzen Kinder sofort. Darum geht jeder Stand erst über 
 
 Dann die Zeilen in `js/roboter.js` ansehen, die Räder bewegen: `git diff origin/main -- js/roboter.js js/fahrt.js js/programm.js`.
 
-- Ersetzt der Stand einen Fahrweg, der in der README unter „Am echten Roboter geprüft“ steht? Dann **nicht** auf `main`. Der neue Weg kommt als ausgeschalteter Versuch für Eltern dazu, der alte bleibt.
+- Ersetzt der Stand einen Fahrweg, der in der README unter „Am echten Roboter geprüft“ steht? Dann **nicht** auf `main`. Der neue Weg kommt als Versuch dazu, am Anfang ausgeschaltet, der alte bleibt.
 - „Nur nachgestellt geprüft“ im Bericht reicht dafür nicht. Kinder lesen keine Berichte, sie drücken auf Losfahren.
 
 ## 1. Hier prüfen

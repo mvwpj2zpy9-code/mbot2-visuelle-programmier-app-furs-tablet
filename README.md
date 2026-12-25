@@ -114,7 +114,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/platz.js` | der Übungsplatz: bewegt den Roboter und zeichnet seine Spur |
 | `js/teppich.js` | malt den Spielteppich darunter und den Roboter von oben |
 | `js/spurbild.js` | kleines Bild der Spur für „Programm öffnen“ |
-| `js/roboter.js`, `js/protokoll.js` | Bluetooth |
+| `js/roboter.js`, `js/protokoll.js` | Bluetooth und das Fahren live |
 | `js/piep.js` | Der Piepser bei der Probefahrt |
 | `js/speicher.js` | Programme, frühere Versionen, Kopie und Sicherung |
 
@@ -141,7 +141,9 @@ Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das 
 
 Die App misst im Stand und schickt dann ein Stück mit festem Ende. Der Roboter hält also von selbst an, auch wenn die Verbindung abreißt. Der Preis: Mit Piepser hält er bei jedem Piep kurz an, und der Hand folgt er in Stücken.
 
-Ein Versuch, das flüssig zu machen, ist am echten Roboter gescheitert: Er lenkte in einer Schleife und sollte während der Fahrt selbst messen, hielt aber nicht vor der Wand, sondern fuhr weiter. Bewiesen ist die Ursache nicht. Wahrscheinlich bekam die Schleife immer denselben alten Abstand, denn `get()` liest nur den zuletzt gemeldeten Wert, und ohne Pause in der Schleife kam wohl kein neuer an. Vor einem neuen Versuch muss das im Stand gemessen werden.
+Ein Versuch, das flüssig zu machen, ist am echten Roboter gescheitert: Er lenkte in einer Schleife und sollte während der Fahrt selbst messen, hielt aber nicht vor der Wand, sondern fuhr weiter. Bewiesen ist die Ursache nicht. Wahrscheinlich bekam die Schleife immer denselben alten Abstand, denn `get()` liest nur den zuletzt gemeldeten Wert, und ohne Pause in der Schleife kam wohl kein neuer an.
+
+**Neuer Versuch, am Anfang ausgeschaltet:** Auf der Karte unter **Verbunden** steht der Schalter „Versuch: flüssig zur Wand“. Damit fährt der Roboter auch mit Piepser in großen Stücken mit festem Ende. Währenddessen fragt die App nach dem Abstand, lässt ihn piepsen und hält ihn früher an, wenn etwas im Weg ist. Das geht an der Warteschlange der Befehle vorbei, so steht es in der Firmware 44.01.011. Antwortet er unterwegs nicht, schaltet sich der Versuch ab. Nach dem Neuladen der Seite ist er wieder aus. Im Protokoll steht danach eine Zeile mit „Flüssig“ und allen gemessenen Abständen: Werden sie kleiner, bekommt er beim Fahren frische Werte.
 
 ## Am echten Roboter geprüft
 
@@ -150,6 +152,7 @@ Fahren, bis zur Wand durchfahren und dort halten, Farben erkennen, Klatschen, de
 ## Noch nicht am echten Roboter geprüft
 
 - Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
+- **Versuch: flüssig zur Wand**: ob er beim Fahren antwortet, ob die Abstände frisch sind und ob ein Ton die Motoren stört.
 - Das Hochladen aus Bluefy heraus.
 - **Fahre bis, drehe bis frei und folge meiner Hand als hochgeladenes Programm.** Dort misst der Roboter während der Fahrt. Anders als beim gescheiterten Versuch macht die Schleife kurze Pausen, ob das reicht, ist offen. Beim ersten Mal mit viel Platz und einer Hand am Roboter ausprobieren.
 - Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.
