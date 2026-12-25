@@ -1,8 +1,10 @@
 // Der Übungsplatz: ein Roboter von oben auf dem Spielteppich, der seine Spur zeichnet.
 // Alle Maße in Zentimetern, die Zeiten passen ungefähr zum echten mBot2.
 
-import { Gestoppt } from './fahrt.js';
-import { teppich, roboter, massstab } from './teppich.js';
+import { BILDER } from './bilder.js';
+import { Gestoppt, schlafe } from './fahrt.js';
+import { LICHT, TON } from './programm.js';
+import { teppich, roboter, massstab, sprechblase } from './teppich.js';
 
 const CM_PRO_S = 0.34; // je Umdrehung pro Minute
 const RADSTAND = 11.7;
@@ -20,6 +22,7 @@ export class Platz {
   zurueck() {
     this.x = 0; this.y = 0; this.grad = 0; // 0 Grad = nach oben
     this.spur = [[0, 0]];
+    this.leuchtet = this.sagt = null;
     this.sicht = { x: 0, y: 0, halb: 50 };
     this.passeSichtAn(true);
     this.zeichne();
@@ -40,6 +43,19 @@ export class Platz {
     const von = this.grad;
     const weg = (Math.abs(grad) / 360) * Math.PI * RADSTAND;
     return this.bewege(weg / (CM_PRO_S * tempo), signal, (t) => { this.grad = von + grad * t; });
+  }
+
+  // Kurz verweilen, sonst sieht man Farben hintereinander nicht.
+  licht(farbe, signal) {
+    this.leuchtet = LICHT[farbe].farbe;
+    this.zeichne();
+    return schlafe(300, signal);
+  }
+
+  async ton(ton, signal) {
+    this.sagt = { bild: BILDER[ton], wort: TON[ton].wort };
+    this.zeichne();
+    try { await schlafe(1100, signal); } finally { this.sagt = null; this.zeichne(); }
   }
 
   bewege(sekunden, signal, setze) {
@@ -102,11 +118,11 @@ export class Platz {
     s.save();
     s.translate(this.x, this.y);
     s.rotate((this.grad * Math.PI) / 180);
-    roboter(s);
+    roboter(s, this.leuchtet);
     s.restore();
 
-    if (this.felder) return; // Felder zählt man, da braucht es keinen Maßstab.
     s.setTransform(dichte, 0, 0, dichte, 0, 0);
-    massstab(s, h, sicht.halb > 90 ? 50 : 20, mass);
+    if (this.sagt) sprechblase(s, b / 2 + (this.x - sicht.x) * mass, h / 2 + (this.y - sicht.y) * mass, b, 10 * mass, this.sagt);
+    if (!this.felder) massstab(s, h, sicht.halb > 90 ? 50 : 20, mass); // Felder zählt man.
   }
 }

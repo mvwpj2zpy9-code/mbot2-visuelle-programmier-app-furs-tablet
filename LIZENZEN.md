@@ -4,7 +4,8 @@
 |---|---|---|
 | [Blockly](https://github.com/RaspberryPiFoundation/blockly) 13.5.1 (`vendor/blockly`) | Block-Editor | Apache-2.0, siehe `vendor/blockly/LICENSE` |
 | [Fredoka](https://github.com/hafontia/Fredoka-One) (`vendor/schrift`) | Schrift | SIL OFL 1.1, siehe `vendor/schrift/LICENSE` |
-| [Lucide](https://lucide.dev) | Symbole auf den Knöpfen in `index.html` und `js/blockmenue.js` | ISC, einige aus Feather unter MIT, Texte unten |
+| [Lucide](https://lucide.dev) | Symbole auf den Knöpfen in `index.html` und `js/blockmenue.js`, Bilder in `js/bilder.js` | ISC, einige aus Feather unter MIT, Texte unten |
+| [Phosphor Icons](https://phosphoricons.com) 2.1.1 | das Bild „Klatschen“ in `js/bilder.js` | MIT, Copyright (c) 2023 Phosphor Icons, Text wie unten bei mbot2-ble |
 | [mbot2-ble](https://github.com/Coletronix/mbot2-ble) von Coletronix | Vorlage für `js/protokoll.js` und das Laden in `js/roboter.js` | MIT, Text unten |
 
 ## Lucide

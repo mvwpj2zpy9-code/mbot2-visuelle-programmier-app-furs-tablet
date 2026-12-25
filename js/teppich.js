@@ -108,8 +108,15 @@ export function teppich(s, a, mitFeldern) {
   else for (let i = 0; i < 5; i++) kasten(s, -9.7 + i * 4.2, -2.4, 2.6, 4.8, 0.4, '#ffffff');
 }
 
-// Der mBot2 von oben: Räder, Fahrgestell, CyberPi mit Gesicht, vorne die zwei „Augen“.
-export function roboter(s) {
+// Der mBot2 von oben: Räder, Fahrgestell, CyberPi mit Gesicht und fünf Lämpchen,
+// vorne die zwei „Augen“. licht: Farbe der Lämpchen oder null
+export function roboter(s, licht = null) {
+  if (licht) {
+    const schein = s.createRadialGradient(0, 0, 6, 0, 0, 21);
+    schein.addColorStop(0, licht);
+    schein.addColorStop(1, `${licht}00`);
+    kreis(s, 0, 0, 21, schein);
+  }
   kasten(s, -6.4, -8.2, 13.4, 16, 3.6, SCHATTEN);
   for (const x of [-8, 5]) {
     kasten(s, x, -3.8, 3, 7.6, 1.4, '#232a3d');
@@ -120,6 +127,7 @@ export function roboter(s) {
   kasten(s, -4, -3.4, 8, 8.2, 2, '#ffffff');
   kasten(s, -3, -2.4, 6, 4.4, 1.1, '#141b33');
   for (const x of [-1.3, 1.3]) kreis(s, x, -0.8, 0.55, '#7dfac0');
+  for (let i = -2; i <= 2; i++) kreis(s, i * 1.35, 3.4, 0.5, licht ?? '#d5dee2');
   s.strokeStyle = '#7dfac0'; s.lineWidth = 0.45; s.lineCap = 'round';
   s.beginPath(); s.arc(0, -0.3, 1.2, 0.5, 2.64); s.stroke();
   for (const x of [-2.5, 2.5]) {
@@ -127,6 +135,27 @@ export function roboter(s) {
     kreis(s, x, -9.4, 1.15, '#141b33');
     kreis(s, x + 0.35, -9.8, 0.35, '#ffffff');
   }
+}
+
+// Eine Sprechblase für Töne, in Bildpunkten. Sie steht neben dem Roboter bei x, y und
+// verdeckt ihn nicht. groesse: so weit reicht er von seiner Mitte aus
+export function sprechblase(s, x, y, breite, groesse, { bild, wort }) {
+  const [b, h] = [104, 92];
+  const seite = x + groesse + b + 16 > breite ? -1 : 1; // rechts kein Platz? Dann links.
+  const links = seite > 0 ? x + groesse + 8 : x - groesse - 8 - b, oben = Math.max(8, y - h - groesse / 2);
+  const ecke = seite > 0 ? links + 8 : links + b - 8;
+  s.fillStyle = s.strokeStyle = '#ffffff';
+  s.lineJoin = 'round'; s.lineWidth = 4;
+  s.beginPath(); s.moveTo(x + seite * groesse * 0.55, y); s.lineTo(ecke, oben + h - 34); s.lineTo(ecke + seite * 26, oben + h - 4); s.closePath(); s.fill(); s.stroke();
+  kasten(s, links, oben, b, h, 22, '#ffffff');
+  s.save();
+  s.translate(links + b / 2 - 23, oben + 9);
+  s.scale(46 / 24, 46 / 24);
+  s.strokeStyle = TINTE; s.lineWidth = 2.4; s.lineCap = 'round';
+  s.stroke(new Path2D(bild));
+  s.restore();
+  s.fillStyle = TINTE; s.font = '600 17px Fredoka, sans-serif'; s.textAlign = 'center';
+  s.fillText(wort, links + b / 2, oben + h - 14);
 }
 
 // Wie lang sind 20 cm? In Bildpunkten: mass Punkte pro cm, h ist der untere Rand.

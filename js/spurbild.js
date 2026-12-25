@@ -7,9 +7,10 @@ const GROSS = 64, MITTE = 50; // auf 100 × 100
 export function spurVon(programm) {
   let x = 0, y = 0, grad = 0;
   const punkte = [[0, 0]];
+  let rest = 5000; // Schritte, auch wenn sich dabei nichts bewegt
   const gehe = (schritte) => {
     for (const s of schritte) {
-      if (punkte.length > HOECHSTENS) return;
+      if (punkte.length > HOECHSTENS || rest-- <= 0) return;
       if (s.tut === 'drehe') grad += s.grad;
       else if (s.tut === 'fahre') {
         x += Math.sin(grad * Math.PI / 180) * s.cm;

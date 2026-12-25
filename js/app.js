@@ -1,12 +1,13 @@
 // Verbindet alles: Blöcke, Übungsplatz, Roboter und gespeicherte Programme.
 
 import { richteEin, lade, speichere, hebeHervor, zeigeRunden, sperre, BEISPIEL, LEER } from './bloecke.js';
-import { programmAus, pythonAus, kurzfassung, faehrt } from './programm.js';
+import { programmAus, pythonAus, kurzfassung, tutWas, ZEICHEN } from './programm.js';
 import { fahreProgramm, Gestoppt } from './fahrt.js';
 import { Platz } from './platz.js';
 import { Roboter } from './roboter.js';
 import { Speicher } from './speicher.js';
 import { spurbild } from './spurbild.js';
+import { zeichnung } from './kachelfeld.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -140,9 +141,40 @@ function raeumePlatz() {
 
 function programmZumFahren() {
   const programm = programmAus(speichere(flaeche));
-  if (faehrt(programm)) return programm;
-  melde('Es fehlt noch ein Block zum Fahren. Zieh ihn von links an den grünen Block.', { fehler: true });
+  if (tutWas(programm)) return programm;
+  melde('Es fehlt noch ein Block. Zieh einen von links an den grünen Block.', { fehler: true });
   return null;
+}
+
+// „warte bis“: Die Karte zeigt, worauf der Roboter wartet. Bei der Probefahrt tippt
+// man sie an, statt zu klatschen. In echt zeigt ein Balken, was der Sensor merkt.
+async function warteBis(zeichen, echt, signal) {
+  const { bitte, erst, mal = 1 } = ZEICHEN[zeichen];
+  const karte = $('warten'), bilder = $('warten-bilder'), balken = $('pegel');
+  bilder.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${zeichnung(zeichen, { ...ZEICHEN[zeichen], mal: 1 })}</svg>`.repeat(mal);
+  $('warten-text').textContent = bitte;
+  karte.disabled = Boolean(echt);
+  balken.value = 0;
+  balken.hidden = !echt || zeichen === 'joystick';
+  karte.hidden = false;
+  melde(`Der Roboter wartet: ${bitte}`, { still: true });
+  try {
+    if (echt) { await echt.warteBis(zeichen, signal, (anteil, schon) => {
+      balken.value = anteil;
+      $('warten-text').textContent = schon ? erst : bitte;
+    }); return; }
+    await new Promise((ok, nein) => {
+      let getippt = 0;
+      karte.onclick = () => {
+        bilder.children[getippt++]?.classList.add('da');
+        if (getippt >= mal) ok();
+      };
+      signal.addEventListener('abort', () => nein(new Gestoppt()), { once: true });
+    });
+  } finally {
+    karte.hidden = true;
+    karte.onclick = null;
+  }
 }
 
 // echt: null für die Probefahrt am Bildschirm, sonst der verbundene Roboter
@@ -160,11 +192,14 @@ async function starte(echt) {
   flaeche.ansicht.beginneFahrt(ordne({ platz: !echt, faehrt: true }), $('stopp'));
   platz.zurueck();
   melde(wo, { still: true });
+  const { signal } = abbruch;
   try {
+    if (echt?.leuchtet) await echt.licht('aus'); // von der letzten Fahrt
     await fahreProgramm(programm, {
       platz,
       roboter: echt,
-      signal: abbruch.signal,
+      signal,
+      warteBis: (zeichen) => warteBis(zeichen, echt, signal),
       beiSchritt: (id) => hebeHervor(flaeche, id),
       beiRunde(runden) {
         zeigeRunden(flaeche, runden);

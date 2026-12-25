@@ -30,7 +30,9 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 - Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Framework. Fremdes liegt fest in `vendor/` und steht in `LIZENZEN.md`.
 - Die App lädt nichts von anderen Servern und schickt nichts weg.
 - Gespeicherte Programme sind das Wertvollste hier. Alte Stände müssen lesbar bleiben: Blocktypen und Feldnamen nicht umbenennen, sonst in `js/speicher.js` umsetzen und testen.
-- Ein neuer Block braucht `js/bloecke.js` (Aussehen, Kasten), `js/programm.js` (Schritt, Kurzfassung, Python), `js/fahrt.js` (live) und Tests. Bewegt er den Roboter, dann auch `js/platz.js` und `js/spurbild.js`.
+- Ein neuer Block braucht `js/bloecke.js` (Aussehen, Kasten), `js/programm.js` (Schritt, Kurzfassung, Python), `js/fahrt.js` (live) und Tests. Bewegt er den Roboter, dann auch `js/platz.js` und `js/spurbild.js`. Fragt er etwas am Roboter, dann auch `js/roboter.js`.
+- Auswahl ohne Zahlen: in Bilderblöcken immer das Kachelfeld (`js/kachelfeld.js`), in Wörterblöcken die Liste, Farben überall als Kacheln. Was wählbar ist, steht in Tabellen in `js/programm.js`. Nur Werte aus diesen Tabellen kommen ins Python.
+- Live nur Python schicken, das sicher keinen Fehler auslöst: Danach antwortet der Roboter nicht mehr, bis er neu in den Live-Modus kommt.
 
 ## Prüfen und veröffentlichen
 

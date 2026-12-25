@@ -5,6 +5,41 @@ export const TEMPO = { langsam: 30, normal: 50, schnell: 80 }; // Umdrehungen pr
 
 export const FELD = 20; // cm, ein Feld der Bilderblöcke: So groß ist der Roboter ungefähr.
 
+// Was Licht, Ton und „warte bis“ können. Nur was hier steht, kommt ins Python.
+export const LICHT = {
+  rot: { wort: 'Rot', farbe: '#ff5a4d', rgb: [255, 0, 0] },
+  gelb: { wort: 'Gelb', farbe: '#ffd23f', rgb: [255, 170, 0] },
+  gruen: { wort: 'Grün', farbe: '#3ecf6e', rgb: [0, 255, 0] },
+  tuerkis: { wort: 'Türkis', farbe: '#3fd9e8', rgb: [0, 255, 255] },
+  blau: { wort: 'Blau', farbe: '#3f7bff', rgb: [0, 0, 255] },
+  lila: { wort: 'Lila', farbe: '#b05cff', rgb: [160, 0, 255] },
+  weiss: { wort: 'Weiß', farbe: '#ffffff', rgb: [255, 255, 255] },
+  aus: { wort: 'Aus', farbe: null, rgb: [0, 0, 0] },
+};
+// klang: so heißt der Ton im CyberPi
+export const TON = {
+  hallo: { wort: 'Hallo', klang: 'hello' },
+  lachen: { wort: 'Lachen', klang: 'laugh' },
+  miau: { wort: 'Miau', klang: 'meow' },
+  juhu: { wort: 'Juhu', klang: 'yeah' },
+  klingel: { wort: 'Klingel', klang: 'ring' },
+  alarm: { wort: 'Alarm', klang: 'warning' },
+  laser: { wort: 'Laser', klang: 'laser' },
+  zauber: { wort: 'Zauber', klang: 'magic' },
+};
+// A und B am Roboter sind schon Start und Stopp, darum der Joystick.
+export const ZEICHEN = {
+  klatsch1: { bild: 'klatschen', mal: 1, wort: 'Klatschen', satz: 'es klatscht', bitte: 'Klatsch einmal!' },
+  klatsch2: { bild: 'klatschen', mal: 2, wort: '2-mal', satz: 'es 2-mal klatscht', bitte: 'Klatsch zweimal!' },
+  hand: { wort: 'Hand', satz: 'eine Hand kommt', bitte: 'Halte die Hand davor!', erst: 'Nimm die Hand erst weg!' },
+  joystick: { wort: 'Joystick', satz: 'der Joystick gedrückt wird', bitte: 'Drück den Joystick!', erst: 'Lass den Joystick erst los!' },
+};
+
+const aus = (tabelle, wert) => {
+  if (!Object.hasOwn(tabelle, wert)) throw new Error(`Unbekannte Auswahl: ${wert}`);
+  return wert;
+};
+
 const zahl = (block, feld) => Number(block.fields[feld]);
 
 function schritt(block) {
@@ -22,6 +57,12 @@ function schritt(block) {
     case 'bild_wiederhole':
     case 'wiederhole': return { id, tut: 'wiederhole', mal: zahl(block, 'MAL'), drin: drin() };
     case 'immer': return { id, tut: 'immer', drin: drin() };
+    case 'bild_licht':
+    case 'licht': return { id, tut: 'licht', farbe: aus(LICHT, block.fields.FARBE) };
+    case 'bild_ton':
+    case 'ton': return { id, tut: 'ton', ton: aus(TON, block.fields.TON) };
+    case 'bild_warte_bis':
+    case 'warte_bis': return { id, tut: 'warte_bis', zeichen: aus(ZEICHEN, block.fields.ZEICHEN) };
     default: throw new Error(`Unbekannter Block: ${type}`);
   }
 }
@@ -52,8 +93,9 @@ export function istLesbar(stand) {
 export const zaehleSchritte = (programm) =>
   programm.reduce((n, s) => n + 1 + (s.drin ? zaehleSchritte(s.drin) : 0), 0);
 
-export const faehrt = (programm) =>
-  programm.some((s) => s.tut === 'fahre' || s.tut === 'drehe' || (s.drin && faehrt(s.drin)));
+// Gibt es etwas zu sehen oder zu hören? Tempo und Warten allein sind noch kein Programm.
+export const tutWas = (programm) =>
+  programm.some((s) => (s.drin ? tutWas(s.drin) : s.tut !== 'tempo' && s.tut !== 'warte'));
 
 // Kurzfassung für die Versionsliste: "4 × (30 cm vor, 90° rechts)"
 export function kurzfassung(programm) {
@@ -65,6 +107,9 @@ export function kurzfassung(programm) {
       case 'drehe': return `${s.viertel ? '' : `${Math.abs(s.grad)}° `}${s.grad < 0 ? 'links' : 'rechts'}`;
       case 'tempo': return Object.keys(TEMPO).find((t) => TEMPO[t] === s.tempo);
       case 'warte': return `${komma(s.sekunden)} s warten`;
+      case 'licht': return `Licht ${LICHT[s.farbe].wort.toLowerCase()}`;
+      case 'ton': return `Ton ${TON[s.ton].wort}`;
+      case 'warte_bis': return `warten auf ${ZEICHEN[s.zeichen].mal === 2 ? '2 × Klatschen' : ZEICHEN[s.zeichen].wort}`;
       case 'wiederhole': return `${s.mal} × (${kurzfassung(s.drin)})`;
       default: return `immer (${kurzfassung(s.drin)})`;
     }
@@ -72,6 +117,58 @@ export function kurzfassung(programm) {
 }
 
 // --- Python ----------------------------------------------------------------
+
+export const HAND = 20; // cm: So nah muss die Hand sein. Unter 5 cm sieht der Sensor sie nicht mehr.
+export const LAUT = 45; // So viel lauter als die Ruhe im Raum ist ein Klatschen (0 bis 100, Reden bis etwa 18).
+export const KNUEPPEL = 'any([cyberpi.controller.is_press(k) for k in ("up", "down", "left", "right", "middle")])';
+
+// Horcht, bis es mal-mal geklatscht hat, höchstens ms Millisekunden. Läuft auf dem
+// Roboter, denn ein Klatschen ist kürzer als eine Frage über Bluetooth. Erst klingen
+// die Motoren aus, dann misst er die Ruhe. Gibt [Klatscher, lautester Wert, Ruhe].
+export const HORCHE = `def horche(mal, ms=None, ruhe=None):
+    import time
+    import cyberpi
+    laut = lambda: cyberpi.get_loudness("maximum")
+    seit = lambda t: time.ticks_diff(time.ticks_ms(), t)
+    if ruhe is None:
+        time.sleep(0.3)
+        ruhe = 40
+        for i in range(10):
+            ruhe = min(ruhe, laut())
+            time.sleep(0.01)
+    anfang = zuletzt = time.ticks_ms()
+    zahl = hoch = 0
+    leise = True
+    while zahl or ms is None or seit(anfang) < ms:
+        x = laut()
+        hoch = max(hoch, x)
+        if leise and x > ruhe + ${LAUT}:
+            zahl += 1
+            if zahl == mal:
+                break
+            zuletzt = time.ticks_ms()
+            leise = False
+        elif x < ruhe + 20 and seit(zuletzt) > 80:
+            leise = True
+        if zahl and seit(zuletzt) > 1500:
+            zahl = 0
+        time.sleep(0.005)
+    return [zahl, hoch, ruhe]
+`;
+
+// Erst loslassen, dann neu: Sonst gälte ein langer Druck gleich für zwei Blöcke.
+const WARTE_BIS = `def warte_bis(da):
+    while da():
+        time.sleep(0.02)
+    while not da():
+        time.sleep(0.02)
+`;
+
+function warteZeile(zeichen) {
+  const { mal } = ZEICHEN[zeichen];
+  if (mal) return `horche(${mal})`;
+  return `warte_bis(lambda: ${zeichen === 'hand' ? `0 < mbuild.ultrasonic2.get(1) < ${HAND}` : KNUEPPEL})`;
+}
 
 function zeilen(programm) {
   const einruecken = (z) => z.map((zeile) => `    ${zeile}`);
@@ -81,6 +178,9 @@ function zeilen(programm) {
       case 'drehe': return [`mbot2.turn(${s.grad}, tempo)`];
       case 'tempo': return [`tempo = ${s.tempo}`];
       case 'warte': return [`time.sleep(${s.sekunden})`];
+      case 'licht': return [`cyberpi.led.on(${LICHT[s.farbe].rgb.join(', ')})`];
+      case 'ton': return [`cyberpi.audio.play_until("${TON[s.ton].klang}")`];
+      case 'warte_bis': return [warteZeile(s.zeichen)];
       case 'wiederhole': return [`for runde in range(${s.mal}):`, ...einruecken(s.drin.length ? zeilen(s.drin) : ['pass'])];
       // Die kleine Pause lässt dem Roboter Zeit, auf Taste B zu hören.
       default: return ['while True:', ...einruecken([...zeilen(s.drin), 'time.sleep(0.02)'])];
@@ -90,14 +190,20 @@ function zeilen(programm) {
 
 // Geladene Programme fahren erst los, wenn man am Roboter A drückt. Sonst
 // würde er direkt nach dem Laden vom Tisch rollen. B hält ihn an.
+// Was ein Programm nicht braucht, kommt auch nicht mit.
 export function pythonAus(programm) {
+  const ablauf = zeilen(programm);
+  const braucht = (wort) => ablauf.some((z) => z.includes(wort));
+  const hilfen = [braucht('horche(') && HORCHE, braucht('warte_bis(') && WARTE_BIS].filter(Boolean);
+  const dunkel = braucht('.led.') ? ['cyberpi.led.on(0, 0, 0)'] : [], stumm = braucht('.audio.') ? ['cyberpi.audio.stop()'] : [];
+  const rein = (z) => z.map((zeile) => `    ${zeile}\n`).join('');
   return `import time
 import event
 import cyberpi
 import mbot2
+${braucht('mbuild') ? 'import mbuild\n' : ''}
 
-
-@event.start
+${hilfen.map((h) => `${h}\n\n`).join('')}@event.start
 def bereit():
     cyberpi.console.println("A = Start")
     cyberpi.console.println("B = Stopp")
@@ -106,14 +212,13 @@ def bereit():
 @event.is_press("a")
 def los():
     cyberpi.stop_other()
-    tempo = ${TEMPO.normal}
-${zeilen(programm).map((z) => `    ${z}`).join('\n')}
-    mbot2.EM_stop("ALL")
+${rein(dunkel)}    tempo = ${TEMPO.normal}
+${rein(ablauf)}    mbot2.EM_stop("ALL")
 
 
 @event.is_press("b")
 def stopp():
     cyberpi.stop_other()
     mbot2.EM_stop("ALL")
-`;
+${rein([...dunkel, ...stumm])}`;
 }

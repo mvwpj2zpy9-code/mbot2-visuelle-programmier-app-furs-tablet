@@ -1,6 +1,6 @@
 # Roboter-Fahrschule
 
-Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, Schleifen, mit Wörtern oder mit Bildern.
+Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, Schleifen, Licht, Töne und Warten auf Klatschen, Hand oder Joystick, mit Wörtern oder mit Bildern.
 
 ## Benutzen
 
@@ -13,6 +13,22 @@ Oben links: neues Programm (Blatt) und Programm öffnen (Ordner), gespeichert wi
 
 Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Sonst ist dann nur noch **Stopp** zu sehen, er liegt über den Blöcken. Ein neues Programm gibt es mit **Wörtern** oder mit **Bildern**: Pfeile, ein kleines Wort darunter, Felder statt Zentimeter (ein Feld sind 20 cm) und Vierteldrehungen statt Grad. Zwei Finger verschieben und zoomen die Blöcke. Zahlen stellt man an einem Rad ein, kleine einzeln, große in Fünferschritten (37 cm sind 35 und noch 2). Ein Tipp auf einen Block zeigt Kopieren und Löschen.
 
+## Licht, Ton und „warte bis“
+
+**Licht** färbt die fünf Lämpchen am CyberPi, bis ein anderes Licht kommt. Es bleibt nach der Fahrt an und geht beim nächsten Start oder mit Stopp aus. **Ton** spielt einen eingebauten Klang und wartet, bis er zu Ende ist.
+
+**Warte bis** hält das Programm an, bis etwas passiert:
+
+| Zeichen | So erkennt es der Roboter |
+|---|---|
+| es klatscht, 2-mal | Ein kurzer Knall, der deutlich lauter ist als die Ruhe im Raum. Beim Doppelklatschen kommt der zweite höchstens 1,5 Sekunden nach dem ersten. Er horcht nur im Stand, weil Motoren und Lautsprecher direkt neben dem Mikrofon sitzen. |
+| Hand | Etwas ist weniger als 20 cm vor den „Augen“. Unter 5 cm sehen sie nichts mehr. |
+| Joystick | gedrückt oder in eine Richtung gekippt. A und B sind schon Start und Stopp. |
+
+Hand und Joystick müssen dabei neu kommen: Wer sie vom letzten Mal noch hält, muss erst loslassen. Bei der Probefahrt tippt man stattdessen auf die gelbe Karte. In echt zeigt die Karte mit einem Balken, wie laut oder wie nah es gerade ist.
+
+Hört der Roboter zu schlecht oder zu gut, ändert man `LAUT` in `js/programm.js`.
+
 ## Programme sichern
 
 Die Programme liegen nur im Browser des iPads. Im Ordner oben links steht unten **Für Eltern: Programme sichern**. **Alle sichern** legt alle Programme mit ihren früheren Versionen in eine Datei, am besten in iCloud Drive. **Aus Datei holen** bringt sie zurück, auch auf ein anderes Gerät. Dabei wird nichts überschrieben.
@@ -24,7 +40,9 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | Datei | Inhalt |
 |---|---|
 | `js/bloecke.js` | die Blöcke und der Editor |
-| `js/bildfeld.js` | die Bilder auf den Bilderblöcken |
+| `js/bilder.js` | alle Bilder auf Blöcken, Kacheln und Sprechblasen |
+| `js/bildfeld.js` | das Bild mit dem kleinen Wort auf den Bilderblöcken |
+| `js/kachelfeld.js` | Farben, Töne und Zeichen auswählen durch Tipp auf eine Kachel |
 | `js/zahlenrad.js` | Zahlen einstellen durch Drehen an einem Rad, wie am Datum im Kalender |
 | `js/blockmenue.js` | Kopieren und Löschen nach Tipp auf einen Block |
 | `js/ansicht.js` | Ausschnitt und Größe der Blöcke, Zwei-Finger-Bedienung |
@@ -55,4 +73,5 @@ GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pru
 
 - Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
 - Das Hochladen aus Bluefy heraus.
+- Licht, Töne, Hand, Joystick und Klatschen. Die Schwelle fürs Klatschen ist geschätzt. Live bringt die App dem Roboter das Horchen erst bei (`HORCHE` in `js/programm.js`). Klappt das nicht, fragt sie die Lautstärke über Bluetooth ab und kann kurze Klatscher verpassen.
 - Ob Bluefy beim **Sichern** das Teilen-Menü zeigt.

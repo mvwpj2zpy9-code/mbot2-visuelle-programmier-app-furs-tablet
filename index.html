@@ -43,6 +43,13 @@
     <button id="stopp" type="button" hidden>Stopp</button>
   </div>
 
+  <!-- Nur da, solange der Roboter auf etwas wartet. -->
+  <button id="warten" type="button" hidden>
+    <span id="warten-bilder"></span>
+    <span id="warten-text"></span>
+    <progress id="pegel" max="1" value="0" aria-hidden="true"></progress>
+  </button>
+
   <section id="uebungsplatz" aria-label="Übungsplatz" hidden>
     <canvas id="platz" role="img" aria-label="Der Roboter von oben zeichnet seine Spur"></canvas>
     <button id="platz-zu" type="button" aria-label="Übungsplatz schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>

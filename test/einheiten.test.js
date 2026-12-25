@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import * as P from '../js/protokoll.js';
-import { programmAus, pythonAus, kurzfassung, faehrt, zaehleSchritte } from '../js/programm.js';
+import { programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, HORCHE, LICHT, TON, ZEICHEN } from '../js/programm.js';
 import { fahreProgramm, Gestoppt } from '../js/fahrt.js';
 import { Speicher } from '../js/speicher.js';
 import { spurVon, spurbild } from '../js/spurbild.js';
@@ -48,8 +48,9 @@ test('nur Blöcke unter Start zählen', () => {
   const p = programmAus(quadrat);
   assert.equal(zaehleSchritte(p), 3);
   assert.equal(kurzfassung(p), '4 × (30 cm vor, 90° links)');
-  assert.ok(faehrt(p));
-  assert.ok(!faehrt(programmAus(stand(b('warte', { SEKUNDEN: 1 })))));
+  assert.ok(tutWas(p));
+  assert.ok(!tutWas(programmAus(stand(b('warte', { SEKUNDEN: 1 })))));
+  assert.ok(tutWas(programmAus(stand(b('immer', {}, b('licht', { FARBE: 'rot' }))))));
   assert.deepEqual(programmAus({}), []);
 });
 
@@ -60,10 +61,27 @@ test('Bilderblöcke: ein Feld sind 20 cm, eine Drehung ist ein Viertel', () => {
 });
 
 // Führt das erzeugte Python mit nachgebauten Robotermodulen wirklich aus.
-function python(programm, max = 12) {
-  const code = `
+// klaenge: [von, bis, wie laut] in Millisekunden. cm und joystick: was die Sensoren
+// der Reihe nach melden, das letzte bleibt.
+const NACHBAU = `
 import sys, types, json
+uhr = 0
+klaenge = json.loads(sys.argv[1])
+def schlafe(s):
+    global uhr
+    uhr += s * 1000
+ti = types.ModuleType("time"); ti.sleep = schlafe
+ti.ticks_ms = lambda: int(uhr); ti.ticks_diff = lambda a, b: a - b
+cy = types.ModuleType("cyberpi")
+cy.get_loudness = lambda art: max([3] + [laut for von, bis, laut in klaenge if von <= uhr < bis])
+sys.modules.update(time=ti, cyberpi=cy)
+`;
+function python(programm, max = 12, { klaenge = [], cm = [300], joystick = [false] } = {}) {
+  const code = `
+${NACHBAU}
 log = []
+cms, drueckt = json.loads(sys.argv[2]), json.loads(sys.argv[3])
+naechstes = lambda liste: liste.pop(0) if len(liste) > 1 else liste[0]
 class Genug(Exception): pass
 def merke(*a):
     log.append(a)
@@ -71,16 +89,71 @@ def merke(*a):
 knopf = {}
 ev = types.ModuleType("event"); ev.start = lambda f: f
 ev.is_press = lambda n: (lambda f: knopf.setdefault(n, f))
-cy = types.ModuleType("cyberpi"); cy.console = types.SimpleNamespace(println=lambda t: None); cy.stop_other = lambda: None
+cy.console = types.SimpleNamespace(println=lambda t: None); cy.stop_other = lambda: None
 mb = types.ModuleType("mbot2"); mb.straight = lambda *a: merke("straight", *a); mb.turn = lambda *a: merke("turn", *a); mb.EM_stop = lambda *a: merke("stop", *a)
-ti = types.ModuleType("time"); ti.sleep = lambda s: merke("sleep", s) if s != 0.02 else None
-sys.modules.update(event=ev, cyberpi=cy, mbot2=mb, time=ti)
+cy.led = types.SimpleNamespace(on=lambda *a: merke("licht", *a))
+cy.audio = types.SimpleNamespace(play_until=lambda t: merke("ton", t), stop=lambda: merke("stumm"))
+cy.controller = types.SimpleNamespace(is_press=lambda k: k == "middle" and naechstes(drueckt))
+bu = types.ModuleType("mbuild"); bu.ultrasonic2 = types.SimpleNamespace(get=lambda i: naechstes(cms))
+ti.sleep = lambda s: (schlafe(s), merke("sleep", s) if s >= 0.5 else None)
+sys.modules.update(event=ev, mbot2=mb, mbuild=bu)
 exec(sys.stdin.read(), {})
 try: knopf["a"]()
 except Genug: pass
 print(json.dumps(log))`;
-  return JSON.parse(execFileSync('python3', ['-I', '-c', code], { input: pythonAus(programm) }));
+  const werte = [klaenge, cm, joystick].map((w) => JSON.stringify(w));
+  return JSON.parse(execFileSync('python3', ['-I', '-c', code, ...werte], { input: pythonAus(programm) }));
 }
+
+test('Licht, Ton und „warte bis“ im Python: mit Wörtern und Bildern dasselbe', () => {
+  const kette = (bild) => {
+    const n = (name) => `${bild ? 'bild_' : ''}${name}`;
+    return programmAus(stand(b(n('licht'), { FARBE: 'blau' }, null, b(n('ton'), { TON: 'miau' }, null,
+      b(n('warte_bis'), { ZEICHEN: 'hand' }, null, b(n('licht'), { FARBE: 'aus' }, null,
+        b(n('warte_bis'), { ZEICHEN: 'joystick' }, null, b(n('warte_bis'), { ZEICHEN: 'klatsch1' }, null, b(n('ton'), { TON: 'hallo' })))))))));
+  };
+  // Die Hand ist schon da: Erst weg, dann zählt sie. Der Joystick wird kurz gehalten.
+  const sinne = { cm: [12, 300, 300, 12], joystick: [true, false, false, true], klaenge: [[2000, 2030, 90]] };
+  for (const bild of [false, true]) {
+    assert.deepEqual(python(kette(bild), 20, sinne), [
+      ['licht', 0, 0, 0], ['licht', 0, 0, 255], ['ton', 'meow'], ['licht', 0, 0, 0], ['ton', 'hello'], ['stop', 'ALL'],
+    ]);
+    assert.equal(kurzfassung(kette(bild)), 'Licht blau, Ton Miau, warten auf Hand, Licht aus, warten auf Joystick, warten auf Klatschen, Ton Hallo');
+  }
+  assert.doesNotMatch(pythonAus(programmAus(quadrat)), /led|audio|mbuild|horche|warte_bis/); // nur, was man braucht
+});
+
+// Was hört der Roboter? Gibt [Klatscher, lautester Wert, Ruhe, Uhrzeit].
+function horche(klaenge, mal, ms) {
+  const code = `${NACHBAU}
+exec(sys.stdin.read())
+print(json.dumps(horche(${mal}, ${ms}) + [int(uhr)]))`;
+  return JSON.parse(execFileSync('python3', ['-I', '-c', code, JSON.stringify(klaenge)], { input: HORCHE }));
+}
+
+test('Klatschen: einmal, zweimal, Nachhall, Reden, Motoren, zu langsam', () => {
+  const klatsch = (t) => [[t, t + 30, 88], [t + 30, t + 110, 55]]; // laut, dann hallt es nach
+  assert.deepEqual(horche(klatsch(1000), 1, 3000).slice(0, 1), [1]);
+  assert.ok(horche(klatsch(1000), 1, 3000)[3] < 1050, 'sofort, nicht erst am Ende');
+  assert.equal(horche([...klatsch(1000), ...klatsch(1300)], 2, 3000)[0], 2);
+  assert.equal(horche([...klatsch(1000), ...klatsch(1180)], 2, 3000)[0], 2);
+  assert.equal(horche(klatsch(1000), 2, 3000)[0], 0); // ein Klatschen ist keine zwei, auch nicht mit Nachhall
+  assert.equal(horche([...klatsch(1000), ...klatsch(3000)], 2, 5000)[0], 0); // zu weit auseinander
+  assert.equal(horche([...klatsch(1550), ...klatsch(1900)], 2, 1200)[0], 2); // das Fenster endet nicht dazwischen
+  assert.equal(horche([[500, 2500, 21]], 1, 3000)[0], 0); // Reden
+  assert.equal(horche([[0, 250, 95]], 1, 2000)[0], 0); // die eigenen Motoren klingen aus
+  assert.equal(horche([[0, 9000, 30], ...klatsch(1500)], 1, 3000)[0], 1); // lauter Raum
+  assert.deepEqual(horche([[600, 700, 40]], 1, 1000).slice(0, 3), [0, 40, 3]); // für den Balken
+});
+
+test('Unbekannte Auswahl wird abgelehnt und kommt nie ins Python', () => {
+  for (const [typ, feld, wert] of [['licht', 'FARBE', 'pink'], ['bild_ton', 'TON', '"); import os #'], ['warte_bis', 'ZEICHEN', 'constructor'], ['ton', 'TON', undefined]]) {
+    assert.ok(!istLesbar(stand(b(typ, { [feld]: wert }))), `${typ} ${wert}`);
+  }
+  for (const [typ, feld, tabelle] of [['licht', 'FARBE', LICHT], ['ton', 'TON', TON], ['warte_bis', 'ZEICHEN', ZEICHEN]]) {
+    for (const wert of Object.keys(tabelle)) assert.ok(istLesbar(stand(b(typ, { [feld]: wert }))));
+  }
+});
 
 test('Python fährt ein Quadrat und hält an', () => {
   assert.deepEqual(python(programmAus(quadrat)), [

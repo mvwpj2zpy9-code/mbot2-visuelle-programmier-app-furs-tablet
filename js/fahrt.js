@@ -16,7 +16,8 @@ export function schlafe(ms, signal) {
 
 // beiSchritt(id): dieser Block ist dran. beiRunde([{id, runde, von}]): von außen
 // nach innen, in welcher Runde jede Schleife gerade ist. von ist null bei „für immer“.
-export async function fahreProgramm(programm, { platz, roboter, signal, beiSchritt = () => {}, beiRunde = () => {} }) {
+// warteBis(zeichen): fertig, wenn die Hand kommt, es klatscht oder der Joystick gedrückt ist.
+export async function fahreProgramm(programm, { platz, roboter, signal, warteBis, beiSchritt = () => {}, beiRunde = () => {} }) {
   let tempo = TEMPO.normal;
   const runden = [];
 
@@ -46,6 +47,9 @@ export async function fahreProgramm(programm, { platz, roboter, signal, beiSchri
         case 'drehe': await bewege(platz.drehe(s.grad, tempo, signal), roboter?.drehe(s.grad, tempo)); break;
         case 'tempo': tempo = s.tempo; await schlafe(150, signal); break;
         case 'warte': await schlafe(s.sekunden * 1000, signal); break;
+        case 'licht': await bewege(platz.licht(s.farbe, signal), roboter?.licht(s.farbe)); break;
+        case 'ton': await bewege(platz.ton(s.ton, signal), roboter?.ton(s.ton)); break;
+        case 'warte_bis': await warteBis(s.zeichen); break;
         default: await schleife(s);
       }
     }

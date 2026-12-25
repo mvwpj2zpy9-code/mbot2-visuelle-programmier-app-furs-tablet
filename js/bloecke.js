@@ -4,11 +4,13 @@
 import { Ansicht, kopfzeile } from './ansicht.js';
 import { Bildfeld } from './bildfeld.js';
 import { blockmenue } from './blockmenue.js';
+import { Kachelfeld } from './kachelfeld.js';
+import { LICHT, TON, ZEICHEN } from './programm.js';
 import { Zahlenfeld, stufen } from './zahlenrad.js';
 
 const { Blockly } = globalThis;
 
-const FARBEN = { start: '#7ad795', fahren: '#74bfff', warten: '#cdaeff', schleifen: '#ffb74d' }; // hell, die Schrift ist dunkel
+const FARBEN = { start: '#7ad795', fahren: '#74bfff', zeigen: '#ffa8cf', warten: '#cdaeff', schleifen: '#ffb74d' }; // hell, die Schrift ist dunkel
 const TINTE = '#17332d', RUND = 14;
 
 // Alles, was man antippt, ist bei normaler Größe mindestens 44 Punkte groß.
@@ -86,6 +88,18 @@ block('warte', FARBEN.warten, (b) => b.appendDummyInput()
   .appendField(zahl(1, [0.5, 5, 0.5], [6, 10, 1], [15, 60, 5]), 'SEKUNDEN')
   .appendField('Sekunden'));
 
+block('licht', FARBEN.zeigen, (b) => b.appendDummyInput()
+  .appendField('Licht')
+  .appendField(new Kachelfeld(LICHT, { flach: true }), 'FARBE'));
+
+block('ton', FARBEN.zeigen, (b) => b.appendDummyInput()
+  .appendField('Ton')
+  .appendField(auswahl(...Object.entries(TON).map(([wert, { wort }]) => [wort, wert])), 'TON'));
+
+block('warte_bis', FARBEN.warten, (b) => b.appendDummyInput()
+  .appendField('warte, bis')
+  .appendField(auswahl(...Object.entries(ZEICHEN).map(([wert, { satz }]) => [satz, wert])), 'ZEICHEN'));
+
 block('wiederhole', FARBEN.schleifen, (b) => {
   b.appendDummyInput()
     .appendField('wiederhole')
@@ -113,9 +127,13 @@ bildblock('wiederhole', 'wiederhole', FARBEN.schleifen, (b, zeile) => {
   b.appendStatementInput('DRIN');
 });
 
+bildblock('licht', 'Licht', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kachelfeld(LICHT), 'FARBE'));
+bildblock('ton', 'Ton', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kachelfeld(TON), 'TON'));
+bildblock('warte_bis', 'warte bis', FARBEN.warten, (_, zeile) => zeile.appendField(new Kachelfeld(ZEICHEN), 'ZEICHEN'));
+
 const BILDERKASTEN = {
   kind: 'flyoutToolbox',
-  contents: ['vor', 'zurueck', 'links', 'rechts', 'wiederhole'].map((name) => ({ kind: 'block', type: `bild_${name}` })),
+  contents: ['vor', 'zurueck', 'links', 'rechts', 'wiederhole', 'licht', 'ton', 'warte_bis'].map((name) => ({ kind: 'block', type: `bild_${name}` })),
 };
 
 const KASTEN = {
@@ -125,6 +143,9 @@ const KASTEN = {
     { kind: 'block', type: 'drehe' },
     { kind: 'block', type: 'wiederhole' },
     { kind: 'block', type: 'immer' },
+    { kind: 'block', type: 'licht' },
+    { kind: 'block', type: 'ton' },
+    { kind: 'block', type: 'warte_bis' },
     { kind: 'block', type: 'tempo' },
     { kind: 'block', type: 'warte' },
   ],
@@ -158,6 +179,29 @@ class Auswahl extends Blockly.VerticalFlyout {
   zeige(offen) { this.offen = offen; this.setVisible(offen); }
   getWidth() { return this.offen === false ? 0 : super.getWidth(); }
   getFlyoutScale() { return MASSSTAB; }
+
+  // Hoch und runter wischen rollt die Liste, auch wenn der Finger auf einem Block
+  // liegt. Blockly zöge ihn in jede Richtung heraus, hier geht das nur zur Seite.
+  rolleMitFinger(flaeche) {
+    const liste = this.getWorkspace();
+    let griff = null;
+    addEventListener('pointerdown', (e) => {
+      const hier = e.isPrimary && this.isScrollable() && liste.getParentSvg().contains(e.target);
+      griff = hier ? { id: e.pointerId, x: e.clientX, y: e.clientY, oben: liste.scrollY, rollt: false } : null;
+    }, true);
+    addEventListener('pointermove', (e) => {
+      if (griff?.id !== e.pointerId) return;
+      const dx = e.clientX - griff.x, dy = e.clientY - griff.y;
+      if (!griff.rollt && Math.hypot(dx, dy) >= 10) {
+        if (Math.abs(dy) < 2 * Math.abs(dx)) { griff = null; return; }
+        griff.rollt = true;
+        flaeche.cancelCurrentGesture();
+      }
+      e.stopPropagation();
+      if (griff.rollt) liste.scroll(liste.scrollX, griff.oben + dy);
+    }, true);
+    for (const art of ['pointerup', 'pointercancel']) addEventListener(art, () => { griff = null; }, true);
+  }
 }
 
 export function richteEin(element) {
@@ -197,6 +241,7 @@ export function richteEin(element) {
   });
   flaeche.ansicht = new Ansicht(flaeche, element, { normal: MASSSTAB, klein: MASSSTAB * 0.65 });
   flaeche.menue = blockmenue(flaeche, element);
+  flaeche.getFlyout().rolleMitFinger(flaeche);
   return flaeche;
 }
 

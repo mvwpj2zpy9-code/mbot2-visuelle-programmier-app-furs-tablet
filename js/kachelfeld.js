@@ -1,0 +1,69 @@
+// Ein Feld, in dem man aus Bildern auswählt statt aus Wörtern: Farben, Töne und
+// Zeichen. Ein Tipp klappt Kacheln auf, jede mit einem kleinen Wort darunter.
+
+import { BILDER, FLAECHEN } from './bilder.js';
+
+const { Blockly } = globalThis;
+
+const GROSS = 66, FLACH = 48, PFEIL = 18; // Maße im Block
+
+// auswahl: { wert: { wort, bild?, mal?, farbe? } }. Ohne bild heißt das Bild wie der wert.
+export const zeichnung = (wert, { bild = wert, mal = 1, farbe }) => {
+  if (farbe !== undefined) return `<circle class="${farbe ? 'punkt' : 'punkt leer'}" cx="12" cy="12" r="9" fill="${farbe ?? 'none'}"/>${farbe ? '' : '<path class="bild" d="M6 18 18 6"/>'}`;
+  const einmal = `<path class="bild${FLAECHEN.has(bild) ? ' voll' : ''}" d="${BILDER[bild]}"/>`;
+  return mal === 1 ? einmal : `<g transform="translate(-1.5 5) scale(.66)">${einmal}</g><g transform="translate(9.5 5) scale(.66)">${einmal}</g>`;
+};
+
+export class Kachelfeld extends Blockly.Field {
+  // flach: nur das Bild, so hoch wie die Felder der Wörterblöcke
+  constructor(auswahl, { flach = false } = {}) {
+    super(Blockly.Field.SKIP_SETUP);
+    this.SERIALIZABLE = true;
+    this.auswahl = auswahl;
+    this.flach = flach;
+    this.setValue(Object.keys(auswahl)[0]);
+  }
+
+  doClassValidation_(neu) { return Object.hasOwn(this.auswahl, neu) ? neu : null; }
+
+  initView() {
+    this.createBorderRect_();
+    this.bild_ = Blockly.utils.dom.createSvgElement('g', { class: 'kachelbild' }, this.fieldGroup_);
+  }
+
+  getText_() { return this.auswahl[this.getValue()]?.wort ?? ''; }
+
+  render_() {
+    const wert = this.getValue(), kachel = this.auswahl[wert];
+    const bild = this.flach ? 30 : 38, breit = this.flach ? FLACH - 4 : Math.max(GROSS, kachel.wort.length * 9 + 12);
+    const hoch = this.flach ? FLACH : GROSS;
+    this.bild_.innerHTML = `<g transform="translate(${(breit - bild) / 2 + 2} ${this.flach ? (hoch - bild) / 2 : 5}) scale(${bild / 24})">${zeichnung(wert, kachel)}</g>
+      ${this.flach ? '' : `<text class="blocklyText wort" x="${breit / 2 + 2}" y="${hoch - 7}">${kachel.wort}</text>`}
+      <path class="klappt" transform="translate(${breit - 3} ${hoch / 2 - 8}) scale(.68)" d="m6 9 6 6 6-6"/>`;
+    this.size_ = new Blockly.utils.Size(breit + PFEIL, hoch);
+    this.positionBorderRect_();
+  }
+
+  updateSize_() { /* render_ kennt die Größe schon */ }
+
+  showEditor_() {
+    const kasten = document.createElement('div');
+    kasten.className = 'kacheln';
+    kasten.append(...Object.entries(this.auswahl).map(([wert, kachel]) => {
+      const knopf = document.createElement('button');
+      knopf.type = 'button';
+      knopf.dataset.wert = wert;
+      knopf.setAttribute('aria-pressed', String(wert === this.getValue()));
+      knopf.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${zeichnung(wert, kachel)}</svg>`;
+      knopf.append(kachel.wort);
+      knopf.addEventListener('click', () => {
+        this.setValue(wert);
+        Blockly.DropDownDiv.hideIfOwner(this);
+      });
+      return knopf;
+    }));
+    Blockly.DropDownDiv.getContentDiv().replaceChildren(kasten);
+    Blockly.DropDownDiv.setColour('#ffffff', '#ffffff');
+    Blockly.DropDownDiv.showPositionedByField(this);
+  }
+}
