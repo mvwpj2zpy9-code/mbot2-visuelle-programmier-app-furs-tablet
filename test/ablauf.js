@@ -424,6 +424,26 @@ pruefe('Beschädigter Speicher: Die App startet, sagt Bescheid und wirft nichts 
   await s.ende();
 });
 
+pruefe('Zahlenrad ohne Fingerbewegung: antippen, rollen lassen, rastet ein (auch in WebKit)', async () => {
+  const s = await app();
+  const cm = () => s.evaluate(() => Number(/"CM":(\d+)/.exec(localStorage['roboter-fahrschule.v1'])[1]));
+  await s.locator('.blocklyBlockCanvas .blocklyEditableField').filter({ hasText: /^30$/ }).last().tap();
+  await s.waitForSelector('.rad');
+  await s.waitForTimeout(300);
+  assert.deepEqual(await s.locator('.rad .mitte').allTextContents(), ['30']);
+  await s.locator('.rad div', { hasText: /^35$/ }).tap();
+  await s.waitForFunction(() => /"CM":35/.test(localStorage['roboter-fahrschule.v1']));
+  await s.locator('.rad').evaluate((e) => e.scrollBy({ top: 46 + 15 })); // zwischen zwei Zahlen losgelassen
+  await s.waitForFunction(() => { const e = document.querySelector('.rad'); return e.scrollTop % 46 === 0 && /"CM":40/.test(localStorage['roboter-fahrschule.v1']); });
+  await s.locator('.rad').evaluate((e) => e.scrollTo({ top: 99999 }));
+  await s.waitForFunction(() => /"CM":100/.test(localStorage['roboter-fahrschule.v1']));
+  await s.bild('36-rad-ende');
+  await s.mouse.click(900, 700);
+  await s.waitForSelector('.rad', { state: 'hidden' });
+  assert.equal(await cm(), 100);
+  await s.ende();
+});
+
 pruefe('Zahlenrad: ein Rad für die ganze Zahl, Enden, Komma, krumme Zahlen, ein Schritt zurück', async () => {
   const s = await app();
   await mitBloecken(s, { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } }, { type: 'warte', fields: { SEKUNDEN: 1 } }, { type: 'fahre', fields: { WOHIN: 'vor', CM: 37 } });
