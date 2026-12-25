@@ -92,6 +92,17 @@ function falscherRoboter(art) {
   } } });
 }
 
+// Warten, bis etwas nicht mehr hereingleitet, egal wie ausgelastet der Rechner ist.
+async function steht(s, was) {
+  await s.evaluate(async (was) => {
+    const wo = () => { const r = document.querySelector(was).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); };
+    for (let vorher = '', still = 0; still < 7; vorher = wo()) {
+      await new Promise((ok) => setTimeout(ok, 50));
+      still = wo() === vorher ? still + 1 : 0;
+    }
+  }, was);
+}
+
 // Ein Finger wischt über das wievielte Zahlenrad? Negativ: nach oben, die Zahl wird größer.
 async function wische(s, rad, weg) {
   weg += Math.sign(weg) * 15; // So viel zählt der Browser noch nicht als Wischen.
@@ -671,7 +682,7 @@ for (const [name, groesse] of [['8-hochkant', { width: 820, height: 1180 }], ['9
     await s.bild(name);
     await s.tap('#probefahrt');
     await s.waitForSelector('#platz');
-    await s.waitForTimeout(400);
+    await steht(s, '#platz');
     assert.deepEqual(await raus(), [], `${name} mit Übungsplatz`);
     for (const q of ['header', '.blocklyFlyout']) assert.ok(!await s.isVisible(q), `${q} stört beim Fahren nur`);
     const [stopp, feld] = [await s.locator('#stopp').boundingBox(), await s.locator('#bloecke').boundingBox()];
