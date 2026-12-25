@@ -5,6 +5,11 @@
   "type": "module",
   "scripts": {
     "start": "node test/server.js",
-    "test": "node --test test/einheiten.test.js && node test/ablauf.js"
+    "test": "npm run test:logik && npm run test:app",
+    "test:logik": "node --test test/einheiten.test.js",
+    "test:app": "node test/ablauf.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
   }
 }

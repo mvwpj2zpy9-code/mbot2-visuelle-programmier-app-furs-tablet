@@ -1,0 +1,84 @@
+# Prüft jeden Stand. Nur wenn alles grün ist, geht main online.
+name: Prüfen und veröffentlichen
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  logik:
+    name: Logik
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: npm run test:logik
+
+  bedienung:
+    name: Bedienung (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit] # webkit ist die Technik im iPad
+    env:
+      BROWSER: ${{ matrix.browser }}
+      BILDER: bilder
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: mkdir -p bilder && npm run test:app
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bilder-${{ matrix.browser }}
+          path: bilder
+          retention-days: 7
+
+  online:
+    name: Online stellen
+    needs: [logik, bedienung]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      # Solange GitHub noch direkt aus dem Zweig veröffentlicht, gibt es hier nichts zu tun.
+      - id: quelle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          art=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          echo "art=$art" >> "$GITHUB_OUTPUT"
+          if [ "$art" != workflow ]; then
+            echo "::warning::Noch ungeprüft online: In Settings → Pages als Source „GitHub Actions“ wählen."
+          fi
+      - if: steps.quelle.outputs.art == 'workflow'
+        run: mkdir seite && cp -r index.html stil.css js vendor LIZENZEN.md seite/
+      - if: steps.quelle.outputs.art == 'workflow'
+        uses: actions/upload-pages-artifact@v5
+        with: { path: seite }
+      - if: steps.quelle.outputs.art == 'workflow'
+        id: pages
+        uses: actions/deploy-pages@v5
