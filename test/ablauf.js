@@ -120,6 +120,11 @@ function falscherRoboter(art) {
 // Warten, bis etwas nicht mehr hereingleitet, egal wie ausgelastet der Rechner ist.
 async function steht(s, was) {
   await s.evaluate(async (was) => {
+    // Erst die Bewegungen zu Ende laufen lassen: Unter Last fangen sie verspätet an, und bis
+    // dahin steht auch alles still. Was endlos wippt, zählt nicht.
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    const endlich = document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(endlich.map((a) => a.finished));
     const wo = () => { const r = document.querySelector(was).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); };
     for (let vorher = '', still = 0; still < 7; vorher = wo()) {
       await new Promise((ok) => setTimeout(ok, 50));
