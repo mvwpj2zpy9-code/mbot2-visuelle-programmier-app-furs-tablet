@@ -12,9 +12,10 @@ export function spurVon(programm) {
     for (const s of schritte) {
       if (punkte.length > HOECHSTENS || rest-- <= 0) return;
       if (s.tut === 'drehe') grad += s.grad;
-      else if (s.tut === 'fahre') {
-        x += Math.sin(grad * Math.PI / 180) * s.cm;
-        y -= Math.cos(grad * Math.PI / 180) * s.cm;
+      else if (s.tut === 'fahre' || s.tut === 'fahre_bis') {
+        const cm = s.cm ?? 40; // Wie weit es bis zur Wand ist, weiß vorher niemand.
+        x += Math.sin(grad * Math.PI / 180) * cm;
+        y -= Math.cos(grad * Math.PI / 180) * cm;
         punkte.push([x, y]);
       } else if (s.drin) for (let i = 0; i < (s.mal ?? 12); i++) gehe(s.drin);
     }

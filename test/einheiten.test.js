@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import * as P from '../js/protokoll.js';
-import { programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, HORCHE, LICHT, TON, ZEICHEN } from '../js/programm.js';
+import { programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, HORCHE, FAHRE_BIS, LICHT, TON, ZEICHEN, ZIEL } from '../js/programm.js';
+import { Platz } from '../js/platz.js';
 import { fahreProgramm, Gestoppt } from '../js/fahrt.js';
 import { Speicher } from '../js/speicher.js';
 import { spurVon, spurbild } from '../js/spurbild.js';
@@ -146,11 +147,145 @@ test('Klatschen: einmal, zweimal, Nachhall, Reden, Motoren, zu langsam', () => {
   assert.deepEqual(horche([[600, 700, 40]], 1, 1000).slice(0, 3), [0, 40, 3]); // für den Balken
 });
 
+// Lässt den Roboter auf einer geraden Strecke suchen. mauer: so weit steht sie vorne.
+// streifen: [von, bis, Farbe, wie viele der vier Sensoren sie sehen]. halt: wann Stopp kommt.
+// Räder und Sensoren reagieren mit etwas Verzug. Gibt [gefunden, gefahren, Motorbefehle].
+function suche(ziel, tempo, { mauer = 999, streifen = [], abstand = 10, halt = null, kaputt = false } = {}) {
+  const code = `
+import sys, types, json
+w = json.loads(sys.argv[1])
+uhr = ort = tempo = 0
+motor, frueher = [], [0]
+def schlafe(s):
+    global uhr, ort
+    for i in range(max(1, round(s * 1000))):
+        uhr += 1
+        ort += 0.34 * tempo / 1000
+        frueher.append(ort)
+        if uhr == w["halt"]:
+            cy.halt = True
+            stopp("ALL")
+def fahre(l, r):
+    global tempo
+    assert l == -r
+    motor.append(l)
+    tempo = l
+def stopp(was):
+    global tempo
+    motor.append("stopp")
+    tempo = 0
+vorhin = lambda ms: frueher[max(0, len(frueher) - 1 - ms)]
+def weite(i):
+    schlafe(0.001)
+    d = w["mauer"] - vorhin(40)
+    return d if d >= 5 else 300
+def farbe(k, i):
+    if w["kaputt"]: raise RuntimeError("maximum recursion depth exceeded")
+    schlafe(0.002)
+    for von, bis, name, viele in w["streifen"]:
+        if von <= vorhin(10) <= bis and ("L1", "R1", "L2", "R2").index(k) < viele: return name
+    return "white"
+ti = types.ModuleType("time"); ti.sleep = schlafe
+ti.ticks_ms = lambda: uhr; ti.ticks_diff = lambda a, b: a - b
+cy = types.ModuleType("cyberpi")
+mb = types.ModuleType("mbot2"); mb.drive_speed = fahre; mb.EM_stop = stopp
+bu = types.ModuleType("mbuild"); bu.ultrasonic2 = types.SimpleNamespace(get=weite); bu.quad_rgb_sensor = types.SimpleNamespace(get_color_sta=farbe)
+sys.modules.update(time=ti, cyberpi=cy, mbot2=mb, mbuild=bu)
+exec(sys.stdin.read())
+print(json.dumps([fahre_bis("${ziel}", ${tempo}, ${abstand}), ort, motor]))`;
+  return JSON.parse(execFileSync('python3', ['-I', '-c', code, JSON.stringify({ mauer, streifen, halt, kaputt })], { input: FAHRE_BIS }));
+}
+const nahe = (ist, soll, wieviel) => assert.ok(Math.abs(ist - soll) <= wieviel, `${ist} statt ${soll}`);
+
+test('Fahre bis zur Wand: hält bei jedem Tempo im Abstand an, fährt nicht los, wenn sie schon da ist', () => {
+  for (const tempo of [30, 50, 80]) {
+    for (const abstand of [10, 30]) {
+      const [da, weg, motor] = suche('wall', tempo, { mauer: 100, abstand });
+      assert.equal(da, true);
+      nahe(weg, 100 - abstand, 2.5);
+      assert.deepEqual(motor, [tempo, 'stopp']);
+    }
+  }
+  assert.deepEqual(suche('wall', 50, { mauer: 9 }), [true, 0, ['stopp']]);
+  const [da, weg] = suche('wall', 80);
+  assert.equal(da, false);
+  nahe(weg, 200, 3);
+});
+
+test('Fahre bis zur Linie oder Farbe: auch schmal und schnell, nicht auf der alten, nicht bei Störungen', () => {
+  const linie = [40, 42, 'black', 4];
+  for (const tempo of [30, 50, 80]) {
+    const [da, weg, motor] = suche('black', tempo, { streifen: [linie] });
+    assert.equal(da, true);
+    assert.ok(weg >= 40 && weg <= 42.5, `hält auf der Linie: ${weg}`);
+    assert.deepEqual(motor, [Math.min(tempo, 50), 'stopp']);
+  }
+  nahe(suche('black', 50, { streifen: [[-1, 1, 'black', 4], linie] })[1], 41, 1.5); // Er steht schon auf einer.
+  nahe(suche('red', 50, { streifen: [linie, [60, 66, 'red', 4]] })[1], 61, 1.5); // andere Farben zählen nicht
+  assert.equal(suche('red', 50, { streifen: [[30, 60, 'red', 1]] })[0], false); // nur ein Sensor am Rand
+  assert.equal(suche('blue', 50, { streifen: [[30, 30.05, 'blue', 4]] })[0], false); // ein Flackern
+  assert.equal(suche('black', 50, { streifen: [[-10, 999, 'black', 4]] })[0], false); // dunkler Boden
+});
+
+test('Fahre bis: Stopp beendet die Suche, ein Sensorfehler lässt ihn stehen', () => {
+  const [da, weg, motor] = suche('wall', 50, { halt: 1000 });
+  assert.equal(da, false);
+  nahe(weg, 17, 1);
+  assert.equal(motor.filter((m) => m !== 'stopp').length, 1, 'danach fährt er nicht wieder los');
+  assert.deepEqual(suche('black', 50, { kaputt: true }), [null, 0, ['stopp']]);
+});
+
+test('Fahre bis im Programm: mit Wörtern und Bildern dasselbe, nur was man braucht', () => {
+  const kette = (vorne, abstand) => programmAus(stand(b(`${vorne}fahre_bis`, { ZIEL: 'wand', ...abstand }, null, b(`${vorne}fahre_bis`, { ZIEL: 'linie', ...abstand }, null, b(`${vorne}fahre_bis`, { ZIEL: 'rot', ...abstand })))));
+  for (const p of [kette('', { ABSTAND: 10 }), kette('bild_')]) {
+    assert.ok(tutWas(p));
+    assert.equal(kurzfassung(p), 'bis zur Wand, bis zur Linie, bis Rot');
+    assert.match(pythonAus(p), /\n    fahre_bis\("wall", tempo, 10\)\n    fahre_bis\("black", tempo\)\n    fahre_bis\("red", tempo\)\n/);
+    assert.doesNotMatch(pythonAus(p), /horche|warte_bis|\nimport mbuild/);
+  }
+  assert.match(pythonAus(kette('', { ABSTAND: 35 })), /fahre_bis\("wall", tempo, 35\)/);
+  assert.doesNotMatch(pythonAus(programmAus(quadrat)), /fahre_bis/);
+  assert.deepEqual(zieleIn(programmAus(stand(b('immer', {}, b('bild_fahre_bis', { ZIEL: 'rot' }, null, b('wiederhole', { MAL: 2 }, b('bild_fahre_bis', { ZIEL: 'wand' }), b('bild_fahre_bis', { ZIEL: 'rot' }))))))), ['rot', 'wand']);
+  assert.ok(Buffer.byteLength(FAHRE_BIS) < 3800, 'passt live in ein Paket');
+});
+
+test('Übungsplatz: Der Roboter findet Wand und Streifen, hält mitten im Feld und stößt an', async () => {
+  const signal = new AbortController().signal;
+  const platz = Object.assign(Object.create(Platz.prototype), { zeichne() {}, bewege: async (_, __, setze) => setze(1) });
+  const wo = () => [platz.x, platz.y].map((n) => Math.round(n) + 0);
+  const bis = (ziel, abstand = 10) => platz.fahreBis(ziel, 50, abstand, signal);
+  const baue = (...ziele) => platz.stelleAuf(ziele.map((ziel) => ({ tut: 'fahre_bis', ziel })));
+  baue('wand');
+  assert.ok(await bis('wand'));
+  assert.deepEqual(wo(), [0, -40]);
+  await platz.drehe(90, 50, signal);
+  assert.ok(await bis('wand', 30));
+  assert.deepEqual(wo(), [20, -40]);
+  await platz.fahre(100, 50, signal); // Durch die Mauer kommt er nicht, auch nicht rückwärts.
+  assert.deepEqual(wo(), [50, -40]);
+  await platz.fahre(-200, 50, signal);
+  assert.deepEqual(wo(), [-50, -40]);
+  baue('rot', 'linie', 'wand');
+  assert.ok(await bis('rot'));
+  assert.deepEqual(wo(), [0, -40]);
+  assert.ok(await bis('linie'));
+  assert.deepEqual(wo(), [0, -60]);
+  assert.ok(await bis('wand'));
+  assert.deepEqual(wo(), [0, -80]);
+  assert.ok(!await bis('rot'), 'nach außen kommt kein Rot mehr');
+  baue('linie');
+  assert.ok(await bis('linie'));
+  await platz.drehe(135, 50, signal);
+  assert.ok(await bis('linie'), 'von der Linie weg findet er die nächste');
+  assert.ok(!await bis('linie'));
+  assert.ok(Math.hypot(...wo()) > 100, 'ohne Mauer fährt er einfach weiter');
+});
+
 test('Unbekannte Auswahl wird abgelehnt und kommt nie ins Python', () => {
-  for (const [typ, feld, wert] of [['licht', 'FARBE', 'pink'], ['bild_ton', 'TON', '"); import os #'], ['warte_bis', 'ZEICHEN', 'constructor'], ['ton', 'TON', undefined]]) {
+  for (const [typ, feld, wert] of [['licht', 'FARBE', 'pink'], ['bild_ton', 'TON', '"); import os #'], ['warte_bis', 'ZEICHEN', 'constructor'], ['ton', 'TON', undefined], ['bild_fahre_bis', 'ZIEL', 'mond']]) {
     assert.ok(!istLesbar(stand(b(typ, { [feld]: wert }))), `${typ} ${wert}`);
   }
-  for (const [typ, feld, tabelle] of [['licht', 'FARBE', LICHT], ['ton', 'TON', TON], ['warte_bis', 'ZEICHEN', ZEICHEN]]) {
+  for (const [typ, feld, tabelle] of [['licht', 'FARBE', LICHT], ['ton', 'TON', TON], ['warte_bis', 'ZEICHEN', ZEICHEN], ['bild_fahre_bis', 'ZIEL', ZIEL]]) {
     for (const wert of Object.keys(tabelle)) assert.ok(istLesbar(stand(b(typ, { [feld]: wert }))));
   }
 });

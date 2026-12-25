@@ -1,5 +1,5 @@
-// Ein Feld, in dem man aus Bildern auswählt statt aus Wörtern: Farben, Töne und
-// Zeichen. Ein Tipp klappt Kacheln auf, jede mit einem kleinen Wort darunter.
+// Ein Feld, in dem man aus Bildern auswählt statt aus Wörtern: Farben, Töne, Zeichen
+// und Ziele. Ein Tipp klappt Kacheln auf, jede mit einem kleinen Wort darunter.
 
 import { BILDER, FLAECHEN } from './bilder.js';
 
@@ -7,8 +7,9 @@ const { Blockly } = globalThis;
 
 const GROSS = 66, FLACH = 48, PFEIL = 18; // Maße im Block
 
-// auswahl: { wert: { wort, bild?, mal?, farbe? } }. Ohne bild heißt das Bild wie der wert.
-export const zeichnung = (wert, { bild = wert, mal = 1, farbe }) => {
+// auswahl: { wert: { wort, bild?, mal?, farbe?, papier?, strich? } }. Ohne bild heißt das Bild wie der wert.
+export const zeichnung = (wert, { bild = wert, mal = 1, farbe, papier, strich }) => {
+  if (papier) return `<rect class="punkt" x="3" y="3" width="18" height="18" rx="3" fill="${papier}"/>${strich ? `<path d="M3 9.5h18v5H3z" fill="${strich}"/>` : ''}`;
   if (farbe !== undefined) return `<circle class="${farbe ? 'punkt' : 'punkt leer'}" cx="12" cy="12" r="9" fill="${farbe ?? 'none'}"/>${farbe ? '' : '<path class="bild" d="M6 18 18 6"/>'}`;
   const einmal = `<path class="bild${FLAECHEN.has(bild) ? ' voll' : ''}" d="${BILDER[bild]}"/>`;
   return mal === 1 ? einmal : `<g transform="translate(-1.5 5) scale(.66)">${einmal}</g><g transform="translate(9.5 5) scale(.66)">${einmal}</g>`;

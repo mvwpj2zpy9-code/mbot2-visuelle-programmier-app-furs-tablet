@@ -5,7 +5,7 @@ import { Ansicht, kopfzeile } from './ansicht.js';
 import { Bildfeld } from './bildfeld.js';
 import { blockmenue } from './blockmenue.js';
 import { Kachelfeld } from './kachelfeld.js';
-import { LICHT, TON, ZEICHEN } from './programm.js';
+import { LICHT, TON, ZEICHEN, ZIEL, ABSTAND } from './programm.js';
 import { Zahlenfeld, stufen } from './zahlenrad.js';
 
 const { Blockly } = globalThis;
@@ -79,6 +79,14 @@ block('drehe', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField(zahl(90, KLEIN, [15, 360, 5], [36, 324, 36]), 'GRAD')
   .appendField('Grad'));
 
+// Nur zur Wand kann man Abstand halten.
+block('fahre_bis', FARBEN.fahren, (b) => {
+  const ziel = auswahl(...Object.entries(ZIEL).map(([wert, { satz }]) => [satz, wert]));
+  b.appendDummyInput().appendField('fahre bis').appendField(ziel, 'ZIEL');
+  const abstand = b.appendDummyInput().appendField('Abstand').appendField(zahl(ABSTAND, [10, 60, 5]), 'ABSTAND').appendField('cm');
+  ziel.setValidator((neu) => { abstand.setVisible(neu === 'wand'); });
+});
+
 block('tempo', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField('Tempo')
   .appendField(auswahl(['langsam', 'langsam'], ['normal', 'normal'], ['schnell', 'schnell']), 'TEMPO'));
@@ -122,6 +130,7 @@ bildblock('vor', 'vor', FARBEN.fahren, felder);
 bildblock('zurueck', 'zurück', FARBEN.fahren, felder);
 bildblock('links', 'links', FARBEN.fahren);
 bildblock('rechts', 'rechts', FARBEN.fahren);
+bildblock('fahre_bis', 'fahre bis', FARBEN.fahren, (_, zeile) => zeile.appendField(new Kachelfeld(ZIEL), 'ZIEL'));
 bildblock('wiederhole', 'wiederhole', FARBEN.schleifen, (b, zeile) => {
   zeile.appendField(zahl(2, KLEIN), 'MAL');
   b.appendStatementInput('DRIN');
@@ -133,7 +142,7 @@ bildblock('warte_bis', 'warte bis', FARBEN.warten, (_, zeile) => zeile.appendFie
 
 const BILDERKASTEN = {
   kind: 'flyoutToolbox',
-  contents: ['vor', 'zurueck', 'links', 'rechts', 'wiederhole', 'licht', 'ton', 'warte_bis'].map((name) => ({ kind: 'block', type: `bild_${name}` })),
+  contents: ['vor', 'zurueck', 'links', 'rechts', 'fahre_bis', 'wiederhole', 'licht', 'ton', 'warte_bis'].map((name) => ({ kind: 'block', type: `bild_${name}` })),
 };
 
 const KASTEN = {
@@ -141,6 +150,7 @@ const KASTEN = {
   contents: [
     { kind: 'block', type: 'fahre' },
     { kind: 'block', type: 'drehe' },
+    { kind: 'block', type: 'fahre_bis' },
     { kind: 'block', type: 'wiederhole' },
     { kind: 'block', type: 'immer' },
     { kind: 'block', type: 'licht' },

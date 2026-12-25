@@ -16,8 +16,9 @@ export function schlafe(ms, signal) {
 
 // beiSchritt(id): dieser Block ist dran. beiRunde([{id, runde, von}]): von außen
 // nach innen, in welcher Runde jede Schleife gerade ist. von ist null bei „für immer“.
+// beiNichts(ziel): „fahre bis“ hat nichts gefunden, danach geht es weiter.
 // warteBis(zeichen): fertig, wenn die Hand kommt, es klatscht oder der Joystick gedrückt ist.
-export async function fahreProgramm(programm, { platz, roboter, signal, warteBis, beiSchritt = () => {}, beiRunde = () => {} }) {
+export async function fahreProgramm(programm, { platz, roboter, signal, warteBis, beiSchritt = () => {}, beiRunde = () => {}, beiNichts = () => {} }) {
   let tempo = TEMPO.normal;
   const runden = [];
 
@@ -45,6 +46,8 @@ export async function fahreProgramm(programm, { platz, roboter, signal, warteBis
       switch (s.tut) {
         case 'fahre': await bewege(platz.fahre(s.cm, tempo, signal), roboter?.fahre(s.cm, tempo)); break;
         case 'drehe': await bewege(platz.drehe(s.grad, tempo, signal), roboter?.drehe(s.grad, tempo)); break;
+        // Mit Roboter ist der Übungsplatz nicht zu sehen, und nur der echte weiß, wann er da ist.
+        case 'fahre_bis': if (!await (roboter ?? platz).fahreBis(s.ziel, tempo, s.abstand, signal)) beiNichts(s.ziel); break;
         case 'tempo': tempo = s.tempo; await schlafe(150, signal); break;
         case 'warte': await schlafe(s.sekunden * 1000, signal); break;
         case 'licht': await bewege(platz.licht(s.farbe, signal), roboter?.licht(s.farbe)); break;

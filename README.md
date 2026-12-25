@@ -1,6 +1,6 @@
 # Roboter-Fahrschule
 
-Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, Schleifen, Licht, Töne und Warten auf Klatschen, Hand oder Joystick, mit Wörtern oder mit Bildern.
+Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, fahren bis zur Wand, Linie oder Farbe, Schleifen, Licht, Töne und Warten auf Klatschen, Hand oder Joystick, mit Wörtern oder mit Bildern.
 
 ## Benutzen
 
@@ -12,6 +12,20 @@ Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, Schl
 Oben links: neues Programm (Blatt) und Programm öffnen (Ordner), gespeichert wird von selbst. Beim Öffnen zeigt jedes Programm seine Spur als Bild. Ein Tipp auf den Programmnamen klappt **Umbenennen**, **Frühere Versionen** und **Löschen** auf. Der Übungsplatz erscheint für die Probefahrt von selbst und verschwindet beim Weiterbauen.
 
 Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Sonst ist dann nur noch **Stopp** zu sehen, er liegt über den Blöcken. Ein neues Programm gibt es mit **Wörtern** oder mit **Bildern**: Pfeile, ein kleines Wort darunter, Felder statt Zentimeter (ein Feld sind 20 cm) und Vierteldrehungen statt Grad. Zwei Finger verschieben und zoomen die Blöcke. Zahlen stellt man an einem Rad ein, kleine einzeln, große in Fünferschritten (37 cm sind 35 und noch 2). Ein Tipp auf einen Block zeigt Kopieren und Löschen.
+
+## Fahre bis
+
+Der Roboter fährt, bis er sein Ziel selbst bemerkt:
+
+| Ziel | So erkennt er es | Das braucht ihr |
+|---|---|---|
+| Wand | Der Ultraschall vorne misst den Abstand. Eingestellt sind 10 cm, bei den Wörterblöcken geht mehr. Näher als 5 cm sieht er nichts, auch Schräges, Weiches und Niedriges übersieht er leicht. | Wand oder Karton |
+| Linie | Mindestens zwei der vier Sensoren unten sehen Schwarz. | mattes schwarzes Klebeband, 2 cm breit, auf hellem Boden oder Papier |
+| Rot, Gelb, Grün, Blau | Dasselbe mit dieser Farbe. Wie gut das geht, hängt vom Licht ab. | mattes buntes Papier auf hellem Boden |
+
+Kommt nichts, hält er nach 2 Metern an, sagt das in der App und macht mit dem nächsten Block weiter. Steht er schon auf der Linie oder Farbe, sucht er die nächste. Linien und Farben sucht er höchstens mit Tempo „normal“, sonst übersieht er sie. Vor Tischkanten schützt das nicht: Bitte auf dem Boden fahren.
+
+Bei der Probefahrt steht auf dem Übungsplatz nur, was das Programm sucht: Streifen als Vierecke um den Start, in der Reihenfolge des Programms, und außen herum eine Mauer. So ein Viereck könnt ihr auch in echt kleben.
 
 ## Licht, Ton und „warte bis“
 
@@ -42,7 +56,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/bloecke.js` | die Blöcke und der Editor |
 | `js/bilder.js` | alle Bilder auf Blöcken, Kacheln und Sprechblasen |
 | `js/bildfeld.js` | das Bild mit dem kleinen Wort auf den Bilderblöcken |
-| `js/kachelfeld.js` | Farben, Töne und Zeichen auswählen durch Tipp auf eine Kachel |
+| `js/kachelfeld.js` | Farben, Töne, Zeichen und Ziele auswählen durch Tipp auf eine Kachel |
 | `js/zahlenrad.js` | Zahlen einstellen durch Drehen an einem Rad, wie am Datum im Kalender |
 | `js/blockmenue.js` | Kopieren und Löschen nach Tipp auf einen Block |
 | `js/ansicht.js` | Ausschnitt und Größe der Blöcke, Zwei-Finger-Bedienung |
@@ -74,4 +88,5 @@ GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pru
 - Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
 - Das Hochladen aus Bluefy heraus.
 - Licht, Töne, Hand, Joystick und Klatschen. Die Schwelle fürs Klatschen ist geschätzt. Live bringt die App dem Roboter das Horchen erst bei (`HORCHE` in `js/programm.js`). Klappt das nicht, fragt sie die Lautstärke über Bluetooth ab und kann kurze Klatscher verpassen.
+- **Fahre bis**: Bremsweg, Farbnamen des Sensors und ob Stopp die Suche mittendrin beendet. Die Suche läuft auf dem Roboter (`FAHRE_BIS` in `js/programm.js`), live bringt die App sie ihm erst bei. Klappt das nicht, fährt er in kleinen Stücken, und die App misst dazwischen.
 - Ob Bluefy beim **Sichern** das Teilen-Menü zeigt.

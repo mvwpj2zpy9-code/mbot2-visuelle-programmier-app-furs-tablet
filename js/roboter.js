@@ -4,7 +4,7 @@ import {
   DIENST, SCHREIBEN, LESEN, LADE_MODUS, LIVE_MODUS, VORBEREITEN, NEUSTART,
   AUSWERTEN, AUSFUEHREN, SOFORT, skript, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, Leser,
 } from './protokoll.js';
-import { LICHT, TON, ZEICHEN, HAND, LAUT, KNUEPPEL, HORCHE, kommtVor } from './programm.js';
+import { LICHT, TON, ZEICHEN, ZIEL, SUCHWEITE, HAND, LAUT, KNUEPPEL, HORCHE, FAHRE_BIS, suchtempo, kommtVor } from './programm.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -34,7 +34,7 @@ export class Roboter {
     this.ausgabe = '';
     this.neustartGesehen = false;
     this.leuchtet = this.klingt = false; // muss Stopp auch das beenden?
-    this.horcht = null; // kann er schon selbst auf Klatschen horchen?
+    this.kann = {}; // was die App ihm schon beigebracht hat, false: klappt bei ihm nicht
   }
 
   static get moeglich() { return Boolean(globalThis.navigator?.bluetooth?.requestDevice); }
@@ -133,7 +133,7 @@ export class Roboter {
 
   getrennt() {
     this.kanal = null;
-    this.horcht = null; // Die Horch-Funktion ist nach dem Ausschalten weg.
+    this.kann = {}; // Nach dem Ausschalten hat er alles Beigebrachte vergessen.
     this.neustartGesehen = true; // beim Neustart reißt die Verbindung ab
     for (const w of [...this.wartende]) w.scheitert('getrennt');
     // Während des Ladens gehört der Abriss zum Ablauf.
@@ -215,6 +215,34 @@ export class Roboter {
     return this.frage(`mbot2.turn(${grad},${tempo})`, 5000 + (Math.abs(grad) * 60 * 50) / tempo);
   }
 
+  // Gibt zurück, ob er etwas gefunden hat.
+  async fahreBis(ziel, tempo, abstand, signal) {
+    const { sieht } = ZIEL[ziel];
+    if (this.kann.fahre_bis) {
+      const sekunden = SUCHWEITE / (0.34 * suchtempo(ziel, tempo));
+      const gefunden = await this.frage(`cyberpi.fahre_bis("${sieht ?? 'wall'}",${tempo},${abstand})`, 5000 + 1500 * sekunden);
+      if (typeof gefunden === 'boolean') return gefunden;
+      this.kann.fahre_bis = false;
+      this.protokolliere('fahre_bis: Ein Sensor antwortet nicht');
+    }
+    // Notlösung: kleine Stücke fahren und dazwischen über Bluetooth messen. Einfach losfahren
+    // darf die App nicht: Reißt die Verbindung ab, hielte den Roboter niemand mehr an.
+    const stueck = sieht ? 2 : 5;
+    const messung = sieht
+      ? `sum([cyberpi.quad_rgb_sensor.get_color_sta(k,1)=="${sieht}" for k in ("L2","L1","R1","R2")])`
+      : 'cyberpi.ultrasonic2.get(1)';
+    let frei = !sieht;
+    for (let weg = 0; ; weg += stueck) {
+      if (signal.aborted) throw new RoboterFehler('gestoppt');
+      const x = await this.miss(messung);
+      const da = sieht ? x > 1 : x > 0 && x < abstand + stueck / 2;
+      if (da && frei) return true;
+      frei ||= !da;
+      if (weg >= SUCHWEITE) return false;
+      await this.fahre(stueck, tempo);
+    }
+  }
+
   akku() { return this.frage('cyberpi.get_battery()'); }
 
   // --- Licht, Ton und Sensoren ---------------------------------------------
@@ -244,11 +272,12 @@ export class Roboter {
     }
   }
 
-  // Vor der Fahrt: Licht vom letzten Mal aus. Und wer auf Klatschen warten soll, lernt
-  // jetzt das Horchen. Mitten in der Fahrt würde er das erste Klatschen verpassen.
+  // Vor der Fahrt: Licht vom letzten Mal aus. Und was er dafür können muss, lernt er
+  // jetzt. Mitten in der Fahrt würde er zum Beispiel das erste Klatschen verpassen.
   async bereite(programm) {
     if (this.leuchtet) await this.licht('aus');
-    if (this.horcht === null && kommtVor(programm, (s) => ZEICHEN[s.zeichen]?.mal)) await this.bringeHorchenBei();
+    if (kommtVor(programm, (s) => ZEICHEN[s.zeichen]?.mal)) await this.lerne('horche', HORCHE);
+    if (kommtVor(programm, (s) => s.tut === 'fahre_bis')) await this.lerne('fahre_bis', FAHRE_BIS);
   }
 
   licht(farbe) {
@@ -287,22 +316,23 @@ export class Roboter {
     await bis(true);
   }
 
-  // Bringt dem Roboter einmal je Verbindung bei, selbst auf Klatschen zu horchen.
-  async bringeHorchenBei() {
+  // Bringt dem Roboter einmal je Verbindung eine Funktion bei, die er dann selbst ausführt.
+  async lerne(name, code) {
+    if (name in this.kann) return;
     this.nr = (this.nr % 0xfffe) + 1;
     const { nr } = this;
     const warten = this.warteAuf((b) => antwort.istSkript(b) && antwort.nr(b) === nr, this.zeiten.antwort);
-    await this.sende(skript(`${HORCHE}try:\n    import cyberpi\n    cyberpi.horche = horche\nexcept Exception:\n    pass\n`, AUSFUEHREN, nr));
+    await this.sende(skript(`${code}try:\n    import cyberpi\n    cyberpi.${name} = ${name}\nexcept Exception:\n    pass\n`, AUSFUEHREN, nr));
     await warten.versprechen.catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
-    this.horcht = Boolean(await this.miss('hasattr(cyberpi, "horche")'));
-    if (!this.horcht) this.protokolliere('Horchen klappt nur aus der Ferne');
+    this.kann[name] = Boolean(await this.miss(`hasattr(cyberpi, "${name}")`));
+    if (!this.kann[name]) this.protokolliere(`${name} klappt nur aus der Ferne`);
   }
 
   async horche(mal, signal, beiWert) {
     let ruhe = null, zahl = 0, leise = true, zuletzt = 0;
     for (;;) {
       if (signal.aborted) throw new RoboterFehler('gestoppt');
-      if (this.horcht) {
+      if (this.kann.horche) {
         const fenster = 1200;
         const [gehoert, hoch, still] = await this.miss(`cyberpi.horche(${mal}, ${fenster}, ${ruhe ?? 'None'})`, fenster + 5000);
         ruhe = still;
@@ -328,6 +358,8 @@ export class Roboter {
     for (const w of [...this.wartende]) w.scheitert('gestoppt');
     if (!this.kanal || this.zustand === 'laedt') return;
     await this.sende(skript('mbot2.EM_stop("ALL")', SOFORT, 0));
+    // Sonst sucht er mit stehenden Rädern weiter und nimmt so lange nichts Neues an.
+    if (this.kann.fahre_bis) await this.sende(skript('setattr(cyberpi,"halt",True)', SOFORT, 0));
     await this.sende(skript('mbot2.EM_stop("ALL")', 0x00, 0));
     if (this.klingt) await this.sende(skript('cyberpi.audio.stop()', SOFORT, 0));
     if (this.leuchtet) await this.sende(skript('cyberpi.led.on(0,0,0)', 0x00, 0));

@@ -1,8 +1,9 @@
 // Zeichnet den Übungsplatz als Spielteppich, alles in Zentimetern: Wiese, Straßen,
 // Häuser, Bäume und Teiche, bei Bilderblöcken eine Wiese mit Feldern zum Zählen.
 // ausschnitt: { x1, y1, x2, y2 }, nur was darin liegt, wird gezeichnet.
+// Wo eine Mauer steht, wächst kein Baum.
 
-import { FELD } from './programm.js';
+import { FELD, ZIEL } from './programm.js';
 
 const TINTE = '#17332d', SCHATTEN = 'rgba(23,51,45,.16)', STRASSE = '#69768a';
 
@@ -84,7 +85,7 @@ function nurWennNah(s, a, von, bis, tue) {
   s.globalAlpha = 1;
 }
 
-export function teppich(s, a, mitFeldern) {
+export function teppich(s, a, mitFeldern, mauer = 0) {
   if (mitFeldern) {
     nurWennNah(s, a, 300, 450, () => gitter(a, FELD, -FELD / 2, (x, y, i, j) => { if ((i + j) % 2) kasten(s, x, y, FELD, FELD, 0, '#a3e0a5'); }));
   } else {
@@ -97,6 +98,7 @@ export function teppich(s, a, mitFeldern) {
     const [x, y] = mitFeldern ? [x0, y0] : [x0 + 20, y0 + 16];
     const z = zufall(i, j);
     if (Math.abs(x) < 15 && Math.abs(y) < 15) return; // Hier startet der Roboter.
+    if (mauer && Math.abs(Math.max(Math.abs(x), Math.abs(y)) - mauer - 3) < 16) return;
     if (mitFeldern ? z < 0.45 : abstand(x, LAENGS) < 19 || abstand(y, QUER) < 19) return;
     if (z > 0.86) haus(s, x, y);
     else if (z > 0.74) teich(s, x, y);
@@ -106,6 +108,42 @@ export function teppich(s, a, mitFeldern) {
   // Hier geht es los: ein helles Feld oder ein Zebrastreifen
   if (mitFeldern) kasten(s, -9, -9, 18, 18, 3, 'rgba(255,255,255,.8)');
   else for (let i = 0; i < 5; i++) kasten(s, -9.7 + i * 4.2, -2.4, 2.6, 4.8, 0.4, '#ffffff');
+}
+
+// Ein großes Blatt mit Streifen, die der Roboter finden soll. halb: so weit reicht es
+// vom Start aus. Bei Bilderblöcken sind die Felder weiter zu sehen.
+export function papier(s, halb, streifen, mitFeldern) {
+  const blatt = (h, farbe) => kasten(s, -h, -h, 2 * h, 2 * h, 0, farbe);
+  kasten(s, 1.5 - halb, 2 - halb, 2 * halb, 2 * halb, 0, SCHATTEN);
+  blatt(halb, '#fbfaf4');
+  for (const { ziel, innen, breit } of streifen) {
+    const { papier: farbe, strich } = ZIEL[ziel];
+    s.strokeStyle = strich ?? farbe; s.lineWidth = breit; s.lineJoin = 'miter';
+    const m = innen + breit / 2;
+    s.strokeRect(-m, -m, 2 * m, 2 * m);
+  }
+  if (mitFeldern) {
+    s.strokeStyle = 'rgba(23,51,45,.13)'; s.lineWidth = 0.6;
+    s.beginPath();
+    for (let n = -Math.floor((halb - FELD / 2) / FELD) * FELD - FELD / 2; n <= halb; n += FELD) {
+      s.moveTo(n, -halb); s.lineTo(n, halb); s.moveTo(-halb, n); s.lineTo(halb, n);
+    }
+    s.stroke();
+  }
+  kasten(s, -9, -9, 18, 18, 3, 'rgba(23,51,45,.1)'); // Hier geht es los.
+}
+
+// Eine Mauer rundherum, innen ist bis halb Platz.
+export function mauer(s, halb) {
+  const DICK = 6, STEIN = 12;
+  for (const viertel of [0, 1, 2, 3]) {
+    s.save();
+    s.rotate((viertel * Math.PI) / 2);
+    kasten(s, -halb, -halb, 2 * halb, 1.8, 0, SCHATTEN);
+    kasten(s, -halb - DICK, -halb - DICK, 2 * halb + DICK, DICK, 0, '#cf6f4d');
+    for (let x = -halb - DICK, i = 0; x < halb - 1; x += STEIN, i++) kasten(s, x + 0.5, -halb - DICK + 0.5, STEIN - 1, DICK - 1, 1, i % 2 ? '#e88f6c' : '#df8160');
+    s.restore();
+  }
 }
 
 // Der mBot2 von oben: Räder, Fahrgestell, CyberPi mit Gesicht und fünf Lämpchen,

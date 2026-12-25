@@ -1,7 +1,7 @@
 // Verbindet alles: Blöcke, Übungsplatz, Roboter und gespeicherte Programme.
 
 import { richteEin, lade, speichere, hebeHervor, zeigeRunden, sperre, BEISPIEL, LEER } from './bloecke.js';
-import { programmAus, pythonAus, kurzfassung, tutWas, ZEICHEN } from './programm.js';
+import { programmAus, pythonAus, kurzfassung, tutWas, ZEICHEN, ZIEL } from './programm.js';
 import { fahreProgramm, Gestoppt } from './fahrt.js';
 import { Platz } from './platz.js';
 import { Roboter } from './roboter.js';
@@ -185,12 +185,12 @@ async function starte(echt) {
   merke();
   speicher.version('gestartet');
   const wo = echt ? 'Der Roboter fährt.' : 'Probefahrt.';
-  let angehalten = false;
+  let angehalten = false, vermisst = '';
   abbruch = new AbortController();
   zeigeZustand();
   zeigeStopp(true);
   flaeche.ansicht.beginneFahrt(ordne({ platz: !echt, faehrt: true }), $('stopp'));
-  platz.zurueck();
+  platz.stelleAuf(programm);
   melde(wo, { still: true });
   const { signal } = abbruch;
   try {
@@ -201,6 +201,11 @@ async function starte(echt) {
       signal,
       warteBis: (zeichen) => warteBis(zeichen, echt, signal),
       beiSchritt: (id) => hebeHervor(flaeche, id),
+      beiNichts(ziel) {
+        vermisst = `${ZIEL[ziel].fehlt} gefunden. Nach 2 Metern hält der Roboter an.${echt && ZIEL[ziel].sieht ? ' Farben und Linien sieht er am besten auf hellem Boden.' : ''}`;
+        hinweisBis = Date.now() + 5000;
+        melde(vermisst);
+      },
       beiRunde(runden) {
         zeigeRunden(flaeche, runden);
         if (Date.now() < hinweisBis) return;
@@ -208,7 +213,8 @@ async function starte(echt) {
           `${i ? 'Schleife darin: ' : ''}Runde ${r.runde}${r.von ? ` von ${r.von}` : ''}.`)].join(' '), { still: true });
       },
     });
-    if (echt) melde('Fertig gefahren!');
+    if (vermisst) melde(vermisst);
+    else if (echt) melde('Fertig gefahren!');
     else melde('Fertig! Zum echten Fahren tippst du oben auf „Roboter verbinden“.');
   } catch (fehler) {
     angehalten = true;
@@ -308,7 +314,7 @@ function zeigeProgramm() {
   platz.felder = art === 'bilder';
   document.body.classList.toggle('bilder', platz.felder);
   lade(flaeche, stand, art);
-  platz.zurueck();
+  platz.stelleAuf([]);
   raeumePlatz();
   merke();
 }
