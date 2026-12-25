@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Roboter-Fahrschule</title>
+<meta name="claude:search" content="Block-Programmierung für den Makeblock mBot2 auf dem iPad. Kinder setzen Blöcke für Fahren, Drehen und Schleifen zusammen, sehen die Fahrt auf einem Übungsplatz und schicken das Programm per Bluetooth an den Roboter. Aussehen wie ein Verkehrsübungsplatz mit Ortsschild und Stoppschild.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+
+<header>
+  <button id="ortsschild" type="button" aria-haspopup="dialog" title="Programme und frühere Versionen"><span id="name">Quadrat</span></button>
+  <div class="gruppe">
+    <button id="zurueck" type="button" class="leise">Rückgängig</button>
+    <button id="vor" type="button" class="leise">Wiederherstellen</button>
+  </div>
+  <div class="gruppe rechts">
+    <span id="zustand">Kein Roboter verbunden</span>
+    <button id="verbinden" type="button">Verbinden</button>
+  </div>
+</header>
+
+<main>
+  <div id="bloecke"></div>
+
+  <section id="fahrt" aria-label="Fahrt">
+    <canvas id="platz" role="img" aria-label="Übungsplatz: Der Roboter von oben zeichnet seine Spur"></canvas>
+    <div id="steuerung">
+      <p id="meldung" role="status">Drück Start. Der Roboter fährt erst einmal hier auf dem Übungsplatz.</p>
+      <progress id="fortschritt" max="1" value="0" hidden></progress>
+      <div id="knoepfe">
+        <button id="start" type="button">Start</button>
+        <button id="stopp" type="button"><span>Stopp</span></button>
+      </div>
+      <button id="laden" type="button" disabled>Auf den Roboter laden</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="programme" aria-labelledby="programme-titel">
+  <div class="kopf">
+    <h2 id="programme-titel">Meine Programme</h2>
+    <button id="programme-zu" type="button" class="leise">Schließen</button>
+  </div>
+  <div class="spalten">
+    <section>
+      <button id="neu" type="button">Neues Programm</button>
+      <ul id="liste"></ul>
+    </section>
+    <section>
+      <label for="umbenennen">Name</label>
+      <input id="umbenennen" type="text" maxlength="24" autocomplete="off">
+      <h3>Frühere Versionen</h3>
+      <p id="keine-versionen">Bei jedem Start merkt sich die App von selbst eine Version. Damit kannst du immer zurück.</p>
+      <ul id="versionen"></ul>
+    </section>
+  </div>
+</dialog>
+
+<dialog id="hilfe" aria-labelledby="hilfe-titel">
+  <h2 id="hilfe-titel"></h2>
+  <ol id="hilfe-schritte"></ol>
+  <details>
+    <summary>Für Eltern: technisches Protokoll</summary>
+    <pre id="protokoll"></pre>
+  </details>
+  <button id="hilfe-zu" type="button">Verstanden</button>
+</dialog>
+
+<script src="vendor/blockly/blockly_compressed.js"></script>
+<script src="vendor/blockly/de.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

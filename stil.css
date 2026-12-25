@@ -1,0 +1,186 @@
+/* Farben und Formen vom Verkehrsübungsplatz: Ortsschild, Stoppschild, Asphalt. */
+@font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(vendor/schrift/barlow-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: Barlow; font-weight: 700; font-display: swap; src: url(vendor/schrift/barlow-latin-700-normal.woff2) format('woff2'); }
+
+:root {
+  --blau: #005b8c;
+  --gelb: #f7b500;
+  --rot: #bb1e10;
+  --gruen: #008351;
+  --asphalt: #4b5157;
+  --schwarz: #16191c;
+  --kasten: #dfe5e8;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--blau);
+  color: var(--schwarz);
+  font: 500 17px/1.4 Barlow, sans-serif;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+
+button {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--blau);
+  color: #fff;
+  font: 700 17px/1.2 Barlow, sans-serif;
+  cursor: pointer;
+}
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--gelb); outline-offset: 2px; }
+
+/* --- Kopfzeile --- */
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));
+  color: #fff;
+}
+.gruppe { display: flex; align-items: center; gap: 8px; }
+.rechts { margin-left: auto; gap: 14px; }
+.leise { background: transparent; border: 2px solid currentColor; padding: 0 14px; }
+dialog .leise { color: var(--blau); }
+#verbinden { background: #fff; color: var(--blau); }
+#zustand { text-align: right; }
+
+/* Ortsschild: gelbe Tafel, schwarzer Rand mit etwas Abstand zur Kante */
+#ortsschild {
+  flex: 0 1 auto;
+  min-height: 52px;
+  padding: 4px;
+  background: var(--gelb);
+  color: var(--schwarz);
+  font-size: 24px;
+}
+#ortsschild span {
+  display: block;
+  padding: 6px 22px 7px;
+  border: 2.5px solid var(--schwarz);
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ortsschild:disabled { opacity: 1; }
+
+/* --- Arbeitsfläche --- */
+main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 31vw, 420px); min-height: 0; }
+#bloecke { position: relative; background: #fff; }
+#fahrt { display: flex; flex-direction: column; background: var(--asphalt); color: #fff; min-height: 0; }
+#platz { flex: 1; width: 100%; min-height: 160px; display: block; }
+#steuerung {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) 16px;
+  background: #363b40;
+}
+#meldung { margin: 0; min-height: 3.9em; line-height: 1.3; }
+#meldung.fehler { font-weight: 700; color: #ffd35c; }
+
+#knoepfe { display: flex; align-items: center; gap: 16px; }
+#start { flex: 1; min-height: 72px; background: var(--gruen); font-size: 27px; }
+
+/* Ein richtiges Stoppschild */
+#stopp {
+  width: 108px; height: 108px; padding: 4px;
+  border-radius: 0;
+  background: #fff;
+  clip-path: polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%);
+}
+#stopp span {
+  display: grid; place-items: center; width: 100%; height: 100%;
+  background: var(--rot);
+  clip-path: inherit;
+  font-size: 27px;
+}
+#stopp:focus-visible span { background: #7d0f05; }
+
+progress { width: 100%; height: 14px; border: 0; border-radius: 7px; overflow: hidden; background: #fff; accent-color: var(--gelb); }
+progress::-webkit-progress-bar { background: #fff; }
+progress::-webkit-progress-value { background: var(--gelb); }
+
+/* Der Block, der gerade läuft */
+.laeuft > .blocklyPath { stroke: var(--gelb) !important; stroke-width: 6px; }
+
+/* --- Zahlentasten am Block --- */
+.blocklyDropDownContent { max-height: none !important; overflow: visible !important; }
+.tasten { display: grid; grid-template-columns: repeat(3, 60px); gap: 7px; padding: 4px; }
+.tasten output { grid-column: 1 / -1; font: 700 28px/1.3 Barlow, sans-serif; text-align: center; color: var(--schwarz); }
+.tasten button { min-height: 50px; padding: 0; background: var(--kasten); color: var(--schwarz); font-size: 22px; }
+.tasten .schnell { background: var(--gelb); min-height: 44px; }
+.tasten .ok { background: var(--gruen); color: #fff; }
+
+/* --- Fenster --- */
+dialog {
+  width: min(860px, 94vw);
+  max-height: 88vh;
+  padding: 22px;
+  border: 0;
+  border-radius: 14px;
+  color: var(--schwarz);
+  overflow: auto;
+}
+dialog::backdrop { background: rgba(22, 25, 28, .6); }
+h2 { margin: 0; font-size: 27px; line-height: 1.15; }
+h3 { margin: 22px 0 6px; font-size: 19px; }
+.kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.spalten { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 30px; }
+dialog ul { list-style: none; margin: 12px 0 0; padding: 0; }
+dialog li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #c4ccd0; }
+dialog li > :first-child { flex: 1; }
+#neu { width: 100%; }
+#liste .oeffnen { text-align: left; background: transparent; color: var(--schwarz); overflow-wrap: anywhere; }
+#liste .oeffnen[aria-current] { background: var(--gelb); }
+#liste .weg { background: transparent; color: var(--rot); padding: 0 10px; }
+#liste .weg.sicher { background: var(--rot); color: #fff; }
+#versionen strong { display: block; }
+label { display: block; font-weight: 700; margin-bottom: 4px; }
+input {
+  width: 100%; min-height: 48px; padding: 0 12px;
+  border: 2px solid var(--schwarz); border-radius: 8px;
+  font: 700 19px Barlow, sans-serif; color: inherit; background: #fff;
+  -webkit-user-select: text; user-select: text;
+}
+#hilfe { width: min(560px, 94vw); }
+#hilfe ol { padding-left: 1.3em; }
+#hilfe li { display: list-item; border: 0; padding: 5px 0; }
+summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
+pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 10px; background: var(--kasten); font-size: 13px; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+
+/* --- iPad hochkant und Handy --- */
+@media (max-width: 900px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  #fahrt { flex-direction: row; height: 292px; }
+  #platz { width: 50%; }
+  #steuerung { width: 50%; justify-content: space-between; gap: 8px; }
+  #zustand { display: none; }
+}
+@media (max-width: 600px) {
+  header { gap: 8px; }
+  header .leise { display: none; }
+  .spalten { grid-template-columns: minmax(0, 1fr); }
+  #fahrt { height: 262px; }
+  #platz { width: 38%; }
+  #steuerung { width: 62%; }
+  #stopp { width: 84px; height: 84px; }
+  #stopp span { font-size: 21px; }
+  #start { min-height: 60px; font-size: 21px; }
+  #meldung { font-size: 15px; min-height: 0; }
+}

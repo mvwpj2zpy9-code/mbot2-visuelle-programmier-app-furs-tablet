@@ -1,0 +1,6 @@
+node_modules/
+*.zip
+.env*
+*.pem
+*.key
+.DS_Store

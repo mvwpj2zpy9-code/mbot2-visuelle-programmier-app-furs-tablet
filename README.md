@@ -1,1 +1,33 @@
-# mbot2-visuelle-programmier-app-furs-tablet
+# Roboter-Fahrschule
+
+Block-Programmierung für den Makeblock mBot2 auf dem iPad. Erste Version: fahren, drehen, Schleifen.
+
+## Benutzen
+
+1. Die Seite in der App **Bluefy** öffnen (Safari kann kein Bluetooth). Sie braucht eine HTTPS-Adresse.
+2. Roboter einschalten, andere Roboter-Apps schließen, **Verbinden**.
+3. **Start** fährt live. **Auf den Roboter laden** überträgt das Programm; danach startet es am Roboter mit A und hält mit B.
+
+Ohne Roboter fährt das Programm auf dem Übungsplatz am Bildschirm.
+
+## Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `js/bloecke.js` | die Blöcke und der Editor |
+| `js/programm.js` | Blöcke → Schritte → Python für den Roboter |
+| `js/fahrt.js` | führt die Schritte live aus |
+| `js/platz.js` | der gezeichnete Übungsplatz |
+| `js/roboter.js`, `js/protokoll.js` | Bluetooth |
+| `js/speicher.js` | Programme und frühere Versionen |
+
+Kein Build-Schritt. Einen neuen Block beschreibt man in `bloecke.js` und sagt in `programm.js` und `fahrt.js`, was er tut.
+
+## Prüfen
+
+`npm start` öffnet die App unter http://localhost:8123. `npm test` prüft Logik und Oberfläche gegen einen nachgebauten Roboter (braucht Node, Python 3 und Playwright).
+
+## Noch nicht am echten Roboter geprüft
+
+- Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
+- Das Laden aus Bluefy heraus.
