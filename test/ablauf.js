@@ -41,7 +41,7 @@ function falscherRoboter(art) {
         warteschlange = warteschlange.then(() => new Promise((ok) => setTimeout(() => { R.fertig++; antwort('None'); ok(); }, 250)));
         return;
       }
-      antwort(code.includes('firmware') ? '"44.01.013"' : code.includes('battery') ? 87 : 'None');
+      antwort(code.includes('firmware') ? '"44.01.013"' : code.includes('battery') ? (art === 'schwach' ? 12 : 87) : 'None');
       if (code.includes('write_config') && datei?.voll && art !== 'traege') setTimeout(neustart, 100);
       return;
     }
@@ -91,6 +91,9 @@ function falscherRoboter(art) {
   } } });
 }
 
+// Was steht oben rechts?
+const rechts = (s) => s.evaluate(() => [...document.querySelectorAll('.rechts > *')].filter((e) => !e.hidden).map((e) => e.id));
+
 async function app(art = 'gut', groesse = { width: 1180, height: 820 }) {
   const umgebung = await browser.newContext({ viewport: groesse, hasTouch: true, deviceScaleFactor: 2, locale: 'de-DE' });
   const seite = await umgebung.newPage();
@@ -109,13 +112,16 @@ async function app(art = 'gut', groesse = { width: 1180, height: 820 }) {
   return seite;
 }
 
-// Jeder Fall hat sein eigenes Browserfenster, darum laufen vier gleichzeitig.
+// Jeder Fall hat sein eigenes Browserfenster. Die meiste Zeit warten sie auf den
+// Roboter, darum laufen sechs gleichzeitig, die langen zuerst.
 const faelle = [];
 const pruefe = (name, tue) => faelle.push([name, tue]);
+const LANG = /^(Der Übungsplatz|Stopp hält|Verbinden und live|Probefahrt ohne|Jede Schleife|Fehler wird erklärt: stumm)/;
 const arbeite = async () => {
   for (let fall; (fall = faelle.shift());) {
     const [name, tue] = fall;
-    try { await tue(); console.log(`ok   ${name}`); } catch (e) { console.log(`FEHL ${name}\n     ${e.stack}`); process.exitCode = 1; }
+    const start = Date.now();
+    try { await tue(); console.log(`ok   ${name} (${((Date.now() - start) / 1000).toFixed(1)} s)`); } catch (e) { console.log(`FEHL ${name}\n     ${e.stack}`); process.exitCode = 1; }
   }
 };
 
@@ -134,15 +140,18 @@ pruefe('Probefahrt ohne Roboter: Quadrat endet am Start, Runden werden gezählt'
 
 pruefe('Verbinden und live fahren: jeder Befehl wartet auf den vorigen', async () => {
   const s = await app();
-  await s.tap('#menue-auf');
-  assert.ok(await s.isDisabled('#laden'));
-  assert.match(await s.textContent('#laden'), /Verbinde zuerst/);
-  await s.bild('4-menue');
-  await s.mouse.click(700, 500); // daneben tippen schließt
-  assert.ok(!await s.isVisible('#menue'));
+  // Ein Platz, der Reihe nach: verbinden, Zustand, erst dann hochladen und losfahren
+  assert.deepEqual(await rechts(s), ['verbinden', 'probefahrt']);
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
-  await s.waitForFunction(() => /87 %/.test(document.getElementById('zustand').textContent));
+  assert.deepEqual(await rechts(s), ['zustand', 'laden', 'los']);
+  assert.equal((await s.textContent('#zustand')).trim(), 'Verbunden');
+  await s.tap('#zustand');
+  await s.waitForFunction(() => /87 %/.test(document.getElementById('karte-text').textContent));
+  await s.waitForTimeout(200);
+  await s.bild('4-karte');
+  await s.mouse.click(300, 600); // daneben tippen schließt
+  assert.ok(!await s.isVisible('#karte'));
   await s.tap('#los');
   await s.meldung('^Fertig gefahren');
   assert.deepEqual(await s.evaluate(() => R.befehle), Array(4).fill(['mbot2.straight(30,50)', 'mbot2.turn(90,50)']).flat());
@@ -173,14 +182,12 @@ for (const art of ['gut', 'traege']) {
     const s = await app(art);
     await s.tap('#verbinden');
     await s.meldung('^Verbunden');
-    await s.tap('#menue-auf');
-    if (art === 'gut') await s.bild('4-menue-roboter');
     await s.tap('#laden');
-    assert.ok(!await s.isVisible('#menue'));
     await s.waitForSelector('#fortschritt:not([hidden])');
+    assert.deepEqual(await rechts(s), ['zustand']);
     await s.waitForTimeout(400);
     if (art === 'gut') await s.bild('4-laden');
-    await s.meldung('^Geladen! Drück am Roboter A');
+    await s.meldung('^Hochgeladen! Drück am Roboter A');
     const r = await s.evaluate(() => R);
     assert.equal(r.falsch, undefined);
     assert.equal(r.neustarts, 1);
@@ -279,10 +286,10 @@ pruefe('Leeres Programm sagt, was fehlt; loser Block zählt nicht', async () => 
   await s.ende();
 });
 
-pruefe('Hochkant und Handy: nichts ragt hinaus', async () => {
-  for (const [name, groesse] of [['8-hochkant', { width: 820, height: 1180 }], ['9-handy', { width: 390, height: 844 }], ['10-klein-quer', { width: 1024, height: 700 }]]) {
+for (const [name, groesse] of [['8-hochkant', { width: 820, height: 1180 }], ['9-handy', { width: 390, height: 844 }], ['10-klein-quer', { width: 1024, height: 700 }]]) {
+  pruefe(`${name}: nichts ragt hinaus`, async () => {
     const s = await app('gut', groesse);
-    const raus = () => s.evaluate(() => (document.querySelector('.unterwegs') ? ['#platz', '#stopp'] : ['#menue-auf', '#ortsschild', '#zurueck', '#vor', ...(document.getElementById('los').hidden ? ['#verbinden'] : ['#zustand i', '#los']), '#probefahrt']).filter((q) => {
+    const raus = () => s.evaluate(() => (document.querySelector('.unterwegs') ? ['#platz', '#stopp'] : ['#ortsschild', '#zurueck', '#vor', ...(document.getElementById('los').hidden ? ['#verbinden', '#probefahrt'] : ['#zustand', '#laden', '#los'])]).filter((q) => {
       const r = document.querySelector(q).getBoundingClientRect();
       return r.left < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.width < 12;
     }));
@@ -299,16 +306,17 @@ pruefe('Hochkant und Handy: nichts ragt hinaus', async () => {
     await s.tap('#stopp');
     await s.meldung('^Angehalten');
     await s.tap('#verbinden');
-    await s.waitForFunction(() => /87 %/.test(document.getElementById('zustand').textContent));
+    await s.waitForSelector('#zustand');
+    await s.bild(`${name}-roboter`);
     assert.deepEqual(await raus(), [], `${name} mit Roboter`);
     // Ein langer Name darf keinen Knopf hinausschieben.
     await s.evaluate(() => { document.getElementById('name').textContent = 'Der allerlängste Name 24'; });
     assert.deepEqual(await raus(), [], `${name} mit langem Namen`);
-    assert.ok((await s.locator('#menue-auf').boundingBox()).width >= 44, 'Menü bleibt gut zu treffen');
-    await s.bild(`${name}-roboter`);
+    assert.ok((await s.locator('header').boundingBox()).height <= (groesse.width > 600 ? 66 : 122), 'die Leiste wächst nicht');
+    await s.bild(`${name}-langer-name`);
     await s.ende();
-  }
-});
+  });
+}
 
 pruefe('Tippflächen: jedes Feld und jeder Knopf mindestens 44 Punkte', async () => {
   const s = await app();
@@ -348,14 +356,20 @@ pruefe('Tippflächen: jedes Feld und jeder Knopf mindestens 44 Punkte', async ()
   await s.ende();
 });
 
-pruefe('Probefahrt lässt den verbundenen Roboter stehen, ohne Roboter ist „Roboter los!“ aus', async () => {
-  const s = await app();
-  assert.ok(!await s.isVisible('#los'));
+pruefe('Trennen bringt die Probefahrt zurück, schwacher Akku steht oben', async () => {
+  const s = await app('schwach');
   await s.tap('#verbinden');
-  await s.meldung('^Verbunden');
+  await s.waitForFunction(() => /Akku nur 12 %/.test(document.getElementById('zustand').textContent));
+  await s.bild('4-akku');
+  await s.tap('#zustand');
+  await s.tap('#trennen');
+  await s.meldung('getrennt');
+  assert.ok(!await s.isVisible('#karte'));
+  assert.deepEqual(await rechts(s), ['verbinden', 'probefahrt']);
   await s.tap('#probefahrt');
-  await s.meldung('^Fertig! Stell den Roboter');
+  await s.meldung('Runde 1');
   assert.deepEqual(await s.evaluate(() => R.befehle), []);
+  await s.tap('#stopp');
   await s.ende();
 });
 
@@ -626,6 +640,7 @@ pruefe('Fehlermeldung verschwindet, sobald man weiterbaut', async () => {
   await s.ende();
 });
 
-await Promise.all([1, 2, 3, 4].map(arbeite));
+faelle.sort(([a], [b]) => LANG.test(b) - LANG.test(a));
+await Promise.all([1, 2, 3, 4, 5, 6].map(arbeite));
 await browser.close();
 server.close();

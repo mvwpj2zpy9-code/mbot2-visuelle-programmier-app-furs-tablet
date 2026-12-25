@@ -61,16 +61,20 @@ header button { flex: none; display: flex; align-items: center; justify-content:
 .leise { background: transparent; border: 2px solid currentColor; padding: 0 14px; }
 dialog .leise { color: var(--blau); }
 #verbinden { background: #fff; color: var(--blau); }
-#zustand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+#zustand { gap: 9px; padding: 0 6px; background: transparent; }
+#zustand:disabled { opacity: 1; }
 /* Lämpchen: gelb = Moment, grün = verbunden */
 #zustand i { flex: none; width: 16px; height: 16px; border: 2px solid #fff; border-radius: 50%; background: #7d8a92; }
-#zustand[data-zustand=laedt] i { background: var(--gelb); }
 #zustand[data-zustand=bereit] i { background: var(--ampel); }
+#zustand[data-zustand=laedt] i, #zustand.schwach i { background: var(--gelb); }
+#zustand:disabled .auf { display: none; }
 /* Nur Knöpfe: Die Blockfläche besteht selbst aus svg-Elementen. */
 button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+/* Der kleine Pfeil heißt überall: Hier klappt etwas auf. */
+button .auf { flex: none; width: 20px; height: 20px; }
 #zurueck, #vor { width: 48px; padding: 0; }
 /* Gelb wie die Spur am Bildschirm, Ampelgrün für die echte Fahrt */
-#probefahrt:not(.leise) { background: var(--gelb); color: var(--schwarz); }
+#probefahrt { background: var(--gelb); color: var(--schwarz); }
 #los { background: var(--ampel); color: var(--schwarz); }
 #probefahrt svg, #los svg { width: 20px; height: 20px; fill: currentColor; }
 
@@ -84,14 +88,14 @@ button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke
   font-size: 24px;
 }
 #ortsschild span {
-  display: block;
-  padding: 6px 22px 7px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 7px 20px;
   border: 2.5px solid var(--schwarz);
   border-radius: 5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
+#name { overflow: hidden; text-overflow: ellipsis; }
 #ortsschild:disabled { opacity: 1; }
 
 /* --- Arbeitsfläche --- */
@@ -206,13 +210,11 @@ input {
   font: 700 19px Barlow, sans-serif; color: inherit; background: #fff;
   -webkit-user-select: text; user-select: text;
 }
-/* Das Menü klappt unter seinem Knopf auf. */
-#menue { width: 320px; margin: calc(66px + env(safe-area-inset-top)) auto auto calc(12px + env(safe-area-inset-left)); padding: 8px; }
-#menue::backdrop { background: rgba(22, 25, 28, .25); }
-#menue button { display: block; width: 100%; min-height: 60px; padding: 8px 14px; background: transparent; color: var(--schwarz); font-size: 19px; text-align: left; }
-#menue button + button { border-top: 1px solid #c4ccd0; border-radius: 0; }
-#menue button:disabled { opacity: 1; color: #5a646b; }
-#menue small { display: block; font-size: 16px; font-weight: 500; }
+/* Klappt unter dem Zustand auf, app.js setzt die Stelle. */
+#karte { width: 260px; padding: 16px; }
+#karte::backdrop { background: rgba(22, 25, 28, .25); }
+#karte p { margin: 0 0 14px; }
+#karte button { width: 100%; }
 #hilfe { width: min(560px, 94vw); }
 #hilfe ol { padding-left: 1.3em; }
 #hilfe li { display: list-item; border: 0; padding: 5px 0; }
@@ -225,17 +227,15 @@ pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 10px; backgr
   #uebungsplatz { width: auto; height: 30vh; }
   .unterwegs #uebungsplatz { width: auto; height: 40vh; }
   header, .rechts { gap: 8px; }
-  #menue-auf { width: 48px; padding: 0; }
-  #menue-auf span { display: none; }
   #ortsschild { font-size: 21px; }
-  #ortsschild span { padding-left: 14px; padding-right: 14px; }
+  #ortsschild span { padding-left: 14px; padding-right: 8px; }
 }
 @media (max-width: 600px) {
   header { flex-wrap: wrap; }
   .rechts { margin-left: 0; }
+  #ortsschild { max-width: calc(100% - 112px); } /* daneben: Rückgängig und Wiederherstellen */
   header button { padding: 0 10px; }
-  #probefahrt svg, #los svg { display: none; }
-  #menue { margin-top: calc(122px + env(safe-area-inset-top)); }
+  #probefahrt svg, #los svg, #laden svg, #zustand .auf { display: none; }
   .spalten { grid-template-columns: minmax(0, 1fr); }
   #darueber { padding: 0 12px 12px 12px; }
   .unterwegs #darueber { padding-left: 12px; }

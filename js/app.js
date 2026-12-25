@@ -46,6 +46,8 @@ function melde(text, { fehler = false, bleibt = fehler, still = false } = {}) {
 
 const schweige = () => $('ansage').classList.add('still');
 
+const AKKU_SCHWACH = 20; // Prozent
+
 const HILFE = {
   'kein-bluetooth': ['Dieser Browser kann kein Bluetooth', [
     'Öffne die Seite auf dem iPad in der App „Bluefy“. Safari kann keine Roboter verbinden.',
@@ -83,23 +85,27 @@ function element(art, text, klasse = '') {
 
 // --- Zustand der Knöpfe ----------------------------------------------------
 
-// Zu sehen ist nur, was gerade geht. Ohne Roboter sind das „Roboter verbinden“
-// und „Probefahrt“, mit Roboter kommt „Roboter los!“ dazu.
+// Zu sehen ist nur, was gerade geht. Es gibt immer nur einen Startknopf: ohne
+// Roboter „Probefahrt“, mit Roboter „Roboter los!“. Hochladen kommt nach dem Verbinden.
 function zeigeZustand() {
   const z = roboter.zustand;
-  const da = z === 'bereit', beschaeftigt = z === 'verbinde' || z === 'laedt';
+  const da = z === 'bereit', laedt = z === 'laedt', sucht = z === 'verbinde';
+  const schwach = da && roboter.akkuStand > 0 && roboter.akkuStand <= AKKU_SCHWACH;
   $('zustand').dataset.zustand = z;
-  $('zustand').hidden = !da && z !== 'laedt';
-  $('zustand-text').textContent = z === 'laedt' ? 'Wird geladen …' : roboter.akkuStand ? `Akku ${roboter.akkuStand} %` : 'Roboter da';
-  $('verbinden').hidden = da || z === 'laedt';
-  $('verbinden').disabled = beschaeftigt;
-  $('verbinden').textContent = z === 'verbinde' ? 'Suche Roboter …' : 'Roboter verbinden';
-  $('los').hidden = !da;
-  $('probefahrt').disabled = $('ortsschild').disabled = $('menue-auf').disabled = beschaeftigt;
-  $('probefahrt').classList.toggle('leise', da); // die Hauptsache ist dann der Roboter
-  $('laden').disabled = !da;
-  $('laden-hinweis').textContent = da ? 'Dann fährt er auch ohne iPad.' : 'Verbinde zuerst den Roboter.';
-  $('trennen').hidden = !da;
+  $('zustand').classList.toggle('schwach', schwach);
+  $('zustand').hidden = !da && !laedt;
+  $('zustand').disabled = laedt;
+  // Der Akku steht nur oben, wenn er bald leer ist, sonst auf der Karte.
+  $('zustand-text').textContent = laedt ? 'Wird hochgeladen …' : schwach ? `Akku nur ${roboter.akkuStand} %` : 'Verbunden';
+  $('karte-text').textContent = `Der Roboter ist verbunden.${roboter.akkuStand ? ` Sein Akku hat ${roboter.akkuStand} %.` : ''}${schwach ? ' Lade ihn bald auf.' : ''}`;
+  $('verbinden').hidden = da || laedt;
+  $('verbinden').disabled = sucht;
+  $('verbinden').textContent = sucht ? 'Suche Roboter …' : 'Roboter verbinden';
+  $('laden').hidden = $('los').hidden = !da;
+  $('probefahrt').hidden = da || laedt;
+  $('probefahrt').disabled = sucht;
+  $('ortsschild').disabled = sucht || laedt;
+  if (!da) $('karte').close();
   $('platz-zu').hidden = Boolean(abbruch);
   sperre(flaeche, Boolean(abbruch));
 }
@@ -166,7 +172,6 @@ async function starte(echt) {
       },
     });
     if (echt) melde('Fertig gefahren!');
-    else if (roboter.verbunden) melde('Fertig! Stell den Roboter auf den Boden und tipp auf „Roboter los!“.');
     else melde('Fertig! Zum echten Fahren tippst du oben auf „Roboter verbinden“.');
   } catch (fehler) {
     angehalten = true;
@@ -201,12 +206,23 @@ async function verbinde() {
   try {
     await roboter.verbinde();
     melde('Verbunden! Stell den Roboter auf den Boden. „Roboter los!“ fährt in echt.');
-    roboter.akkuStand = await roboter.akku().then((n) => Math.round(n) || null, () => null);
-    zeigeZustand();
+    await leseAkku();
   } catch (fehler) {
     if (fehler.grund === 'abgebrochen') melde('Kein Roboter ausgewählt.');
     else { melde('Verbinden hat nicht geklappt.', { fehler: true }); hilf(fehler.grund); }
   }
+}
+
+async function leseAkku() {
+  roboter.akkuStand = await roboter.akku().then((n) => Math.round(n) || null, () => null);
+  zeigeZustand();
+}
+
+function zeigeKarte() {
+  const { left, bottom } = $('zustand').getBoundingClientRect();
+  $('karte').style.margin = `${bottom + 8}px auto auto ${Math.max(12, Math.min(left, innerWidth - 272))}px`;
+  $('karte').showModal();
+  leseAkku();
 }
 
 async function trenne() {
@@ -230,10 +246,10 @@ async function ladeAufRoboter() {
     });
     speicher.version('geladen');
     melde(neuGestartet
-      ? 'Geladen! Drück am Roboter A zum Losfahren und B zum Anhalten.'
-      : 'Geladen. Schalte den Roboter einmal aus und wieder ein, dann drück dort A.', { bleibt: true });
+      ? 'Hochgeladen! Drück am Roboter A zum Losfahren und B zum Anhalten.'
+      : 'Hochgeladen. Schalte den Roboter einmal aus und wieder ein, dann drück dort A.', { bleibt: true });
   } catch (fehler) {
-    melde('Laden hat nicht geklappt. Auf dem Roboter ist noch das alte Programm.', { fehler: true });
+    melde('Hochladen hat nicht geklappt. Auf dem Roboter ist noch das alte Programm.', { fehler: true });
     hilf(fehler.grund);
   } finally {
     balken.hidden = true;
@@ -255,7 +271,7 @@ function zeigeProgramm() {
 }
 
 const zeitpunkt = (ms) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const ANLASS = { gestartet: 'gestartet', geladen: 'auf den Roboter geladen', ersetzt: 'vor dem Zurückholen' };
+const ANLASS = { gestartet: 'gestartet', geladen: 'hochgeladen', ersetzt: 'vor dem Zurückholen' };
 
 function zeigeListe() {
   const { aktuell } = speicher;
@@ -316,13 +332,11 @@ $('bloecke').addEventListener('pointerdown', (e) => {
 $('zurueck').addEventListener('click', () => flaeche.undo(false));
 $('vor').addEventListener('click', () => flaeche.undo(true));
 $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
-const zeigeProgramme = () => { merke(); zeigeListe(); $('programme').showModal(); };
-$('ortsschild').addEventListener('click', zeigeProgramme);
-$('menue-auf').addEventListener('click', () => $('menue').showModal());
-$('menue').addEventListener('click', (e) => { // auch ein Tipp daneben schließt
-  $('menue').close();
-  ({ 'zu-programmen': zeigeProgramme, laden: ladeAufRoboter, trennen: trenne })[e.target.closest('button')?.id]?.();
-});
+$('ortsschild').addEventListener('click', () => { merke(); zeigeListe(); $('programme').showModal(); });
+$('laden').addEventListener('click', ladeAufRoboter);
+$('zustand').addEventListener('click', zeigeKarte);
+$('karte').addEventListener('click', (e) => { if (e.target === $('karte')) $('karte').close(); }); // Tipp daneben
+$('trennen').addEventListener('click', trenne);
 $('programme-zu').addEventListener('click', () => $('programme').close());
 $('umbenennen').addEventListener('change', (e) => {
   speicher.benenne(e.target.value);
