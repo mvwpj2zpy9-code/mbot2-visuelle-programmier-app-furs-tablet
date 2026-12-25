@@ -11,6 +11,8 @@ export const BILDER = {
   links: `${ROBOTER}M20 13a8 8 0 0 0-15.5-2.5M3 5l1.3 6 5.7-2`,
   rechts: `${ROBOTER}M4 13a8 8 0 0 1 15.5-2.5M21 5l-1.3 6-5.7-2`,
   wiederhole: 'M4.5 11A7.7 7.7 0 0 1 18 7l2 2M20 3.5V9h-5.5M19.5 13A7.7 7.7 0 0 1 6 17l-2-2M4 20.5V15h5.5',
+  // Lucide: car-front
+  auto: 'm21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8M7 14h.01M17 14h.01M5 10h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zM5 18v2M19 18v2',
   // Lucide: arrow-up-to-line, brick-wall
   fahre_bis: 'M5 3h14M18 13l-6-6-6 6M12 7v14',
   wand: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 9v6M16 15v6M16 3v6M3 15h18M3 9h18M8 15v6M8 3v6',

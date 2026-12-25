@@ -11,6 +11,8 @@ Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, fahr
 
 Oben links: neues Programm (Blatt) und Programm öffnen (Ordner), gespeichert wird von selbst. Beim Öffnen zeigt jedes Programm seine Spur als Bild. Ein Tipp auf den Programmnamen klappt **Umbenennen**, **Frühere Versionen** und **Löschen** auf. Der Übungsplatz erscheint für die Probefahrt von selbst und verschwindet beim Weiterbauen.
 
+Links liegen die Blöcke in drei Gruppen: **Fahren**, **Licht & Ton** und **Ablauf**. Ein Tipp auf den Reiter öffnet eine Gruppe, und auf dem iPad ist sie dann ganz zu sehen. „Wiederhole“ gibt es mit einer Zahl oder für immer, „warte“ mit Sekunden oder bis etwas passiert: Das wählt man im Block. Bei den Bildern ist „warte bis“ ein eigener Block.
+
 Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Sonst ist dann nur noch **Stopp** zu sehen, er liegt über den Blöcken. Ein neues Programm gibt es mit **Wörtern** oder mit **Bildern**: Pfeile, ein kleines Wort darunter, Felder statt Zentimeter (ein Feld sind 20 cm) und Vierteldrehungen statt Grad. Zwei Finger verschieben und zoomen die Blöcke. Zahlen stellt man an einem Rad ein, kleine einzeln, große in Fünferschritten (37 cm sind 35 und noch 2). Ein Tipp auf einen Block zeigt Kopieren und Löschen.
 
 ## Fahre bis
@@ -38,7 +40,7 @@ Bei der Probefahrt steht auf dem Übungsplatz nur, was das Programm sucht: Strei
 | fahre bis zu einer Linie oder Farbe | wenn vorne etwas im Weg steht. Er fährt dabei langsam, denn während er piept, sieht er nichts. |
 | folge meiner Hand | nach dem Abstand der Hand |
 
-Einparken geht also so: „Piepser an, fahre bis zur Wand, Abstand 10 cm“. Den Block „parke ein“ gibt es nicht mehr, alte Programme stellt die App von selbst um. Bei „fahre 20 cm“ und beim Drehen bleibt es still: Da misst er nicht.
+Einparken geht also so: „Piepser an, fahre bis zur Wand, Abstand 10 cm“. Bei „fahre 20 cm“ und beim Drehen bleibt es still: Da misst er nicht.
 
 Bei der Probefahrt piept das Tablett, und am Roboter sieht man Wellen. Ist das iPad auf lautlos gestellt, bleibt es bei den Wellen.
 
@@ -48,8 +50,10 @@ Auch dabei misst der Ultraschall vorne, die beiden „Augen“ des Roboters. Fü
 
 | Block | Das macht der Roboter | So hört er auf |
 |---|---|---|
-| drehe, bis frei ist | Er dreht sich langsam, bis vorne genug Platz ist, am Anfang 40 cm. Schmale Lücken, durch die er nicht passt, zählen nicht. Ist schon Platz, bleibt er stehen. | Ist nirgends Platz, hört er nach einer Runde auf und sagt das in der App. |
+| drehe, bis frei ist | Er dreht sich langsam, bis vorne mindestens 40 cm Platz sind. Schmale Lücken, durch die er nicht passt, zählen nicht. Ist schon Platz, bleibt er stehen. | Ist nirgends Platz, hört er nach einer Runde auf und sagt das in der App. |
 | folge meiner Hand | Er wartet auf die Hand und hält dann 15 cm Abstand. Geht sie weg, fährt er hinterher, kommt sie näher, weicht er zurück. Er sieht nur geradeaus und lenkt nicht. | Hand 1,5 Sekunden lang wegnehmen. Nach einer Minute ist immer Schluss. |
+
+Die 40 cm lassen sich nicht einstellen, weil man kaum einen Unterschied sähe: 15 cm vor einer geraden Wand sind 40 cm nach 68 Grad Drehung frei und 100 cm nach 81 Grad.
 
 „Wiederhole für immer: drehe, bis frei ist, fahre bis zur Wand“ lässt ihn allein durchs Zimmer fahren. Beim Folgen kann er eine Hand nicht von einer Wand unterscheiden, und er fährt auch rückwärts, ohne dort etwas zu sehen: Bitte nur auf dem Boden.
 
@@ -75,7 +79,7 @@ Fragt ein „wenn“ nach 1-mal und das nächste, direkt danach oder als Erstes 
 
 **Licht** färbt die fünf Lämpchen am CyberPi, bis ein anderes Licht kommt. Es bleibt nach der Fahrt an und geht beim nächsten Start oder mit Stopp aus. **Ton** spielt einen eingebauten Klang und wartet, bis er zu Ende ist. **Augen** zeigt mit den blauen Lichtern des Ultraschalls eine Stimmung: froh, zwinkern, schwindlig, müde oder denken. Der Roboter macht weiter, wenn sie vorbei ist.
 
-**Warte bis** hält das Programm an, bis etwas passiert:
+**Warte bis** hält das Programm an, bis etwas passiert. Bei den Wörterblöcken wählt man das im Block „warte“ statt der Sekunden:
 
 | Zeichen | So erkennt es der Roboter |
 |---|---|
@@ -91,13 +95,14 @@ Hört der Roboter zu schlecht oder zu gut, ändert man `LAUT` in `js/programm.js
 
 Die Programme liegen nur im Browser des iPads. Im Ordner oben links steht unten **Für Eltern: Programme sichern**. **Alle sichern** legt alle Programme mit ihren früheren Versionen in eine Datei, am besten in iCloud Drive. **Aus Datei holen** bringt sie zurück, auch auf ein anderes Gerät. Dabei wird nichts überschrieben.
 
-Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und holt sie, falls der Speicher beschädigt ist.
+Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und holt sie, falls der Speicher beschädigt ist. Programme mit Blöcken, die es nicht mehr gibt, stellt sie beim Öffnen auf die heutigen um.
 
 ## Aufbau
 
 | Datei | Inhalt |
 |---|---|
-| `js/bloecke.js` | die Blöcke und der Editor |
+| `js/bloecke.js` | die Blöcke, ihre Gruppen und der Editor |
+| `js/kasten.js` | der Kasten links: Reiter für die Gruppen, Blöcke rollen mit dem Finger |
 | `js/bilder.js` | alle Bilder auf Blöcken, Kacheln und Sprechblasen |
 | `js/bildfeld.js` | das Bild mit dem kleinen Wort auf den Bilderblöcken |
 | `js/kachelfeld.js` | Farben, Töne, Augen, Zeichen und Ziele auswählen durch Tipp auf eine Kachel |
@@ -113,7 +118,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/piep.js` | Der Piepser bei der Probefahrt |
 | `js/speicher.js` | Programme, frühere Versionen, Kopie und Sicherung |
 
-Kein Build-Schritt. Einen neuen Block beschreibt man in `bloecke.js` und sagt in `programm.js` und `fahrt.js`, was er tut.
+Kein Build-Schritt. Einen neuen Block beschreibt man in `bloecke.js`, trägt ihn dort in `GRUPPEN` ein und sagt in `programm.js` und `fahrt.js`, was er tut.
 
 ## Prüfen
 

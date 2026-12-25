@@ -17,6 +17,8 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 
 - **Platz:** So viel Bildschirm wie möglich gehört den Blöcken (mindestens zwei Drittel, ein Test prüft das). Alles andere erscheint nur, wenn es gerade etwas nützt. Vor jedem neuen Knopf klären, wann er kommt und wann er geht.
 - **Oben, nicht unten:** keine feste Leiste am unteren Rand, kein Hamburger-Menü. Rechts oben der Reihe nach: verbinden, Zustand, erst dann Hochladen und Losfahren.
+- **Kasten links:** drei Gruppen mit Reitern (Fahren, Licht & Ton, Ablauf), immer eine offen. Jede Gruppe passt auf dem iPad quer ganz ins Bild, ein Test prüft das. Ähnliche Wörterblöcke sind ein Block mit Auswahl („wiederhole“ mal oder für immer, „warte“ Sekunden oder bis …), aber nur, wo der Name schon sagt, was drinsteckt. Bilderblöcke bleiben einzeln.
+- **Weniger Zahlen:** Eine Zahl kommt nur in einen Block, wenn man den Unterschied am Roboter sieht.
 - **Beim Fahren** sind nur das Programm, der Übungsplatz (bei der Probefahrt) und Stopp zu sehen. Stopp liegt über den Blöcken und wirkt schon beim Berühren.
 - **Zahlen** tippt man nie. Jede Zahl hat ein einziges Rad für die ganze Zahl, nie eins pro Stelle.
 - **Zoomen** mit zwei Fingern, keine Plus- und Minus-Knöpfe.
@@ -29,8 +31,8 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 
 - Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Framework. Fremdes liegt fest in `vendor/` und steht in `LIZENZEN.md`.
 - Die App lädt nichts von anderen Servern und schickt nichts weg.
-- Gespeicherte Programme sind das Wertvollste hier. Alte Stände müssen lesbar bleiben: Blocktypen und Feldnamen nicht umbenennen, sonst in `js/speicher.js` umsetzen und testen.
-- Ein neuer Block braucht `js/bloecke.js` (Aussehen, Kasten), `js/programm.js` (Schritt, Kurzfassung, Python), `js/fahrt.js` (live) und Tests. Passen andere Blöcke hinein, dann auch `innen()` in `js/programm.js`. Bewegt er den Roboter, dann auch `js/platz.js` und `js/spurbild.js`. Fragt er etwas am Roboter, dann auch `js/roboter.js`. Ein Schalter, der weiter gilt (Tempo, Piepser), steht in `js/fahrt.js` und im Python in einer Variablen.
+- Gespeicherte Programme sind das Wertvollste hier. Alte Stände müssen lesbar bleiben: Blocktypen und Feldnamen nicht umbenennen, sonst in `erneuere()` in `js/programm.js` umsetzen und testen.
+- Ein neuer Block braucht `js/bloecke.js` (Aussehen, `GRUPPEN`), `js/programm.js` (Schritt, Kurzfassung, Python), `js/fahrt.js` (live) und Tests. Passen andere Blöcke hinein, dann auch `innen()` in `js/programm.js`. Bewegt er den Roboter, dann auch `js/platz.js` und `js/spurbild.js`. Fragt er etwas am Roboter, dann auch `js/roboter.js`. Ein Schalter, der weiter gilt (Tempo, Piepser), steht in `js/fahrt.js` und im Python in einer Variablen.
 - Was schnell reagieren muss (klatschen, anhalten), läuft als Python-Funktion auf dem Roboter, live und hochgeladen dieselbe. Live bringt `lerne()` sie ihm vor der Fahrt bei (dafür in `LERNSTOFF` in `js/roboter.js` eintragen), und es gibt immer eine Notlösung aus der Ferne. Jede Bewegung braucht ein festes Ende, falls die Verbindung abreißt.
 - Auswahl ohne Zahlen: in Bilderblöcken immer das Kachelfeld (`js/kachelfeld.js`), in Wörterblöcken die Liste, Farben überall als Kacheln. Was wählbar ist, steht in Tabellen in `js/programm.js`. Nur Werte aus diesen Tabellen kommen ins Python.
 - Ein Befehl an den Roboter hat höchstens 240 Bytes (`MAX_SKRIPT`). Längere verschluckt er ohne Antwort. Längeres Python kommt mit `lehre()` in Stücken an.

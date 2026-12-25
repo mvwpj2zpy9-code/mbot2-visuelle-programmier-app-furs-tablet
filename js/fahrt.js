@@ -67,7 +67,7 @@ export async function fahreProgramm(programm, { platz, roboter, signal, warteBis
         case 'drehe': await bewege(platz.drehe(s.grad, tempo, signal), roboter?.drehe(s.grad, tempo)); break;
         // Mit Roboter ist der Übungsplatz nicht zu sehen, und nur der echte weiß, wann er da ist.
         case 'fahre_bis': if (!await (roboter ?? platz).fahreBis(s.ziel, tempo, s.abstand, signal, piepser)) beiNichts(s); break;
-        case 'drehe_bis': if (!await (roboter ?? platz).dreheBis(s.sinn, s.frei, signal)) beiNichts(s); break;
+        case 'drehe_bis': if (!await (roboter ?? platz).dreheBis(s.sinn, signal)) beiNichts(s); break;
         // Auf dem Übungsplatz kommt die Hand von selbst.
         case 'folge': if (roboter) await warteBis('hand', true); await (roboter ?? platz).folge(signal, piepser); break;
         case 'augen': await bewege(platz.augen(s.augen, signal), roboter?.augen(s.augen)); break;

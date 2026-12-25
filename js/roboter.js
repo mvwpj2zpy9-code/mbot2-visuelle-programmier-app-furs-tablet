@@ -5,7 +5,7 @@ import {
   AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, Leser,
 } from './protokoll.js';
 import {
-  AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
+  AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, FREI, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
   PIEPS, PIEPSWEITE, HORCHE, PIEPSE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, suchtempo, piepspause, kommtVor,
 } from './programm.js';
 
@@ -275,9 +275,9 @@ export class Roboter {
   }
 
   // Dreht sich, bis vorne Platz ist. sinn: 1 nach rechts, -1 nach links
-  async dreheBis(sinn, frei, signal) {
+  async dreheBis(sinn, signal) {
     if (this.kann.drehe_bis) {
-      const gefunden = await this.frage(`${APP}["drehe_bis"](${sinn},${frei},cyberpi)`, 12000);
+      const gefunden = await this.frage(`${APP}["drehe_bis"](${sinn},cyberpi)`, 12000);
       if (typeof gefunden === 'boolean') return gefunden;
       await this.verlerne('drehe_bis');
     }
@@ -286,7 +286,7 @@ export class Roboter {
       if (schritte) await pause(200);
       if (signal.aborted) throw new RoboterFehler('gestoppt');
       const x = await this.miss(VORNE);
-      offen = x > 0 && x < frei ? 0 : offen + 1;
+      offen = x > 0 && x < FREI ? 0 : offen + 1;
       if (offen > 1) return true;
       if (schritte === 12) return false;
       await this.drehe(30 * sinn, TEMPO.langsam);

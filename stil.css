@@ -107,8 +107,21 @@ main { flex: 1; display: grid; grid-template: "bloecke platz" minmax(0, 1fr) / m
 .blocklyTrash > image, .blocklyTrash > .blocklyTrashLid { opacity: 1 !important; }
 .blocklyTrash { filter: brightness(.6); }
 .blocklyMainBackground { stroke: none !important; }
-/* Die Blockauswahl ist eine Karte: Rundum ist etwas abgeschnitten, innen bleibt Rand. */
-.blocklyFlyout { clip-path: inset(0 1px var(--rand) var(--rand) round 24px); }
+/* Der Kasten mit den Blöcken ist eine Karte: Rundum ist etwas abgeschnitten, innen bleibt
+   Rand. Oben sitzen die Reiter der Gruppen. --kasten: So breit ist er, aus js/kasten.js. */
+.blocklyFlyout { clip-path: inset(0 1px var(--rand) var(--rand) round 0 0 24px 24px); }
+#gruppen {
+  grid-area: bloecke; align-self: start; justify-self: start; z-index: 35;
+  display: flex; gap: 4px; width: calc(var(--kasten) - var(--rand) - 1px); height: 74px; margin-left: var(--rand); padding: 6px 6px 4px;
+  border-radius: 24px 24px 0 0; background: var(--karte);
+}
+.unterwegs #gruppen { display: none; }
+#gruppen button {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0;
+  border-radius: 18px; background: color-mix(in srgb, var(--farbe) 30%, white); font-size: 13.5px; white-space: nowrap;
+}
+#gruppen button[aria-pressed=true] { background: var(--farbe); }
+#gruppen svg { width: 30px; height: 30px; }
 
 /* Der Übungsplatz schiebt sich nur für die Probefahrt daneben. */
 #uebungsplatz {
@@ -130,10 +143,9 @@ main { flex: 1; display: grid; grid-template: "bloecke platz" minmax(0, 1fr) / m
 #darueber {
   grid-area: bloecke; align-self: end; z-index: 40;
   display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
-  padding: 0 calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) 326px; /* rechts neben der Blockauswahl */
+  padding: 0 calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(var(--kasten) + 16px);
   pointer-events: none;
 }
-.bilder #darueber { padding-left: 252px; }
 .unterwegs #darueber { padding-left: 16px; }
 /* Der Roboter sagt etwas. */
 #ansage {
@@ -332,7 +344,9 @@ pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 12px; border
   #ortsschild { max-width: calc(100% - 200px); } /* daneben: die vier Werkzeuge */
   .rechts button, #zustand, #laden, #probefahrt, #los { padding: 0 12px; font-size: 16px; }
   #probefahrt svg, #los svg, #zustand .auf { display: none; }
-  #darueber, .bilder #darueber { padding: 0 12px 16px 12px; }
+  #darueber { padding: 0 12px 16px 12px; }
+  #gruppen button { padding: 0 3px; font-size: 11px; line-height: 1; white-space: normal; }
+  #gruppen svg { width: 26px; height: 26px; }
   #ansage { max-width: 250px; min-height: 0; padding: 10px 14px 10px 50px; background-position: 10px center; background-size: 32px; font-size: 15px; }
   #stopp { width: 108px; height: 108px; font-size: 23px; }
 }

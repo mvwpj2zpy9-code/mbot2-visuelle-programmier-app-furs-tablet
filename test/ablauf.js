@@ -59,7 +59,7 @@ function falscherRoboter(art) {
       const piept = code.match(/^__import__\("sys"\)\.modules\["app"\]\["piepse"\]\((0(,True)?)\)$/);
       if (piept && R.kann?.includes('piepse')) { macht(`piepse(${piept[1]})`, 50); return; }
       // Er sucht, bis der Test R.findet setzt: true, false oder null (ein Sensor fehlt) oder bis Stopp kommt.
-      const sucht = code.match(/^__import__\("sys"\)\.modules\["app"\]\["(fahre_bis|drehe_bis|folge)"\](\((?:"\w+",\d+,\d+|-?1,\d+|3000)),cyberpi(,True)?\)$/);
+      const sucht = code.match(/^__import__\("sys"\)\.modules\["app"\]\["(fahre_bis|drehe_bis|folge)"\](\((?:"\w+",\d+,\d+|-?1|3000)),cyberpi(,True)?\)$/);
       if (sucht && R.kann?.includes(sucht[1])) {
         R.befehle.push(`${sucht[1]}${sucht[2]}${sucht[3] ?? ''})`);
         R.halt = false;
@@ -213,9 +213,10 @@ async function mitBloecken(s, ...bloecke) {
   await s.waitForTimeout(200);
 }
 
-// Wo liegt ein Block im Kasten links? Liegt er zu tief, erst dorthin rollen.
+// Wo liegt ein Block im Kasten links? Erst seine Gruppe öffnen und, liegt er zu tief, dorthin rollen.
 async function imKasten(s, wort) {
   const block = s.locator('.blocklyFlyout .blocklyDraggable').filter({ hasText: wort }).first();
+  for (const reiter of await s.locator('#gruppen button').all()) if (!await block.count()) await reiter.tap();
   const flaeche = await s.locator('.blocklyFlyout').first().boundingBox();
   for (let i = 0; i < 20; i++) {
     const r = await block.boundingBox();
@@ -674,12 +675,17 @@ pruefe('Bilderblöcke: Felder und Vierteldrehung, live am Roboter, bleiben nach 
     await s.waitForTimeout(350);
   };
   const unten = async () => { const r = await s.locator(HAUPT).last().locator('> .blocklyPath').first().boundingBox(); return [r.x, r.y + r.height]; };
-  const ALLE = 'vor zurück links rechts fahre bis Wand bis frei rechts wiederhole folgen Licht Rot Augen Froh Ton Hallo Piepser an warte bis Klatschen';
+  const alle = async () => { // was in den drei Gruppen liegt, danach ist wieder die erste offen
+    const l = [];
+    for (const i of [1, 2, 0]) { await s.locator('#gruppen button').nth(i).tap(); l[i] = await worte(); }
+    return l;
+  };
+  const ALLE = ['vor zurück links rechts fahre bis Wand bis frei rechts folgen', 'Licht Rot Augen Froh Ton Hallo Piepser an', 'wiederhole warte bis Klatschen'];
   await s.tap('#neu');
   await s.waitForTimeout(150);
   await s.bild('29-neu-wahl');
   await s.tap('#neu-bilder');
-  assert.equal(await worte(), ALLE);
+  assert.deepEqual(await alle(), ALLE);
   await zieh(/^\s*vor/, ...await unten());
   await zieh('rechts', ...await unten());
   await s.locator('.blocklyBlockCanvas .blocklyEditableField').filter({ hasText: /^1$/ }).last().tap();
@@ -692,7 +698,7 @@ pruefe('Bilderblöcke: Felder und Vierteldrehung, live am Roboter, bleiben nach 
   await s.reload();
   await s.waitForSelector('.blocklyDraggable');
   assert.equal(await s.evaluate(() => getComputedStyle(document.querySelector('.blocklyFlyout .bild')).stroke), 'rgb(23, 51, 45)');
-  assert.equal(await worte(), ALLE);
+  assert.deepEqual(await alle(), ALLE);
   await s.tap('#probefahrt');
   await s.meldung('Probefahrt');
   await s.waitForTimeout(900);
@@ -708,7 +714,7 @@ pruefe('Bilderblöcke: Felder und Vierteldrehung, live am Roboter, bleiben nach 
   assert.equal(await s.locator('#liste small').first().textContent(), '3 Felder vor, rechts');
   await s.locator('#liste button', { hasText: 'Quadrat' }).tap();
   assert.equal(await s.locator('.blocklyFlyout .wort').count(), 0, 'Wörter-Programme bleiben, wie sie sind');
-  assert.equal(await kasten().count(), 15);
+  assert.equal(await kasten().count(), 6);
   await s.ende();
 });
 
@@ -719,11 +725,8 @@ for (const [name, groesse] of [['hochkant', { width: 820, height: 1180 }], ['han
     const innen = { type: 'bild_wiederhole', fields: { MAL: 2 }, inputs: { DRIN: { block: { type: 'bild_vor', fields: { FELDER: 1 }, next: { block: { type: 'bild_rechts' } } } } } };
     await mitBloecken(s, { type: 'bild_wiederhole', fields: { MAL: 2 }, inputs: { DRIN: { block: { ...innen, next: { block: { type: 'bild_links' } } } } } });
     const palette = await s.locator('.blocklyFlyout .blocklyDraggable').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).map((r) => [r.right, r.bottom, r.height]));
-    assert.equal(palette.length, 13);
-    for (const [r, , h] of palette) assert.ok(r <= groesse.width / 2 && h >= 44, `Palette: ${JSON.stringify(palette)}`);
-    // Die Liste rollt. Damit man das merkt, ist der erste Block, der nicht mehr passt, angeschnitten.
-    const passt = palette.filter(([, u]) => u <= groesse.height).length, [, u, h] = palette[passt];
-    assert.ok(passt >= 9 && groesse.height - (u - h) >= 20, `angeschnitten: ${JSON.stringify(palette)}`);
+    assert.equal(palette.length, 7);
+    for (const [r, u, h] of palette) assert.ok(r <= groesse.width / 2 && u <= groesse.height - 10 && h >= 44, `Palette: ${JSON.stringify(palette)}`);
     // Das Wort bleibt unter dem Bild und stößt nicht an die Zahl.
     const enge = await s.evaluate(() => [...document.querySelectorAll('.blocklyDraggable')].filter((b) => b.querySelector(':scope > g .wort') && b.querySelector(':scope > .blocklyEditableField')).map((b) => b.querySelector(':scope > .blocklyEditableField').getBoundingClientRect().left - b.querySelector(':scope > g .wort').getBoundingClientRect().right));
     assert.ok(enge.length >= 5 && enge.every((l) => l >= 0), `Abstand Wort zu Zahl: ${enge}`);
@@ -1088,7 +1091,7 @@ pruefe('Jede Schleife zeigt ihre Runde, auch Schleifen in Schleifen', async () =
       if (!d) return;
       const fahre = { type: 'fahre', fields: { WOHIN: 'vor', CM: 5 } };
       const innen = { type: 'wiederhole', id: 'innen', fields: { MAL: 3 }, inputs: { DRIN: { block: fahre } } };
-      const immer = { type: 'immer', id: 'immer', inputs: { DRIN: { block: fahre } } };
+      const immer = { type: 'wiederhole', id: 'immer', fields: { MAL: 4, WIE: 'immer' }, inputs: { DRIN: { block: fahre } } };
       const aussen = { type: 'wiederhole', id: 'aussen', fields: { MAL: 2 }, inputs: { DRIN: { block: innen } }, next: { block: immer } };
       d.programme[0].stand = { blocks: { languageVersion: 0, blocks: [{ type: 'start', id: 'start', x: 40, y: 48, next: { block: aussen } }] } };
       localStorage['roboter-fahrschule.v1'] = JSON.stringify(d);
@@ -1123,11 +1126,12 @@ pruefe('Jede Schleife zeigt ihre Runde, auch Schleifen in Schleifen', async () =
 });
 
 const bunt = (vorne = '') => {
-  const [licht, ton, warte] = ['licht', 'ton', 'warte_bis'].map((n) => vorne + n);
+  const [licht, ton] = ['licht', 'ton'].map((n) => vorne + n);
+  const warteBis = (zeichen) => (vorne ? { type: 'bild_warte_bis', fields: { ZEICHEN: zeichen } } : { type: 'warte', fields: { SEKUNDEN: 1, WIE: zeichen } });
   const fahre = vorne ? { type: 'bild_vor', fields: { FELDER: 1 } } : { type: 'fahre', fields: { WOHIN: 'vor', CM: 20 } };
   return [
-    { type: licht, fields: { FARBE: 'blau' } }, { type: ton, fields: { TON: 'miau' } }, { type: warte, fields: { ZEICHEN: 'klatsch2' } }, fahre,
-    { type: warte, fields: { ZEICHEN: 'hand' } }, { type: licht, fields: { FARBE: 'rot' } }, { type: warte, fields: { ZEICHEN: 'joystick' } }, { type: warte, fields: { ZEICHEN: 'klatsch1' } },
+    { type: licht, fields: { FARBE: 'blau' } }, { type: ton, fields: { TON: 'miau' } }, warteBis('klatsch2'), fahre,
+    warteBis('hand'), { type: licht, fields: { FARBE: 'rot' } }, warteBis('joystick'), warteBis('klatsch1'),
   ];
 };
 const BUNT = ['cyberpi.led.on(0,0,255)', 'cyberpi.audio.play_until("meow")', 'mbot2.straight(20,50)', 'cyberpi.led.on(255,0,0)'];
@@ -1231,7 +1235,7 @@ pruefe('Steigt der Roboter bei einem Befehl aus, holt die App ihn zurück und f�
 
 pruefe('Kann der Roboter nicht selbst horchen, horcht die App über Bluetooth', async () => {
   const s = await app('dumm');
-  await mitBloecken(s, { type: 'warte_bis', fields: { ZEICHEN: 'klatsch2' } }, { type: 'licht', fields: { FARBE: 'rot' } });
+  await mitBloecken(s, { type: 'warte', fields: { SEKUNDEN: 1, WIE: 'klatsch2' } }, { type: 'licht', fields: { FARBE: 'rot' } });
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
   await s.tap('#los');
@@ -1352,7 +1356,7 @@ const radar = (vorne = '') => {
   return [
     { type: `${vorne}augen`, fields: { AUGEN: 'schwindlig' } }, { type: `${vorne}piepser`, fields: { AN: 'an' } },
     { type: `${vorne}fahre_bis`, fields: { ZIEL: 'wand', ...mit({ ABSTAND: 10 }) } },
-    { type: `${vorne}drehe_bis`, fields: { WOHIN: 'rechts', ...mit({ FREI: 40 }) } }, { type: `${vorne}folge` },
+    { type: `${vorne}drehe_bis`, fields: { WOHIN: 'rechts' } }, { type: `${vorne}folge` },
   ];
 };
 
@@ -1387,7 +1391,7 @@ for (const [name, groesse, vorne] of [['quer', { width: 1180, height: 745 }, '']
 
 pruefe('Piepser, drehen, bis frei ist, und folgen am Roboter: Er macht es selbst, Stopp beendet es', async () => {
   const s = await app();
-  await mitBloecken(s, ...radar(), { type: 'drehe_bis', fields: { WOHIN: 'links', FREI: 70 } });
+  await mitBloecken(s, ...radar(), { type: 'drehe_bis', fields: { WOHIN: 'links' } });
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
   await s.tap('#los');
@@ -1411,7 +1415,7 @@ pruefe('Piepser, drehen, bis frei ist, und folgen am Roboter: Er macht es selbst
   await findet(false);
   await s.meldung('nirgends genug Platz');
   assert.deepEqual(await s.evaluate(() => [R.befehle, R.beigebracht]), [
-    ['cyberpi.ultrasonic2.play("dizzy")', 'piepse(0)', 'fahre_bis("wall",50,10,True)', 'drehe_bis(1,40)', 'folge(3000,True)', 'drehe_bis(-1,70)'], 4,
+    ['cyberpi.ultrasonic2.play("dizzy")', 'piepse(0)', 'fahre_bis("wall",50,10,True)', 'drehe_bis(1)', 'folge(3000,True)', 'drehe_bis(-1)'], 4,
   ]);
   await s.tap('#zustand');
   assert.match(await s.textContent('#karte'), /Piepser klappt$|Piepser klappt\n/m);
@@ -1449,11 +1453,12 @@ pruefe('Aus der Ferne piept er auch, wenn er es nicht selbst lernen kann', async
   await s.ende();
 });
 
-pruefe('Ein altes Programm mit „parke ein“ öffnet sich als Piepser und fahre bis zur Wand', async () => {
+pruefe('Ein altes Programm mit Blöcken, die es nicht mehr gibt, öffnet sich mit den neuen', async () => {
   const s = await app('keins');
-  await mitBloecken(s, { type: 'parke', id: 'alt', fields: { ABSTAND: 25 } }, { type: 'folge' });
-  assert.deepEqual(await s.evaluate(() => Blockly.getMainWorkspace().getTopBlocks()[0].getDescendants(true).map((b) => [b.type, ...['AN', 'ZIEL', 'ABSTAND'].map((f) => b.getFieldValue(f)).filter(Boolean)].join(' '))),
-    ['start', 'piepser an', 'fahre_bis wand 25', 'piepser aus', 'folge']);
+  const dreht = { type: 'drehe_bis', fields: { WOHIN: 'links', FREI: 70 } };
+  await mitBloecken(s, { type: 'parke', id: 'alt', fields: { ABSTAND: 25 } }, { type: 'warte_bis', fields: { ZEICHEN: 'hand' } }, { type: 'warte', fields: { SEKUNDEN: 3 } }, { type: 'immer', inputs: { DRIN: { block: dreht } } });
+  assert.deepEqual(await s.evaluate(() => Blockly.getMainWorkspace().getTopBlocks()[0].getDescendants(true).map((b) => [b.type, ...['AN', 'ZIEL', 'ABSTAND', 'WOHIN', 'FREI', 'WIE'].map((f) => b.getFieldValue(f)).filter(Boolean)].join(' '))),
+    ['start', 'piepser an', 'fahre_bis wand 25', 'piepser aus', 'warte hand', 'warte sekunden', 'wiederhole immer', 'drehe_bis links']);
   await s.bild('46-aus-parken');
   await s.ende();
 });
@@ -1468,7 +1473,7 @@ pruefe('Hochladen mit Piepser, drehen, bis frei ist, folgen und Augen', async ()
   await s.meldung('^Hochgeladen! Drück am Roboter A');
   const r = await s.evaluate(() => R);
   assert.equal(r.falsch, undefined);
-  assert.match(r.dateien.main, /import mbuild\n[\s\S]*    mbuild\.ultrasonic2\.play\("dizzy"\)\n    piepser = True\n    piepse\(0\)\n    fahre_bis\("wall", tempo, 10, piept=piepser\)\n    drehe_bis\(1, 40\)\n    folge\(piept=piepser\)\n    mbot2\.EM_stop/);
+  assert.match(r.dateien.main, /import mbuild\n[\s\S]*    mbuild\.ultrasonic2\.play\("dizzy"\)\n    piepser = True\n    piepse\(0\)\n    fahre_bis\("wall", tempo, 10, piept=piepser\)\n    drehe_bis\(1\)\n    folge\(piept=piepser\)\n    mbot2\.EM_stop/);
   await s.ende();
 });
 
@@ -1743,7 +1748,7 @@ pruefe('Wenn … sonst: Abstand nur bei der Wand, aus dem Kasten ziehen, Hochlad
   const r = await s.evaluate(() => R);
   assert.equal(r.falsch, undefined);
   assert.match(r.dateien.main, /def sieht\([\s\S]*def horche\([\s\S]*    if sieht\("wall", 30\):\n        mbot2\.turn\(90, tempo\)\n    else:\n        mbot2\.straight\(20, tempo\)\n    gehoert = horche\(1, 3000\)\[0\]\n    if gehoert == 1:\n        mbot2\.straight\(5, tempo\)\n    mbot2\.EM_stop/);
-  // Im Kasten liegt er bei den Schleifen und lässt sich herausziehen.
+  // Im Kasten liegt er unter „Ablauf“ und lässt sich herausziehen.
   await neu(s);
   const r2 = await imKasten(s, 'sonst');
   await s.mouse.move(r2.x + 14, r2.y + 20);
@@ -1785,8 +1790,9 @@ pruefe('Kacheln: Farbe, Ton, Zeichen und Ziel mit einem Tipp, groß genug, ein S
 
 for (const art of ['woerter', 'bilder']) {
   pruefe(`Blockliste mit dem Finger rollen und den untersten Block herausziehen: ${art}`, async () => {
-    const s = await app('gut', { width: 1180, height: 745 });
+    const s = await app('gut', { width: 1180, height: 480 }); // so niedrig, dass nicht alles passt
     if (art === 'bilder') await neu(s, 'bilder');
+    else await s.locator('#gruppen button').nth(2).tap();
     s.cdp = await s.context().newCDPSession(s);
     const finger = async (...weg) => {
       await s.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [weg[0]] });
@@ -1800,21 +1806,77 @@ for (const art of ['woerter', 'bilder']) {
       await s.waitForTimeout(250);
     };
     const anzahl = await s.locator(HAUPT).count();
-    const unten = s.locator(`.blocklyFlyout .blocklyDraggable.${art === 'bilder' ? 'bild_warte_bis' : 'warte'}`);
-    assert.ok((await unten.boundingBox()).y > 600);
-    const griff = await s.locator('.blocklyFlyout .blocklyDraggable').nth(3).boundingBox(); // der Finger liegt auf einem Block
-    await finger({ x: griff.x + 20, y: griff.y + 24 }, { x: griff.x + 30, y: 90 });
-    for (let mal = 0; mal < 5 && (await unten.boundingBox()).y > 640; mal++) await finger({ x: griff.x + 20, y: 600 }, { x: griff.x + 20, y: 200 });
+    const unten = s.locator(`.blocklyFlyout .blocklyDraggable.${art === 'bilder' ? 'bild_folge' : 'warte'}`);
+    assert.ok((await unten.boundingBox()).y > 470);
+    const griff = await s.locator('.blocklyFlyout .blocklyDraggable').nth(1).boundingBox(); // der Finger liegt auf einem Block
+    await finger({ x: griff.x + 20, y: griff.y + 24 }, { x: griff.x + 30, y: 150 });
+    for (let mal = 0; mal < 5 && (await unten.boundingBox()).y > 390; mal++) await finger({ x: griff.x + 20, y: 400 }, { x: griff.x + 20, y: 200 });
     assert.equal(await s.locator(HAUPT).count(), anzahl, 'Rollen zieht keinen Block heraus');
     const r = await unten.boundingBox();
-    assert.ok(r.y + r.height <= 745, `nach dem Rollen ganz zu sehen: ${JSON.stringify(r)}`);
+    assert.ok(r.y + r.height <= 470, `nach dem Rollen ganz zu sehen: ${JSON.stringify(r)}`);
     await s.bild(`38-gerollt-${art}`);
-    await finger({ x: r.x + 14, y: r.y + r.height / 2 }, { x: r.x + 200, y: r.y + r.height / 2 }, { x: 640, y: 420 });
+    await finger({ x: r.x + 14, y: r.y + r.height / 2 }, { x: r.x + 200, y: r.y + r.height / 2 }, { x: 640, y: 380 });
     assert.equal(await s.locator(HAUPT).count(), anzahl + 1);
     assert.ok((await unten.boundingBox()).y > 0 && !await s.isVisible('#blockmenue'));
     await s.ende();
   });
 }
+
+pruefe('Reiter: Jede Gruppe passt ganz in den Kasten, und das Programm bleibt beim Umschalten stehen', async () => {
+  for (const [name, groesse] of [['quer', { width: 1180, height: 745 }], ['hochkant', { width: 820, height: 1105 }], ['handy', { width: 390, height: 760 }]]) {
+    const s = await app('keins', groesse);
+    for (const [art, anzahl] of [['woerter', [6, 4, 3]], ['bilder', [7, 4, 2]]]) {
+      if (art === 'bilder') await neu(s, 'bilder');
+      const start = await s.locator(`${HAUPT}.start`).boundingBox();
+      for (const [i, viele] of anzahl.entries()) {
+        const reiter = s.locator('#gruppen button').nth(i), r = await reiter.boundingBox();
+        assert.ok(r.width >= 44 && r.height >= 44, JSON.stringify(r));
+        await reiter.tap();
+        assert.deepEqual(await s.locator('#gruppen button').evaluateAll((l) => l.map((k) => k.getAttribute('aria-pressed'))), [0, 1, 2].map((k) => String(k === i)));
+        const bloecke = await s.locator('.blocklyFlyout .blocklyDraggable').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).map((b) => [b.left, b.top, b.right, b.bottom]));
+        const kasten = await s.locator('.blocklyFlyout').first().boundingBox();
+        assert.equal(bloecke.length, viele);
+        for (const [n, [l, o, re, u]] of bloecke.entries()) {
+          assert.ok(l >= 10 && o >= r.y + r.height && re <= kasten.x + kasten.width && u <= groesse.height - 10, `${name} ${art} ${i}: ${bloecke[n]}`);
+          assert.ok(!bloecke.some(([l2, o2, re2, u2], m) => m !== n && l < re2 && l2 < re && o < u2 - 6 && o2 < u - 6), 'kein Block liegt auf einem anderen');
+        }
+        assert.deepEqual(await s.locator(`${HAUPT}.start`).boundingBox(), start);
+        await s.bild(`47-gruppe-${name}-${art}-${i}`);
+      }
+    }
+    await s.ende();
+  }
+});
+
+pruefe('Wiederhole „für immer“ und warte „bis …“: Auswahl statt Zahl, danach geht nichts weiter, ein Schritt zurück', async () => {
+  const s = await app('keins');
+  await mitBloecken(s, { type: 'wiederhole', id: 'w', fields: { MAL: 7 }, inputs: { DRIN: { block: fahre(5) } } }, { type: 'warte', id: 'x', fields: { SEKUNDEN: 2 } });
+  const waehle = async (block, text) => {
+    await s.locator(`${HAUPT}.${block} > .blocklyDropdownField`).tap();
+    await s.waitForTimeout(300);
+    await s.locator('.blocklyDropDownDiv .blocklyMenuItem', { hasText: text }).tap();
+    await s.waitForTimeout(300);
+  };
+  // Blockly graut lose Blöcke erst einen Augenblick später aus.
+  const lage = async () => { await s.waitForTimeout(250); return s.evaluate(() => { const [w, x] = ['w', 'x'].map((id) => Blockly.getMainWorkspace().getBlockById(id)); return [w.getFieldValue('WIE'), w.getField('MAL').isVisible(), w.getNextBlock() === x, Boolean(w.nextConnection), x.isEnabled(), x.getFieldValue('WIE'), x.getField('SEKUNDEN').isVisible()]; }); };
+  assert.deepEqual(await lage(), ['mal', true, true, true, true, 'sekunden', true]);
+  await waehle('wiederhole', 'für immer');
+  assert.deepEqual(await lage(), ['immer', false, false, false, false, 'sekunden', true]);
+  await s.bild('48-fuer-immer');
+  await s.tap('#zurueck');
+  assert.deepEqual(await lage(), ['mal', true, true, true, true, 'sekunden', true]);
+  await s.tap('#vor');
+  await s.tap('#zurueck');
+  await waehle('warte', 'bis eine Hand kommt');
+  assert.deepEqual(await lage(), ['mal', true, true, true, true, 'hand', false]);
+  await waehle('wiederhole', 'für immer');
+  await s.reload();
+  await s.waitForSelector('.blocklyDraggable');
+  assert.deepEqual(await lage(), ['immer', false, false, false, false, 'hand', false]);
+  await waehle('wiederhole', 'mal');
+  assert.equal(await s.evaluate(() => Blockly.getMainWorkspace().getBlockById('w').getFieldValue('MAL')), 7, 'die Zahl von vorher ist noch da');
+  await s.ende();
+});
 
 pruefe('Fehlermeldung verschwindet, sobald man weiterbaut', async () => {
   const s = await app();

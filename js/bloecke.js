@@ -1,20 +1,22 @@
-// Die Blöcke, die Kinder sehen. Neuer Block? Hier beschreiben, unten in KASTEN
+// Die Blöcke, die Kinder sehen. Neuer Block? Hier beschreiben, unten in GRUPPEN
 // eintragen, in programm.js sagen, was er tut.
 
 import { Ansicht, kopfzeile } from './ansicht.js';
 import { Bildfeld } from './bildfeld.js';
 import { blockmenue } from './blockmenue.js';
 import { Kachelfeld } from './kachelfeld.js';
-import { AUGEN, LICHT, RICHTUNG, SCHALTER, TON, ZEICHEN, ZIEL, OB, ABSTAND, FREI, WAND_NAH } from './programm.js';
+import { Kasten } from './kasten.js';
+import { AUGEN, LICHT, RICHTUNG, SCHALTER, TON, ZEICHEN, ZIEL, OB, ABSTAND, WAND_NAH } from './programm.js';
 import { Zahlenfeld, stufen } from './zahlenrad.js';
 
 const { Blockly } = globalThis;
 
-const FARBEN = { start: '#7ad795', fahren: '#74bfff', zeigen: '#ffa8cf', warten: '#cdaeff', schleifen: '#ffb74d' }; // hell, die Schrift ist dunkel
+const FARBEN = { start: '#7ad795', fahren: '#74bfff', zeigen: '#ffa8cf', warten: '#cdaeff', schleifen: '#ffb74d', fragen: '#ffe066' }; // hell, die Schrift ist dunkel
 const TINTE = '#17332d', RUND = 14;
 
 // Alles, was man antippt, ist bei normaler Größe mindestens 44 Punkte groß.
-const MASSSTAB = innerWidth < 600 ? 0.6 : 0.92;
+const HANDY = innerWidth < 600;
+const MASSSTAB = HANDY ? 0.6 : 0.92;
 const FELD = 48; // 48 × 0,92 = 44
 
 class Masse extends Blockly.zelos.ConstantProvider {
@@ -89,10 +91,10 @@ function mitAbstand(b, wort, feld, tabelle, vorAbstand, cm) {
 
 block('fahre_bis', FARBEN.fahren, (b) => mitAbstand(b, 'fahre bis', 'ZIEL', ZIEL, 'Abstand', zahl(ABSTAND, [10, 60, 5])));
 
-block('drehe_bis', FARBEN.fahren, (b) => {
-  b.appendDummyInput().appendField('drehe').appendField(auswahl(['rechts', 'rechts'], ['links', 'links']), 'WOHIN');
-  b.appendDummyInput().appendField('bis').appendField(zahl(FREI, [20, 100, 10]), 'FREI').appendField('cm frei sind');
-});
+block('drehe_bis', FARBEN.fahren, (b) => b.appendDummyInput()
+  .appendField('drehe')
+  .appendField(auswahl(['rechts', 'rechts'], ['links', 'links']), 'WOHIN')
+  .appendField('bis frei'));
 
 block('folge', FARBEN.fahren, (b) => b.appendDummyInput().appendField('folge meiner Hand'));
 
@@ -100,10 +102,20 @@ block('tempo', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField('Tempo')
   .appendField(auswahl(['langsam', 'langsam'], ['normal', 'normal'], ['schnell', 'schnell']), 'TEMPO'));
 
-block('warte', FARBEN.warten, (b) => b.appendDummyInput()
-  .appendField('warte')
-  .appendField(zahl(1, [0.5, 5, 0.5], [6, 10, 1], [15, 60, 5]), 'SEKUNDEN')
-  .appendField('Sekunden'));
+// „warte 1 Sekunden“ oder „bis es klatscht“, „wiederhole 4 mal“ oder „für immer“: Die Zahl
+// gibt es nur bei der ersten Auswahl. danach(wahl) baut um, was sonst noch davon abhängt.
+function zahlOder(b, wort, [zahlfeld, name], paare, danach = () => {}) {
+  const wahl = auswahl(...paare);
+  b.setInputsInline(true);
+  b.appendDummyInput().appendField(wort);
+  const vorne = b.appendDummyInput().appendField(zahlfeld, name);
+  b.appendDummyInput().appendField(wahl, 'WIE');
+  wahl.setValidator((neu) => { vorne.setVisible(neu === paare[0][1]); danach(neu); });
+}
+
+block('warte', FARBEN.warten, (b) => zahlOder(b, 'warte', [zahl(1, [0.5, 5, 0.5], [6, 10, 1], [15, 60, 5]), 'SEKUNDEN'], [
+  ['Sekunden', 'sekunden'], ...Object.entries(ZEICHEN).map(([wert, { satz }]) => [`bis ${satz}`, wert]),
+]));
 
 block('licht', FARBEN.zeigen, (b) => b.appendDummyInput()
   .appendField('Licht')
@@ -122,25 +134,18 @@ block('piepser', FARBEN.zeigen, (b) => b.appendDummyInput()
   .appendField('Piepser')
   .appendField(auswahl(['an', 'an'], ['aus', 'aus']), 'AN'));
 
-block('warte_bis', FARBEN.warten, (b) => b.appendDummyInput()
-  .appendField('warte, bis')
-  .appendField(auswahl(...Object.entries(ZEICHEN).map(([wert, { satz }]) => [satz, wert])), 'ZEICHEN'));
-
 block('wiederhole', FARBEN.schleifen, (b) => {
-  b.appendDummyInput()
-    .appendField('wiederhole')
-    .appendField(zahl(4, [1, 99, 1]), 'MAL')
-    .appendField('mal');
+  zahlOder(b, 'wiederhole', [zahl(4, [1, 99, 1]), 'MAL'], [['mal', 'mal'], ['für immer', 'immer']], (wie) => {
+    const danach = wie === 'immer' && b.getNextBlock(); // Nach „für immer“ kommt nichts mehr.
+    if (danach) { danach.unplug(); danach.moveBy(40, 40); }
+    b.setNextStatement(wie !== 'immer');
+  });
   b.appendStatementInput('DRIN');
 });
 
-block('immer', FARBEN.schleifen, (b) => {
-  b.appendDummyInput().appendField('wiederhole für immer');
-  b.appendStatementInput('DRIN');
-}, { ende: true });
-
 // Nur mit Wörtern: Zwei Wege auf einmal zu denken, kommt nach den Bilderblöcken.
-block('wenn', FARBEN.schleifen, (b) => {
+// Eigene Farbe, damit man eine Frage nicht mit einer Schleife verwechselt.
+block('wenn', FARBEN.fragen, (b) => {
   mitAbstand(b, 'wenn', 'OB', OB, 'näher als', zahl(WAND_NAH, [10, 100, 5]));
   b.appendStatementInput('DANN');
   b.appendDummyInput().appendField('sonst');
@@ -170,31 +175,15 @@ bildblock('ton', 'Ton', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kache
 bildblock('piepser', 'Piepser', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kachelfeld(SCHALTER), 'AN'));
 bildblock('warte_bis', 'warte bis', FARBEN.warten, (_, zeile) => zeile.appendField(new Kachelfeld(ZEICHEN), 'ZEICHEN'));
 
-const BILDERKASTEN = {
-  kind: 'flyoutToolbox',
-  contents: ['vor', 'zurueck', 'links', 'rechts', 'fahre_bis', 'drehe_bis', 'wiederhole', 'folge', 'licht', 'augen', 'ton', 'piepser', 'warte_bis'].map((name) => ({ kind: 'block', type: `bild_${name}` })),
-};
-
-const KASTEN = {
-  kind: 'flyoutToolbox',
-  contents: [
-    { kind: 'block', type: 'fahre' },
-    { kind: 'block', type: 'drehe' },
-    { kind: 'block', type: 'fahre_bis' },
-    { kind: 'block', type: 'drehe_bis' },
-    { kind: 'block', type: 'wiederhole' },
-    { kind: 'block', type: 'immer' },
-    { kind: 'block', type: 'wenn' },
-    { kind: 'block', type: 'folge' },
-    { kind: 'block', type: 'licht' },
-    { kind: 'block', type: 'augen' },
-    { kind: 'block', type: 'ton' },
-    { kind: 'block', type: 'piepser' },
-    { kind: 'block', type: 'warte_bis' },
-    { kind: 'block', type: 'tempo' },
-    { kind: 'block', type: 'warte' },
-  ],
-};
+// Was links im Kasten liegt. In eckigen Klammern: steht dort nebeneinander, wenn Platz ist.
+const GRUPPEN = [
+  { wort: 'Fahren', bild: 'auto', farbe: FARBEN.fahren, woerter: ['fahre', 'drehe', 'fahre_bis', 'drehe_bis', 'folge', 'tempo'], bilder: [['vor', 'zurueck'], ['links', 'rechts'], 'fahre_bis', 'drehe_bis', 'folge'] },
+  { wort: 'Licht & Ton', bild: 'licht', farbe: FARBEN.zeigen, woerter: ['licht', 'augen', 'ton', 'piepser'], bilder: ['licht', 'augen', 'ton', 'piepser'] },
+  { wort: 'Ablauf', bild: 'wiederhole', farbe: FARBEN.schleifen, woerter: ['wiederhole', 'wenn', 'warte'], bilder: ['wiederhole', 'warte_bis'] },
+];
+const gruppen = () => GRUPPEN.map(({ wort, bild, farbe, woerter, bilder }) => ({
+  wort, bild, farbe, bloecke: mitBildern ? (HANDY ? bilder.flat() : bilder).map((teil) => [teil].flat().map((name) => `bild_${name}`)) : woerter,
+}));
 
 const START = { type: 'start', id: 'start', x: 40, y: 48, deletable: false };
 const stand = (naechster) => ({
@@ -217,42 +206,10 @@ export const BEISPIEL = stand({
   },
 });
 
-// Die Blockauswahl links bleibt gleich groß, egal wie weit man gezoomt hat.
-// Beim Fahren ist sie weg, und die Blöcke bekommen ihren Platz.
-class Auswahl extends Blockly.VerticalFlyout {
-  constructor(optionen) { super(optionen); this.MARGIN = 17; this.GAP_Y = 20; }
-  zeige(offen) { this.offen = offen; this.setVisible(offen); }
-  getWidth() { return this.offen === false ? 0 : super.getWidth(); }
-  getFlyoutScale() { return MASSSTAB; }
-
-  // Hoch und runter wischen rollt die Liste, auch wenn der Finger auf einem Block
-  // liegt. Blockly zöge ihn in jede Richtung heraus, hier geht das nur zur Seite.
-  rolleMitFinger(flaeche) {
-    const liste = this.getWorkspace();
-    let griff = null;
-    addEventListener('pointerdown', (e) => {
-      const hier = e.isPrimary && this.isScrollable() && liste.getParentSvg().contains(e.target);
-      griff = hier ? { id: e.pointerId, x: e.clientX, y: e.clientY, oben: liste.scrollY, rollt: false } : null;
-    }, true);
-    addEventListener('pointermove', (e) => {
-      if (griff?.id !== e.pointerId) return;
-      const dx = e.clientX - griff.x, dy = e.clientY - griff.y;
-      if (!griff.rollt && Math.hypot(dx, dy) >= 10) {
-        if (Math.abs(dy) < 2 * Math.abs(dx)) { griff = null; return; }
-        griff.rollt = true;
-        flaeche.cancelCurrentGesture();
-      }
-      e.stopPropagation();
-      if (griff.rollt) liste.scroll(liste.scrollX, griff.oben + dy);
-    }, true);
-    for (const art of ['pointerup', 'pointercancel']) addEventListener(art, () => { griff = null; }, true);
-  }
-}
-
 export function richteEin(element) {
   Blockly.Scrollbar.scrollbarThickness = 9;
   const flaeche = Blockly.inject(element, {
-    toolbox: KASTEN,
+    toolbox: { kind: 'flyoutToolbox', contents: [] },
     renderer: 'fahrschule',
     media: 'vendor/blockly/media/',
     sounds: false,
@@ -260,7 +217,7 @@ export function richteEin(element) {
     move: { scrollbars: true, drag: true, wheel: true },
     // Zwei Finger übernimmt die Ansicht.
     zoom: { controls: false, pinch: false, startScale: MASSSTAB, minScale: 0.45, maxScale: 1.6 },
-    plugins: { flyoutsVerticalToolbox: Auswahl },
+    plugins: { flyoutsVerticalToolbox: Kasten },
     theme: Blockly.Theme.defineTheme('fahrschule', {
       base: Blockly.Themes.Zelos,
       fontStyle: { family: 'Fredoka, sans-serif', weight: '600', size: 13.5 },
@@ -286,15 +243,14 @@ export function richteEin(element) {
   });
   flaeche.ansicht = new Ansicht(flaeche, element, { normal: MASSSTAB, klein: MASSSTAB * 0.65 });
   flaeche.menue = blockmenue(flaeche, element);
-  flaeche.getFlyout().rolleMitFinger(flaeche);
+  flaeche.getFlyout().fuelle(gruppen());
   return flaeche;
 }
 
 export function lade(flaeche, neuerStand, art) {
   if (mitBildern !== (art === 'bilder')) {
     mitBildern = !mitBildern;
-    flaeche.updateToolbox(mitBildern ? BILDERKASTEN : KASTEN);
-    Blockly.svgResize(flaeche);
+    flaeche.getFlyout().fuelle(gruppen());
   }
   Blockly.serialization.workspaces.load(neuerStand, flaeche, { recordUndo: false });
   flaeche.clearUndo();

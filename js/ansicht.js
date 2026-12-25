@@ -10,7 +10,8 @@ const SCHILD = 190; // Platz für „Runde 10 von 12“ neben einer Schleife
 
 // Die erste Zeile eines Blocks: wo sie rechts endet und wo ihre Mitte liegt.
 export function kopfzeile(block) {
-  const zeile = block.inputList[0].fieldRow;
+  const teile = block.getInputsInline() ? block.inputList.slice(0, block.inputList.findIndex((i) => i.connection)) : [block.inputList[0]];
+  const zeile = teile.filter((i) => i.isVisible()).flatMap((i) => i.fieldRow);
   const ort = (feld) => Blockly.utils.svgMath.getRelativeXY(feld.getSvgRoot());
   const [erstes, letztes] = [zeile[0], zeile.at(-1)];
   return { rechts: ort(letztes).x + letztes.getSize().width + 16, mitte: ort(erstes).y + erstes.getSize().height / 2 };

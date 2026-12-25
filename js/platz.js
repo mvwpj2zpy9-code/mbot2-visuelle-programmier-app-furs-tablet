@@ -3,7 +3,7 @@
 
 import { BILDER } from './bilder.js';
 import { Gestoppt, schlafe } from './fahrt.js';
-import { AUGEN, BUNT, LICHT, SCHALTER, TON, ZIEL, SUCHWEITE, DREHTEMPO, LUECKE, HANDWEIT, PIEPSWEITE, PIEPS, suchtempo, piepspause, zieleIn, freiIn } from './programm.js';
+import { AUGEN, BUNT, LICHT, SCHALTER, TON, ZIEL, SUCHWEITE, DREHTEMPO, LUECKE, HANDWEIT, PIEPSWEITE, PIEPS, FREI, suchtempo, piepspause, zieleIn, kommtVor } from './programm.js';
 import { piep } from './piep.js';
 import { teppich, papier, mauer, roboter, blick, wellen, hand, massstab, sprechblase } from './teppich.js';
 
@@ -27,7 +27,7 @@ export class Platz {
   // etwas zu finden. Bei den Maßen hält der Roboter mitten in einem Feld.
   // streifen: { innen, breit, seiten: [oben, rechts, unten, links] }, von innen nach außen
   stelleAuf(programm) {
-    const ziele = zieleIn(programm), frei = freiIn(programm), wand = ziele.includes('wand') || frei > 0;
+    const ziele = zieleIn(programm), dreht = kommtVor(programm, (s) => s.tut === 'drehe_bis'), wand = ziele.includes('wand') || dreht;
     const rundum = (ziel, i) => ({ innen: 48 + 20 * i, breit: ziel === 'linie' ? 3 : 6, seiten: Array(4).fill(ziel) });
     let zeigt = -1; // Bis zu diesem Streifen ist von Anfang an alles zu sehen, -1: bis zum letzten.
     if (ziele.includes('farbe')) {
@@ -38,7 +38,7 @@ export class Platz {
       zeigt = 0;
       if (ziele.includes('linie')) this.streifen.splice(zeigt = 1, 0, rundum('linie', 1));
     } else this.streifen = ziele.filter((z) => ZIEL[z].sieht).map(rundum);
-    this.mauer = wand ? Math.max((this.streifen.at(-1)?.innen ?? 28) + 32, frei + BUG + 2) : 0; // Am Start ist es frei.
+    this.mauer = wand ? Math.max((this.streifen.at(-1)?.innen ?? 28) + 32, dreht ? FREI + BUG + 2 : 0) : 0; // Am Start ist es frei.
     this.rand = this.mauer ? this.mauer + 7 : this.streifen.length ? this.streifen.at(zeigt).innen + 17 : 0;
     this.zurueck();
   }
@@ -84,15 +84,15 @@ export class Platz {
 
   // Dreht sich, bis vorne Platz ist, mit derselben Regel wie der echte Roboter. Sein Blick
   // ist dabei zu sehen: rot, wo es eng ist, grün, wo Platz ist.
-  async dreheBis(sinn, frei, signal) {
-    const eng = (weg) => this.vorne(this.grad + sinn * weg) < frei - 0.01;
+  async dreheBis(sinn, signal) {
+    const eng = (weg) => this.vorne(this.grad + sinn * weg) < FREI - 0.01;
     let weg = 0, da = !eng(0);
     for (let zuletzt = 0; !da && weg < 360 + LUECKE;) {
       if (eng(++weg)) zuletzt = weg;
       da = weg - zuletzt === LUECKE;
     }
     try {
-      this.sucht = frei;
+      this.sucht = true;
       this.zeichne();
       await schlafe(400, signal);
       if (weg) await this.drehe(sinn * weg, DREHTEMPO, signal);
@@ -270,7 +270,7 @@ export class Platz {
     s.save();
     s.translate(this.x, this.y);
     s.rotate((this.grad * Math.PI) / 180);
-    if (this.sucht) blick(s, Math.min(this.vorne(), 90), this.vorne() >= this.sucht - 0.01);
+    if (this.sucht) blick(s, Math.min(this.vorne(), 90), this.vorne() >= FREI - 0.01);
     if (this.piept && this.piepstGerade()) wellen(s);
     roboter(s, this.leuchtet);
     s.restore();

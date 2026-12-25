@@ -72,7 +72,9 @@ export const PIEPSWEITE = 90;
 export const PIEPS = { hoehe: 880, kurz: 0.05, lang: 0.6 }; // Hertz und Sekunden
 export const piepspause = (cm) => Math.max(120, cm * 10); // ms
 
-export const FREI = 40; // cm: So viel Platz sucht „drehe, bis frei“, wenn man nichts einstellt.
+// cm: So viel Platz sucht „drehe, bis frei“. Einstellen kann man das nicht, denn es ändert fast
+// nichts: 15 cm vor einer geraden Wand sind 40 cm nach 68 Grad frei und 100 cm nach 81.
+export const FREI = 40;
 // Hinter der ersten freien Stelle dreht er noch so viel Grad weiter: Sein Blick ist nur ein
 // schmaler Kegel, und eine schräge Wand sieht er gar nicht. Sonst bliebe er an ihr hängen.
 export const LUECKE = 40;
@@ -114,7 +116,7 @@ function schritt(block) {
     case 'bild_fahre_bis':
     case 'fahre_bis': return { id, tut: 'fahre_bis', ziel: aus(ZIEL, block.fields.ZIEL), abstand: type === 'fahre_bis' ? zahl(block, 'ABSTAND') : ABSTAND };
     case 'bild_drehe_bis':
-    case 'drehe_bis': return { id, tut: 'drehe_bis', sinn: RICHTUNG[aus(RICHTUNG, block.fields.WOHIN)].sinn, frei: type === 'drehe_bis' ? zahl(block, 'FREI') : FREI };
+    case 'drehe_bis': return { id, tut: 'drehe_bis', sinn: RICHTUNG[aus(RICHTUNG, block.fields.WOHIN)].sinn };
     case 'bild_folge':
     case 'folge': return { id, tut: 'folge' };
     case 'bild_augen':
@@ -122,21 +124,23 @@ function schritt(block) {
     case 'bild_piepser':
     case 'piepser': return { id, tut: 'piepser', an: aus(SCHALTER, block.fields.AN) === 'an' };
     case 'tempo': return { id, tut: 'tempo', tempo: TEMPO[block.fields.TEMPO] };
-    case 'warte': return { id, tut: 'warte', sekunden: zahl(block, 'SEKUNDEN') };
+    case 'warte': // WIE: sekunden oder eins aus ZEICHEN
+      if ((block.fields.WIE ?? 'sekunden') === 'sekunden') return { id, tut: 'warte', sekunden: zahl(block, 'SEKUNDEN') };
+      return { id, tut: 'warte_bis', zeichen: aus(ZEICHEN, block.fields.WIE) };
     case 'bild_vor': return { id, tut: 'fahre', felder: zahl(block, 'FELDER'), cm: zahl(block, 'FELDER') * FELD };
     case 'bild_zurueck': return { id, tut: 'fahre', felder: zahl(block, 'FELDER'), cm: zahl(block, 'FELDER') * -FELD };
     case 'bild_links': return { id, tut: 'drehe', viertel: true, grad: -90 };
     case 'bild_rechts': return { id, tut: 'drehe', viertel: true, grad: 90 };
     case 'bild_wiederhole':
-    case 'wiederhole': return { id, tut: 'wiederhole', mal: zahl(block, 'MAL'), drin: drin() };
-    case 'immer': return { id, tut: 'immer', drin: drin() };
+    case 'wiederhole': // WIE: mal oder immer
+      if (block.fields.WIE === 'immer') return { id, tut: 'immer', drin: drin() };
+      return { id, tut: 'wiederhole', mal: zahl(block, 'MAL'), drin: drin() };
     case 'wenn': return { id, tut: 'wenn', ob: aus(OB, block.fields.OB), abstand: zahl(block, 'ABSTAND'), dann: drin('DANN'), sonst: drin('SONST') };
     case 'bild_licht':
     case 'licht': return { id, tut: 'licht', farbe: aus(LICHT, block.fields.FARBE) };
     case 'bild_ton':
     case 'ton': return { id, tut: 'ton', ton: aus(TON, block.fields.TON) };
-    case 'bild_warte_bis':
-    case 'warte_bis': return { id, tut: 'warte_bis', zeichen: aus(ZEICHEN, block.fields.ZEICHEN) };
+    case 'bild_warte_bis': return { id, tut: 'warte_bis', zeichen: aus(ZEICHEN, block.fields.ZEICHEN) };
     default: throw new Error(`Unbekannter Block: ${type}`);
   }
 }
@@ -178,13 +182,19 @@ export function programmAus(stand) {
   return hoertZusammen(kette(start?.next?.block));
 }
 
-// Kurz gab es den Block „parke ein“. Daraus wird: Piepser an, fahre bis zur Wand, Piepser aus.
-export function ohneParken(stand) {
-  if (!/"(bild_)?parke"/.test(JSON.stringify(stand) ?? '')) return stand;
+// Blöcke aus älteren Fassungen der App werden beim Laden zu ihren Nachfolgern:
+// „parke ein“: Piepser an, fahre bis zur Wand, Piepser aus
+// „wiederhole für immer“ und „warte, bis …“: „wiederhole“ und „warte“, dort wählt man das jetzt aus
+// „drehe, bis … cm frei sind“: dasselbe ohne die Zahl
+export function erneuere(stand) {
+  if (!/"type":"(immer|warte_bis|(bild_)?parke)"|"FREI":/.test(JSON.stringify(stand) ?? '')) return stand;
   const baue = (block) => {
     const neu = { ...block };
     if (block.next?.block) neu.next = { ...block.next, block: baue(block.next.block) };
     if (block.inputs) neu.inputs = Object.fromEntries(Object.entries(block.inputs).map(([name, drin]) => [name, drin.block ? { ...drin, block: baue(drin.block) } : drin]));
+    if (block.type === 'immer') return { ...neu, type: 'wiederhole', fields: { MAL: 4, WIE: 'immer' } };
+    if (block.type === 'warte_bis') return { ...neu, type: 'warte', fields: { SEKUNDEN: 1, WIE: block.fields.ZEICHEN } };
+    if (block.type === 'drehe_bis') return { ...neu, fields: { WOHIN: block.fields.WOHIN } };
     if (!/^(bild_)?parke$/.test(block.type)) return neu;
     const vorne = block.type.replace('parke', ''), schalte = (AN, next) => ({ type: `${vorne}piepser`, fields: { AN }, ...(next && { next }) });
     const fahre = { type: `${vorne}fahre_bis`, fields: { ZIEL: 'wand', ...block.fields }, next: { block: schalte('aus', neu.next) } };
@@ -216,9 +226,6 @@ const alleIn = (schritte) => schritte.flatMap((s) => [s, ...alleIn(innen(s) ?? [
 
 // Alles, was „fahre bis“ und „wenn“ suchen, jedes einmal, in der Reihenfolge des Programms
 export const zieleIn = (programm) => [...new Set(alleIn(programm).map((s) => s.ziel ?? s.ob))].filter((z) => ZIEL[z]);
-
-// So viel Platz (cm) sucht „drehe, bis frei“ höchstens, 0: Das kommt nicht vor.
-export const freiIn = (programm) => Math.max(0, ...alleIn(programm).map((s) => s.frei ?? 0));
 
 // Gibt es etwas zu sehen oder zu hören? Tempo, Piepser und Warten allein sind noch kein Programm.
 export const tutWas = (programm) => kommtVor(programm, (s) => !innen(s) && !['tempo', 'piepser', 'warte'].includes(s.tut));
@@ -363,10 +370,10 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}, sensore
     return gefunden
 `;
 
-// Dreht sich auf der Stelle, bis vorne mindestens frei Zentimeter Platz sind, höchstens einmal
+// Dreht sich auf der Stelle, bis vorne mindestens FREI Zentimeter Platz sind, höchstens einmal
 // herum. Ist gleich frei, bleibt er stehen. Gibt zurück, ob er etwas Freies gefunden hat.
 // Räder: Beide Motoren vorwärts dreht nach rechts, der rechte ist gespiegelt eingebaut.
-export const DREHE_BIS = `def drehe_bis(sinn, frei=${FREI}, sensoren=None):
+export const DREHE_BIS = `def drehe_bis(sinn, sensoren=None):
     import time
     import mbot2
     gefunden = False
@@ -377,7 +384,7 @@ export const DREHE_BIS = `def drehe_bis(sinn, frei=${FREI}, sensoren=None):
         time.sleep(0.2)
         eng = 0
         for i in range(3):
-            if 0 < sensoren.ultrasonic2.get(1) < frei:
+            if 0 < sensoren.ultrasonic2.get(1) < ${FREI}:
                 eng += 1
             time.sleep(0.05)
         gefunden = eng < 2
@@ -385,7 +392,7 @@ export const DREHE_BIS = `def drehe_bis(sinn, frei=${FREI}, sensoren=None):
         if not gefunden:
             mbot2.drive_speed(${DREHTEMPO} * sinn, ${DREHTEMPO} * sinn)
         while not gefunden and "halt" not in globals() and time.ticks_diff(time.ticks_ms(), anfang) < ${(360 + LUECKE) * MS_PRO_GRAD}:
-            if 0 < sensoren.ultrasonic2.get(1) < frei:
+            if 0 < sensoren.ultrasonic2.get(1) < ${FREI}:
                 offen = time.ticks_ms()
             gefunden = time.ticks_diff(time.ticks_ms(), offen) > ${LUECKE * MS_PRO_GRAD}
             time.sleep(0.01)
@@ -533,7 +540,7 @@ function zeilen(programm, piept) {
       case 'fahre': return [`mbot2.straight(${s.cm}, tempo)`];
       case 'drehe': return [`mbot2.turn(${s.grad}, tempo)`];
       case 'fahre_bis': return [`fahre_bis("${ZIEL[s.ziel].sieht ?? 'wall'}", tempo${ZIEL[s.ziel].sieht ? '' : `, ${s.abstand}`}${piept ? ', piept=piepser' : ''})`];
-      case 'drehe_bis': return [`drehe_bis(${s.sinn}, ${s.frei})`];
+      case 'drehe_bis': return [`drehe_bis(${s.sinn})`];
       case 'folge': return [`folge(${piept ? 'piept=piepser' : ''})`];
       case 'augen': return [`mbuild.ultrasonic2.play("${AUGEN[s.augen].effekt}")`];
       case 'piepser': return s.an ? ['piepser = True', 'piepse(0)'] : ['piepser = False'];
