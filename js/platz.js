@@ -3,7 +3,8 @@
 
 import { BILDER } from './bilder.js';
 import { Gestoppt, schlafe } from './fahrt.js';
-import { AUGEN, BUNT, LICHT, TON, ZIEL, SUCHWEITE, DREHTEMPO, LUECKE, HANDWEIT, suchtempo, zieleIn, freiIn } from './programm.js';
+import { AUGEN, BUNT, LICHT, SCHALTER, TON, ZIEL, SUCHWEITE, DREHTEMPO, LUECKE, HANDWEIT, PIEPSWEITE, PIEPS, suchtempo, piepspause, zieleIn, freiIn } from './programm.js';
+import { piep } from './piep.js';
 import { teppich, papier, mauer, roboter, blick, wellen, hand, massstab, sprechblase } from './teppich.js';
 
 const CM_PRO_S = 0.34; // je Umdrehung pro Minute
@@ -70,10 +71,13 @@ export class Platz {
   async fahreBis(ziel, tempo, abstand, signal, piept) {
     const weg = ziel === 'wand' ? Math.max(0, this.vorne() - abstand) : this.bisStreifen(ziel);
     try {
-      if (piept) this.piept = { abstand, zuletzt: 0 };
-      if (weg) await this.fahre(Math.min(weg, SUCHWEITE), suchtempo(ziel, tempo), signal);
+      if (piept) this.piept = { noch: () => this.vorne() - abstand, zuletzt: 0 };
+      if (weg) await this.fahre(Math.min(weg, SUCHWEITE), suchtempo(ziel, tempo, piept), signal);
     } finally { this.piept = null; }
-    if (piept) await this.sage(BILDER.ton, 'Piiiep!', 700, signal);
+    if (piept && ziel === 'wand' && weg <= SUCHWEITE) {
+      piep(PIEPS.lang);
+      await this.sage(BILDER.ton, 'Piiiep!', 700, signal);
+    }
     await schlafe(200, signal);
     return weg <= SUCHWEITE;
   }
@@ -98,7 +102,7 @@ export class Platz {
   }
 
   // Zum Zuschauen: Eine Hand kommt, geht zwei Felder weg und eins zurück, und der Roboter hinterher.
-  async folge(signal) {
+  async folge(signal, piept) {
     const { x, y } = this, [dx, dy] = this.richtung();
     const hin = Math.max(0, Math.min(40, this.vorne() - HANDWEIT - 12)), her = hin / 2;
     const [los, da, um, zurueck] = [0.6, hin / 15, 0.5, her / 15].map((dauer, i, alle) => alle.slice(0, i + 1).reduce((a, b) => a + b));
@@ -107,6 +111,7 @@ export class Platz {
     let vorher = 0, kommt = false;
     this.spur.push([x, y]);
     try {
+      if (piept) this.piept = { noch: () => (this.hand ? (Math.hypot(this.hand[0] - this.x, this.hand[1] - this.y) - BUG - 13) * 2 : Infinity), zuletzt: 0 };
       await this.bewege(ende, signal, (anteil) => {
         const t = anteil * ende, weg = wo(t - 0.25);
         this.x = x + dx * weg;
@@ -117,7 +122,7 @@ export class Platz {
         const vor = BUG + HANDWEIT + 8 + wo(t);
         this.hand = t < zurueck + 0.4 ? [x + dx * vor, y + dy * vor] : null;
       });
-    } finally { this.hand = null; this.zeichne(); }
+    } finally { this.hand = this.piept = null; this.zeichne(); }
   }
 
   // Antwortet wie der echte Roboter auf „wenn“.
@@ -200,10 +205,19 @@ export class Platz {
     });
   }
 
-  // Beim Einparken: je näher, desto schneller, wie am Roboter
+  schalte(an, signal) {
+    const { bild, wort } = SCHALTER[an ? 'an' : 'aus'];
+    if (an) piep(PIEPS.kurz);
+    return this.sage(BILDER[bild], `Piepser ${wort}`, 700, signal);
+  }
+
+  // Je näher, desto schneller, wie am Roboter. Man sieht jeden Piep als Welle.
   piepstGerade() {
-    const { piept } = this, jetzt = performance.now(), noch = this.vorne() - piept.abstand;
-    if (noch < 90 && jetzt - piept.zuletzt > Math.max(160, noch * 10)) piept.zuletzt = jetzt;
+    const { piept } = this, jetzt = performance.now(), noch = piept.noch();
+    if (noch < PIEPSWEITE && jetzt - piept.zuletzt > piepspause(noch) + PIEPS.kurz * 1000) {
+      piept.zuletzt = jetzt;
+      piep(PIEPS.kurz);
+    }
     return jetzt - piept.zuletzt < 100;
   }
 

@@ -5,7 +5,7 @@ import { Ansicht, kopfzeile } from './ansicht.js';
 import { Bildfeld } from './bildfeld.js';
 import { blockmenue } from './blockmenue.js';
 import { Kachelfeld } from './kachelfeld.js';
-import { AUGEN, LICHT, RICHTUNG, TON, ZEICHEN, ZIEL, OB, ABSTAND, FREI, WAND_NAH } from './programm.js';
+import { AUGEN, LICHT, RICHTUNG, SCHALTER, TON, ZEICHEN, ZIEL, OB, ABSTAND, FREI, WAND_NAH } from './programm.js';
 import { Zahlenfeld, stufen } from './zahlenrad.js';
 
 const { Blockly } = globalThis;
@@ -94,11 +94,6 @@ block('drehe_bis', FARBEN.fahren, (b) => {
   b.appendDummyInput().appendField('bis').appendField(zahl(FREI, [20, 100, 10]), 'FREI').appendField('cm frei sind');
 });
 
-block('parke', FARBEN.fahren, (b) => b.appendDummyInput()
-  .appendField('parke ein, Abstand')
-  .appendField(zahl(ABSTAND, [10, 60, 5]), 'ABSTAND')
-  .appendField('cm'));
-
 block('folge', FARBEN.fahren, (b) => b.appendDummyInput().appendField('folge meiner Hand'));
 
 block('tempo', FARBEN.fahren, (b) => b.appendDummyInput()
@@ -121,6 +116,11 @@ block('augen', FARBEN.zeigen, (b) => b.appendDummyInput()
 block('ton', FARBEN.zeigen, (b) => b.appendDummyInput()
   .appendField('Ton')
   .appendField(auswahl(...Object.entries(TON).map(([wert, { wort }]) => [wort, wert])), 'TON'));
+
+// Ein Schalter wie „Tempo“: Er gilt, bis man ihn umlegt.
+block('piepser', FARBEN.zeigen, (b) => b.appendDummyInput()
+  .appendField('Piepser')
+  .appendField(auswahl(['an', 'an'], ['aus', 'aus']), 'AN'));
 
 block('warte_bis', FARBEN.warten, (b) => b.appendDummyInput()
   .appendField('warte, bis')
@@ -158,7 +158,6 @@ bildblock('links', 'links', FARBEN.fahren);
 bildblock('rechts', 'rechts', FARBEN.fahren);
 bildblock('fahre_bis', 'fahre bis', FARBEN.fahren, (_, zeile) => zeile.appendField(new Kachelfeld(ZIEL), 'ZIEL'));
 bildblock('drehe_bis', 'bis frei', FARBEN.fahren, (_, zeile) => zeile.appendField(new Kachelfeld(RICHTUNG), 'WOHIN'));
-bildblock('parke', 'parken', FARBEN.fahren);
 bildblock('folge', 'folgen', FARBEN.fahren);
 bildblock('wiederhole', 'wiederhole', FARBEN.schleifen, (b, zeile) => {
   zeile.appendField(zahl(2, KLEIN), 'MAL');
@@ -168,11 +167,12 @@ bildblock('wiederhole', 'wiederhole', FARBEN.schleifen, (b, zeile) => {
 bildblock('licht', 'Licht', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kachelfeld(LICHT), 'FARBE'));
 bildblock('augen', 'Augen', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kachelfeld(AUGEN), 'AUGEN'));
 bildblock('ton', 'Ton', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kachelfeld(TON), 'TON'));
+bildblock('piepser', 'Piepser', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kachelfeld(SCHALTER), 'AN'));
 bildblock('warte_bis', 'warte bis', FARBEN.warten, (_, zeile) => zeile.appendField(new Kachelfeld(ZEICHEN), 'ZEICHEN'));
 
 const BILDERKASTEN = {
   kind: 'flyoutToolbox',
-  contents: ['vor', 'zurueck', 'links', 'rechts', 'fahre_bis', 'drehe_bis', 'wiederhole', 'parke', 'folge', 'licht', 'augen', 'ton', 'warte_bis'].map((name) => ({ kind: 'block', type: `bild_${name}` })),
+  contents: ['vor', 'zurueck', 'links', 'rechts', 'fahre_bis', 'drehe_bis', 'wiederhole', 'folge', 'licht', 'augen', 'ton', 'piepser', 'warte_bis'].map((name) => ({ kind: 'block', type: `bild_${name}` })),
 };
 
 const KASTEN = {
@@ -185,11 +185,11 @@ const KASTEN = {
     { kind: 'block', type: 'wiederhole' },
     { kind: 'block', type: 'immer' },
     { kind: 'block', type: 'wenn' },
-    { kind: 'block', type: 'parke' },
     { kind: 'block', type: 'folge' },
     { kind: 'block', type: 'licht' },
     { kind: 'block', type: 'augen' },
     { kind: 'block', type: 'ton' },
+    { kind: 'block', type: 'piepser' },
     { kind: 'block', type: 'warte_bis' },
     { kind: 'block', type: 'tempo' },
     { kind: 'block', type: 'warte' },

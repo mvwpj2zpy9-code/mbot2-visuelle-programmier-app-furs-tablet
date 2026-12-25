@@ -1,8 +1,9 @@
 // Verbindet alles: Blöcke, Übungsplatz, Roboter und gespeicherte Programme.
 
 import { richteEin, lade, speichere, hebeHervor, zeigeRunden, sperre, BEISPIEL, LEER } from './bloecke.js';
-import { programmAus, pythonAus, kurzfassung, tutWas, ZEICHEN, ZIEL, EINZELN, LAUSCHEN } from './programm.js';
+import { programmAus, pythonAus, kurzfassung, tutWas, hatPiepser, ZEICHEN, ZIEL, EINZELN, LAUSCHEN } from './programm.js';
 import { fahreProgramm, Gestoppt } from './fahrt.js';
+import { weckePiepser, stillePiepser } from './piep.js';
 import { Platz } from './platz.js';
 import { Roboter } from './roboter.js';
 import { Speicher } from './speicher.js';
@@ -213,6 +214,7 @@ async function starte(echt) {
   if (abbruch) return;
   const programm = programmZumFahren();
   if (!programm) return;
+  if (!echt && hatPiepser(programm)) weckePiepser();
   merke();
   speicher.version('gestartet');
   const wo = echt ? 'Der Roboter fährt.' : 'Probefahrt.';
@@ -261,6 +263,7 @@ async function starte(echt) {
     }
   } finally {
     abbruch = null;
+    stillePiepser();
     hebeHervor(flaeche);
     zeigeRunden(flaeche);
     flaeche.ansicht.beendeFahrt(ordne({ platz: !echt, faehrt: false }));

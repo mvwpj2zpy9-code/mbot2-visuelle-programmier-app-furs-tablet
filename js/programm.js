@@ -36,6 +36,7 @@ export const AUGEN = {
   muede: { bild: 'augen_muede', wort: 'Müde', effekt: 'sleepy' },
   denken: { bild: 'augen_denken', wort: 'Denken', effekt: 'thinking' },
 };
+export const SCHALTER = { an: { bild: 'piepser_an', wort: 'an' }, aus: { bild: 'piepser_aus', wort: 'aus' } };
 export const RICHTUNG = { rechts: { wort: 'rechts', sinn: 1 }, links: { wort: 'links', sinn: -1 } };
 // A und B am Roboter sind schon Start und Stopp, darum der Joystick.
 export const ZEICHEN = {
@@ -62,8 +63,14 @@ export const ZIEL = {
 };
 export const ABSTAND = 10; // cm bis zur Wand, wenn man nichts einstellt. Unter 5 cm sieht der Roboter sie nicht mehr.
 export const SUCHWEITE = 200; // cm: So weit fährt er höchstens, wenn nichts kommt.
-// Schneller übersieht der Roboter eine Linie von 2 cm.
-export const suchtempo = (ziel, tempo) => (ZIEL[ziel].sieht ? Math.min(tempo, TEMPO.normal) : tempo);
+// Schneller übersieht der Roboter eine Linie von 2 cm. Während er piept, sieht er nichts,
+// darum sucht er sie mit Piepser langsam.
+export const suchtempo = (ziel, tempo, piept) => (ZIEL[ziel].sieht ? Math.min(tempo, piept ? TEMPO.langsam : TEMPO.normal) : tempo);
+
+// Der Piepser: Ab so vielen Zentimetern vor dem Ziel ist er zu hören, je näher, desto schneller.
+export const PIEPSWEITE = 90;
+export const PIEPS = { hoehe: 880, kurz: 0.05, lang: 0.6 }; // Hertz und Sekunden
+export const piepspause = (cm) => Math.max(120, cm * 10); // ms
 
 export const FREI = 40; // cm: So viel Platz sucht „drehe, bis frei“, wenn man nichts einstellt.
 // Hinter der ersten freien Stelle dreht er noch so viel Grad weiter: Sein Blick ist nur ein
@@ -108,13 +115,12 @@ function schritt(block) {
     case 'fahre_bis': return { id, tut: 'fahre_bis', ziel: aus(ZIEL, block.fields.ZIEL), abstand: type === 'fahre_bis' ? zahl(block, 'ABSTAND') : ABSTAND };
     case 'bild_drehe_bis':
     case 'drehe_bis': return { id, tut: 'drehe_bis', sinn: RICHTUNG[aus(RICHTUNG, block.fields.WOHIN)].sinn, frei: type === 'drehe_bis' ? zahl(block, 'FREI') : FREI };
-    // Einparken ist „fahre bis zur Wand“, nur langsam und mit Piepsen.
-    case 'bild_parke':
-    case 'parke': return { id, tut: 'fahre_bis', ziel: 'wand', abstand: type === 'parke' ? zahl(block, 'ABSTAND') : ABSTAND, piept: true };
     case 'bild_folge':
     case 'folge': return { id, tut: 'folge' };
     case 'bild_augen':
     case 'augen': return { id, tut: 'augen', augen: aus(AUGEN, block.fields.AUGEN) };
+    case 'bild_piepser':
+    case 'piepser': return { id, tut: 'piepser', an: aus(SCHALTER, block.fields.AN) === 'an' };
     case 'tempo': return { id, tut: 'tempo', tempo: TEMPO[block.fields.TEMPO] };
     case 'warte': return { id, tut: 'warte', sekunden: zahl(block, 'SEKUNDEN') };
     case 'bild_vor': return { id, tut: 'fahre', felder: zahl(block, 'FELDER'), cm: zahl(block, 'FELDER') * FELD };
@@ -172,6 +178,21 @@ export function programmAus(stand) {
   return hoertZusammen(kette(start?.next?.block));
 }
 
+// Kurz gab es den Block „parke ein“. Daraus wird: Piepser an, fahre bis zur Wand, Piepser aus.
+export function ohneParken(stand) {
+  if (!/"(bild_)?parke"/.test(JSON.stringify(stand) ?? '')) return stand;
+  const baue = (block) => {
+    const neu = { ...block };
+    if (block.next?.block) neu.next = { ...block.next, block: baue(block.next.block) };
+    if (block.inputs) neu.inputs = Object.fromEntries(Object.entries(block.inputs).map(([name, drin]) => [name, drin.block ? { ...drin, block: baue(drin.block) } : drin]));
+    if (!/^(bild_)?parke$/.test(block.type)) return neu;
+    const vorne = block.type.replace('parke', ''), schalte = (AN, next) => ({ type: `${vorne}piepser`, fields: { AN }, ...(next && { next }) });
+    const fahre = { type: `${vorne}fahre_bis`, fields: { ZIEL: 'wand', ...block.fields }, next: { block: schalte('aus', neu.next) } };
+    return { ...neu, ...schalte('an', { block: fahre }) };
+  };
+  try { return { ...stand, blocks: { ...stand.blocks, blocks: stand.blocks.blocks.map(baue) } }; } catch { return stand; }
+}
+
 // Kann diese App mit dem Stand etwas anfangen? Auch lose Blöcke zählen, denn der
 // Editor öffnet ein Programm nur ganz oder gar nicht.
 export function istLesbar(stand) {
@@ -199,8 +220,10 @@ export const zieleIn = (programm) => [...new Set(alleIn(programm).map((s) => s.z
 // So viel Platz (cm) sucht „drehe, bis frei“ höchstens, 0: Das kommt nicht vor.
 export const freiIn = (programm) => Math.max(0, ...alleIn(programm).map((s) => s.frei ?? 0));
 
-// Gibt es etwas zu sehen oder zu hören? Tempo und Warten allein sind noch kein Programm.
-export const tutWas = (programm) => kommtVor(programm, (s) => !innen(s) && s.tut !== 'tempo' && s.tut !== 'warte');
+// Gibt es etwas zu sehen oder zu hören? Tempo, Piepser und Warten allein sind noch kein Programm.
+export const tutWas = (programm) => kommtVor(programm, (s) => !innen(s) && !['tempo', 'piepser', 'warte'].includes(s.tut));
+
+export const hatPiepser = (programm) => kommtVor(programm, (s) => s.tut === 'piepser');
 
 // Kurzfassung für die Versionsliste: "4 × (30 cm vor, 90° rechts)"
 export function kurzfassung(programm) {
@@ -210,10 +233,11 @@ export function kurzfassung(programm) {
     switch (s.tut) {
       case 'fahre': return `${s.felder ? `${s.felder} ${s.felder === 1 ? 'Feld' : 'Felder'}` : `${Math.abs(s.cm)} cm`} ${s.cm < 0 ? 'zurück' : 'vor'}`;
       case 'drehe': return `${s.viertel ? '' : `${Math.abs(s.grad)}° `}${s.grad < 0 ? 'links' : 'rechts'}`;
-      case 'fahre_bis': return s.piept ? 'einparken' : `bis ${ZIEL[s.ziel].satz}`;
+      case 'fahre_bis': return `bis ${ZIEL[s.ziel].satz}`;
       case 'drehe_bis': return `${s.sinn < 0 ? 'links' : 'rechts'}, bis frei ist`;
       case 'folge': return 'der Hand folgen';
       case 'augen': return `Augen ${AUGEN[s.augen].wort}`;
+      case 'piepser': return `Piepser ${s.an ? 'an' : 'aus'}`;
       case 'tempo': return Object.keys(TEMPO).find((t) => TEMPO[t] === s.tempo);
       case 'warte': return `${komma(s.sekunden)} s warten`;
       case 'licht': return `Licht ${LICHT[s.farbe].wort.toLowerCase()}`;
@@ -276,13 +300,12 @@ export const HORCHE = `def horche(mal, ms=None, ruhe=None):
 // Fährt los, bis die Wand nah genug ist ("wall") oder zwei der vier Sensoren unten die
 // Farbe sehen (bei "color" beide dieselbe, egal welche), aber nie weiter als SUCHWEITE.
 // Läuft auf dem Roboter, denn über Bluetooth käme das Anhalten zu spät. Steht er schon auf
-// der Farbe, sucht er die nächste. Mit piept wird das Piepsen zur Wand hin immer schneller.
+// der Farbe, sucht er die nächste. piept: Unterwegs ruft er piepse() auf.
 // Gibt zurück, ob er etwas gefunden hat, oder None, wenn ein Sensor nicht antwortet. Live
 // kommen die Sensoren aus cyberpi, Stopp setzt "halt", und "fehler" sagt der App, was los war.
 // Bewusst ohne Hilfsfunktionen: Der Farbsensor verträgt nur wenige Aufrufe ineinander.
 export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}, sensoren=None, piept=False):
     import time
-    import cyberpi
     import mbot2
     gefunden = False
     globals().pop("halt", None)
@@ -291,21 +314,22 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}, sensore
             import mbuild as sensoren
         wand = ziel == "wall"
         if not wand:
-            tempo = min(tempo, ${TEMPO.normal})
+            tempo = min(tempo, ${TEMPO.langsam} if piept else ${TEMPO.normal})
         nah = abstand + tempo * 0.034
         farben = ${BUNTE} if ziel == "color" else (ziel,)
         lang = ${SUCHWEITE} * 1000 / (0.34 * tempo)
         frei = wand
         faehrt = False
         treffer = daneben = 0
-        anfang = piep = time.ticks_ms()
+        dauer = 60
+        anfang = time.ticks_ms()
         while time.ticks_diff(time.ticks_ms(), anfang) < lang and "halt" not in globals():
-            if wand:
+            if wand or piept:
                 x = sensoren.ultrasonic2.get(1)
+                if piept and (x > nah + tempo * dauer * 0.00034 if wand else x > 0 and dauer < 130):
+                    dauer = piepse(x - abstand)
+            if wand:
                 da = 0 < x < nah
-                if piept and not da and x < 100 and time.ticks_diff(time.ticks_ms(), piep) > (x - abstand) * 10:
-                    cyberpi.audio.play_tone(880, 0.05)
-                    piep = time.ticks_ms()
             else:
                 gesehen = []
                 for k in ("L2", "L1", "R1", "R2"):
@@ -333,8 +357,8 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}, sensore
         gefunden = None
         globals()["fehler"] = repr(e)
     mbot2.EM_stop("ALL")
-    if piept and gefunden:
-        cyberpi.audio.play_tone(880, 0.6)
+    if piept and wand and gefunden:
+        piepse(0, True)
     time.sleep(0.2)
     return gefunden
 `;
@@ -377,7 +401,7 @@ export const DREHE_BIS = `def drehe_bis(sinn, frei=${FREI}, sensoren=None):
 // er auf sie, höchstens warte Millisekunden. Kurze Aussetzer überbrückt er. Kommt sie zu nah,
 // misst der Sensor nichts mehr: War sie eben noch ganz dicht, fährt er darum rückwärts.
 // Zurück weicht er doppelt so eifrig, denn dort sind es nur 10 cm, bis er sie nicht mehr sieht.
-export const FOLGE = `def folge(warte=None, sensoren=None):
+export const FOLGE = `def folge(warte=None, sensoren=None, piept=False):
     import time
     import mbot2
     da = False
@@ -415,6 +439,8 @@ export const FOLGE = `def folge(warte=None, sensoren=None):
             if neu != tempo:
                 mbot2.drive_speed(neu, -neu)
                 tempo = neu
+            if piept and gesehen == jetzt:
+                piepse((x - 5) * 2)
             time.sleep(0.02)
     except Exception as e:
         da = None
@@ -422,6 +448,29 @@ export const FOLGE = `def folge(warte=None, sensoren=None):
     mbot2.EM_stop("ALL")
     time.sleep(0.2)
     return da
+`;
+
+// Ein Piep, wenn es Zeit dafür ist. weg: Zentimeter bis zum Ziel. lang: Er ist da. fahre_bis()
+// und folge() rufen das unterwegs auf. Geht der Ton nicht, fährt er trotzdem weiter. Gibt, wie
+// viele Millisekunden ein Piep dauert: So lange sieht er nichts.
+export const PIEPSE = `def piepse(weg, lang=False):
+    import time
+    import cyberpi
+    merk = globals()
+    dauer = merk.get("piepdauer", 60)
+    jetzt = time.ticks_ms()
+    if not lang:
+        if weg > ${PIEPSWEITE} or "piep" in merk and time.ticks_diff(jetzt, merk["piep"]) < max(120, weg * 10, dauer):
+            return dauer
+    try:
+        cyberpi.audio.play_tone(${PIEPS.hoehe}, ${PIEPS.lang} if lang else ${PIEPS.kurz})
+        merk["stumm"] = False
+    except Exception as e:
+        merk["stumm"] = repr(e)
+    merk["piep"] = time.ticks_ms()
+    if not lang:
+        dauer = merk["piepdauer"] = max(dauer, time.ticks_diff(merk["piep"], jetzt))
+    return dauer
 `;
 
 // Sieht er das gerade? Im Stand gemessen: Kurz warten, bis die Sensoren nachgekommen sind,
@@ -466,36 +515,37 @@ function warteZeile(zeichen) {
 }
 
 // Bei horcht = null gilt noch, was das „wenn“ davor gehört hat.
-function wennZeilen(s, einruecken) {
+function wennZeilen(s, einruecken, piept) {
   const mal = klatscht(s), farbe = ZIEL[s.ob]?.sieht;
   const frage = mal ? `gehoert == ${mal}` : farbe ? `sieht("${farbe}")` : `sieht("wall", ${s.abstand})`;
   return [
     ...(mal && s.horcht !== null ? [`gehoert = horche(${s.horcht}, ${LAUSCHEN})[0]`] : []),
-    `if ${frage}:`, ...einruecken(s.dann.length ? zeilen(s.dann) : ['pass']),
-    ...(s.sonst.length ? ['else:', ...einruecken(zeilen(s.sonst))] : []),
+    `if ${frage}:`, ...einruecken(s.dann.length ? zeilen(s.dann, piept) : ['pass']),
+    ...(s.sonst.length ? ['else:', ...einruecken(zeilen(s.sonst, piept))] : []),
   ];
 }
 
-function zeilen(programm) {
+// piept: Das Programm schaltet den Piepser. Ob er gerade an ist, steht dann in piepser.
+function zeilen(programm, piept) {
   const einruecken = (z) => z.map((zeile) => `    ${zeile}`);
   return programm.flatMap((s) => {
     switch (s.tut) {
       case 'fahre': return [`mbot2.straight(${s.cm}, tempo)`];
       case 'drehe': return [`mbot2.turn(${s.grad}, tempo)`];
-      case 'fahre_bis': return [s.piept ? `fahre_bis("wall", ${TEMPO.langsam}, ${s.abstand}, piept=True)`
-        : `fahre_bis("${ZIEL[s.ziel].sieht ?? 'wall'}", tempo${ZIEL[s.ziel].sieht ? '' : `, ${s.abstand}`})`];
+      case 'fahre_bis': return [`fahre_bis("${ZIEL[s.ziel].sieht ?? 'wall'}", tempo${ZIEL[s.ziel].sieht ? '' : `, ${s.abstand}`}${piept ? ', piept=piepser' : ''})`];
       case 'drehe_bis': return [`drehe_bis(${s.sinn}, ${s.frei})`];
-      case 'folge': return ['folge()'];
+      case 'folge': return [`folge(${piept ? 'piept=piepser' : ''})`];
       case 'augen': return [`mbuild.ultrasonic2.play("${AUGEN[s.augen].effekt}")`];
+      case 'piepser': return s.an ? ['piepser = True', 'piepse(0)'] : ['piepser = False'];
       case 'tempo': return [`tempo = ${s.tempo}`];
       case 'warte': return [`time.sleep(${s.sekunden})`];
       case 'licht': return [`cyberpi.led.on(${LICHT[s.farbe].rgb.join(', ')})`];
       case 'ton': return [`cyberpi.audio.play_until("${TON[s.ton].klang}")`];
       case 'warte_bis': return [warteZeile(s.zeichen)];
-      case 'wiederhole': return [`for runde in range(${s.mal}):`, ...einruecken(s.drin.length ? zeilen(s.drin) : ['pass'])];
-      case 'wenn': return wennZeilen(s, einruecken);
+      case 'wiederhole': return [`for runde in range(${s.mal}):`, ...einruecken(s.drin.length ? zeilen(s.drin, piept) : ['pass'])];
+      case 'wenn': return wennZeilen(s, einruecken, piept);
       // Die kleine Pause lässt dem Roboter Zeit, auf Taste B zu hören.
-      default: return ['while True:', ...einruecken([...zeilen(s.drin), 'time.sleep(0.02)'])];
+      default: return ['while True:', ...einruecken([...zeilen(s.drin, piept), 'time.sleep(0.02)'])];
     }
   });
 }
@@ -504,10 +554,10 @@ function zeilen(programm) {
 // würde er direkt nach dem Laden vom Tisch rollen. B hält ihn an.
 // Was ein Programm nicht braucht, kommt auch nicht mit.
 export function pythonAus(programm) {
-  const ablauf = zeilen(programm);
+  const piept = hatPiepser(programm), ablauf = zeilen(programm, piept);
   const braucht = (wort) => ablauf.some((z) => z.includes(wort));
-  const hilfen = [braucht('fahre_bis(') && FAHRE_BIS, braucht('drehe_bis(') && DREHE_BIS, braucht('folge(') && FOLGE, braucht('sieht(') && SIEHT, braucht('horche(') && HORCHE, braucht('warte_bis(') && WARTE_BIS].filter(Boolean);
-  const dunkel = braucht('.led.') ? ['cyberpi.led.on(0, 0, 0)'] : [], stumm = braucht('.audio.') ? ['cyberpi.audio.stop()'] : [];
+  const hilfen = [piept && PIEPSE, braucht('fahre_bis(') && FAHRE_BIS, braucht('drehe_bis(') && DREHE_BIS, braucht('folge(') && FOLGE, braucht('sieht(') && SIEHT, braucht('horche(') && HORCHE, braucht('warte_bis(') && WARTE_BIS].filter(Boolean);
+  const dunkel = braucht('.led.') ? ['cyberpi.led.on(0, 0, 0)'] : [], stumm = braucht('.audio.') || piept ? ['cyberpi.audio.stop()'] : [];
   const rein = (z) => z.map((zeile) => `    ${zeile}\n`).join('');
   return `import time
 import event
@@ -525,7 +575,7 @@ def bereit():
 def los():
     cyberpi.stop_other()
 ${rein(dunkel)}    tempo = ${TEMPO.normal}
-${rein(ablauf)}    mbot2.EM_stop("ALL")
+${piept ? '    piepser = False\n' : ''}${rein(ablauf)}    mbot2.EM_stop("ALL")
 
 
 @event.is_press("b")

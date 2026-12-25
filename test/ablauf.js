@@ -55,6 +55,9 @@ function falscherRoboter(art) {
       const kann = code.match(/^"(\w+)" in /);
       if (kann) { antwort(R.kann?.includes(kann[1]) ? 'True' : 'False'); return; }
       if (code === `${app}.get("fehler")`) { antwort('"RuntimeError(\'maximum recursion depth exceeded\',)"'); return; }
+      if (code === `${app}.get("stumm")`) { antwort('False'); return; }
+      const piept = code.match(/^__import__\("sys"\)\.modules\["app"\]\["piepse"\]\((0(,True)?)\)$/);
+      if (piept && R.kann?.includes('piepse')) { macht(`piepse(${piept[1]})`, 50); return; }
       // Er sucht, bis der Test R.findet setzt: true, false oder null (ein Sensor fehlt) oder bis Stopp kommt.
       const sucht = code.match(/^__import__\("sys"\)\.modules\["app"\]\["(fahre_bis|drehe_bis|folge)"\](\((?:"\w+",\d+,\d+|-?1,\d+|3000)),cyberpi(,True)?\)$/);
       if (sucht && R.kann?.includes(sucht[1])) {
@@ -82,6 +85,7 @@ function falscherRoboter(art) {
         macht(code, 20); return;
       }
       if (code.startsWith('cyberpi.audio.play_until(')) { macht(code, 400); return; }
+      if (code.startsWith('cyberpi.audio.play_tone(')) { macht(code, 50); return; }
       if (code.startsWith('cyberpi.ultrasonic2.play(')) { macht(code, 400); return; }
       if (code === 'cyberpi.ultrasonic2.get(1)') { antwort((typeof R.cm === 'function' ? R.cm() : R.cm) ?? 300); return; }
       if (code.includes('is_press')) { antwort(Boolean(R.joystick)); return; }
@@ -670,7 +674,7 @@ pruefe('Bilderblöcke: Felder und Vierteldrehung, live am Roboter, bleiben nach 
     await s.waitForTimeout(350);
   };
   const unten = async () => { const r = await s.locator(HAUPT).last().locator('> .blocklyPath').first().boundingBox(); return [r.x, r.y + r.height]; };
-  const ALLE = 'vor zurück links rechts fahre bis Wand bis frei rechts wiederhole parken folgen Licht Rot Augen Froh Ton Hallo warte bis Klatschen';
+  const ALLE = 'vor zurück links rechts fahre bis Wand bis frei rechts wiederhole folgen Licht Rot Augen Froh Ton Hallo Piepser an warte bis Klatschen';
   await s.tap('#neu');
   await s.waitForTimeout(150);
   await s.bild('29-neu-wahl');
@@ -1346,30 +1350,42 @@ pruefe('Fahre bis ohne eigene Suche: zur Wand am Stück, zur Linie in kleinen Sc
 const radar = (vorne = '') => {
   const mit = (felder) => (vorne ? {} : felder);
   return [
-    { type: `${vorne}augen`, fields: { AUGEN: 'schwindlig' } }, { type: `${vorne}parke`, fields: mit({ ABSTAND: 10 }) },
+    { type: `${vorne}augen`, fields: { AUGEN: 'schwindlig' } }, { type: `${vorne}piepser`, fields: { AN: 'an' } },
+    { type: `${vorne}fahre_bis`, fields: { ZIEL: 'wand', ...mit({ ABSTAND: 10 }) } },
     { type: `${vorne}drehe_bis`, fields: { WOHIN: 'rechts', ...mit({ FREI: 40 }) } }, { type: `${vorne}folge` },
   ];
 };
 
 for (const [name, groesse, vorne] of [['quer', { width: 1180, height: 745 }, ''], ['hochkant', { width: 820, height: 1180 }, 'bild_'], ['handy', { width: 390, height: 844 }, 'bild_']]) {
-  pruefe(`Augen, einparken, drehen, bis frei ist, und folgen auf dem Übungsplatz, ${name}`, async () => {
+  pruefe(`Augen, Piepser, drehen, bis frei ist, und folgen auf dem Übungsplatz, ${name}`, async () => {
     const s = await app('keins', groesse);
     if (vorne) await neu(s, 'bilder');
     await mitBloecken(s, ...radar(vorne));
+    await s.evaluate(() => { // Was das Tablett spielt
+      window.toene = [];
+      const { stop } = AudioScheduledSourceNode.prototype;
+      AudioScheduledSourceNode.prototype.stop = function (ende) { toene.push(Math.round((ende - this.context.currentTime) * 100) / 100); return stop.call(this, ende); };
+    });
     await s.tap('#probefahrt');
     const dran = (typ) => s.waitForFunction((t) => document.querySelector(`.laeuft.${t}`), `${vorne}${typ}`);
-    for (const typ of ['augen', 'parke', 'drehe_bis', 'folge']) {
+    const zahl = {};
+    for (const typ of ['augen', 'piepser', 'fahre_bis', 'drehe_bis', 'folge']) {
       await dran(typ);
-      await s.waitForTimeout(typ === 'augen' ? 300 : 1000);
+      zahl[typ] = await s.evaluate(() => toene.length);
+      await s.waitForTimeout(['augen', 'piepser'].includes(typ) ? 300 : 1000);
       await s.bild(`44-${name}-${typ}`);
     }
     assert.ok(!await s.isVisible('#warten'), 'auf dem Übungsplatz kommt die Hand von selbst');
     await s.meldung('^Fertig');
+    const toene = await s.evaluate(() => window.toene);
+    assert.deepEqual([zahl.augen, toene.filter((t) => t > 0.5)], [0, [0.6]], 'an der Wand ein langer Ton');
+    const { fahre_bis: fahrt, drehe_bis: dreht, folge } = zahl; // Der erste Piep kann schon mitgezählt sein.
+    assert.ok(fahrt >= 1 && dreht > fahrt + 2 && folge <= dreht + 1 && toene.length > folge + 3, JSON.stringify([zahl, toene.length]));
     await s.ende();
   });
 }
 
-pruefe('Einparken, drehen, bis frei ist, und folgen am Roboter: Er macht es selbst, Stopp beendet es', async () => {
+pruefe('Piepser, drehen, bis frei ist, und folgen am Roboter: Er macht es selbst, Stopp beendet es', async () => {
   const s = await app();
   await mitBloecken(s, ...radar(), { type: 'drehe_bis', fields: { WOHIN: 'links', FREI: 70 } });
   await s.tap('#verbinden');
@@ -1377,28 +1393,31 @@ pruefe('Einparken, drehen, bis frei ist, und folgen am Roboter: Er macht es selb
   await s.tap('#los');
   const macht = (n) => s.waitForFunction((k) => R.befehle.length === k, n);
   const findet = (was) => s.evaluate((w) => { R.findet = w; }, was);
-  await macht(2);
-  await findet(true);
   await macht(3);
+  await findet(true);
+  await macht(4);
   await findet(true);
   await wartet(s, 'Hand');
   await s.evaluate(() => { R.cm = 60; });
   await s.waitForFunction(() => document.getElementById('pegel').value > 0.4);
-  assert.equal(await s.evaluate(() => R.befehle.length), 3, 'ohne Hand fährt er nicht');
+  assert.equal(await s.evaluate(() => R.befehle.length), 4, 'ohne Hand fährt er nicht');
   await s.evaluate(() => { R.cm = 12; });
-  await macht(4);
+  await macht(5);
   await s.meldung('^Der Roboter folgt deiner Hand');
   assert.ok(!await s.isVisible('#warten'));
   await s.bild('45-echt-folgen');
   await findet(true);
-  await macht(5);
+  await macht(6);
   await findet(false);
   await s.meldung('nirgends genug Platz');
   assert.deepEqual(await s.evaluate(() => [R.befehle, R.beigebracht]), [
-    ['cyberpi.ultrasonic2.play("dizzy")', 'fahre_bis("wall",30,10,True)', 'drehe_bis(1,40)', 'folge(3000)', 'drehe_bis(-1,70)'], 3,
+    ['cyberpi.ultrasonic2.play("dizzy")', 'piepse(0)', 'fahre_bis("wall",50,10,True)', 'drehe_bis(1,40)', 'folge(3000,True)', 'drehe_bis(-1,70)'], 4,
   ]);
+  await s.tap('#zustand');
+  assert.match(await s.textContent('#karte'), /Piepser klappt$|Piepser klappt\n/m);
+  await s.keyboard.press('Escape');
   // Stopp mitten im Drehen und mitten im Folgen. Ist die Hand schon da, geht es sofort los.
-  await mitBloecken(s, radar()[2], radar()[3]);
+  await mitBloecken(s, ...radar().slice(3));
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
   for (const vorher of [0, 1]) {
@@ -1415,7 +1434,31 @@ pruefe('Einparken, drehen, bis frei ist, und folgen am Roboter: Er macht es selb
   await s.ende();
 });
 
-pruefe('Hochladen mit einparken, drehen, bis frei ist, folgen und Augen', async () => {
+pruefe('Aus der Ferne piept er auch, wenn er es nicht selbst lernen kann', async () => {
+  const s = await app('dumm');
+  await mitBloecken(s, ...radar().slice(1, 3));
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await s.evaluate(() => { R.cm = () => 45 - R.befehle.reduce((weg, c) => weg + Number(c.match(/straight\((\d+)/)?.[1] ?? 0), 0); });
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren');
+  const befehle = await s.evaluate(() => R.befehle);
+  assert.deepEqual(befehle.filter((c) => c.startsWith('mbot2')), [...Array(3).fill('mbot2.straight(10,50)'), 'mbot2.straight(5,50)']);
+  assert.deepEqual([befehle[0], befehle.at(-1)], ['cyberpi.audio.play_tone(880,0.05)', 'cyberpi.audio.play_tone(880,0.6)']);
+  assert.ok(befehle.filter((c) => c.includes('0.05')).length >= 4, befehle.join());
+  await s.ende();
+});
+
+pruefe('Ein altes Programm mit „parke ein“ öffnet sich als Piepser und fahre bis zur Wand', async () => {
+  const s = await app('keins');
+  await mitBloecken(s, { type: 'parke', id: 'alt', fields: { ABSTAND: 25 } }, { type: 'folge' });
+  assert.deepEqual(await s.evaluate(() => Blockly.getMainWorkspace().getTopBlocks()[0].getDescendants(true).map((b) => [b.type, ...['AN', 'ZIEL', 'ABSTAND'].map((f) => b.getFieldValue(f)).filter(Boolean)].join(' '))),
+    ['start', 'piepser an', 'fahre_bis wand 25', 'piepser aus', 'folge']);
+  await s.bild('46-aus-parken');
+  await s.ende();
+});
+
+pruefe('Hochladen mit Piepser, drehen, bis frei ist, folgen und Augen', async () => {
   const s = await app();
   await neu(s, 'bilder');
   await mitBloecken(s, ...radar('bild_'));
@@ -1425,14 +1468,14 @@ pruefe('Hochladen mit einparken, drehen, bis frei ist, folgen und Augen', async 
   await s.meldung('^Hochgeladen! Drück am Roboter A');
   const r = await s.evaluate(() => R);
   assert.equal(r.falsch, undefined);
-  assert.match(r.dateien.main, /import mbuild\n[\s\S]*    mbuild\.ultrasonic2\.play\("dizzy"\)\n    fahre_bis\("wall", 30, 10, piept=True\)\n    drehe_bis\(1, 40\)\n    folge\(\)\n    mbot2\.EM_stop/);
+  assert.match(r.dateien.main, /import mbuild\n[\s\S]*    mbuild\.ultrasonic2\.play\("dizzy"\)\n    piepser = True\n    piepse\(0\)\n    fahre_bis\("wall", tempo, 10, piept=piepser\)\n    drehe_bis\(1, 40\)\n    folge\(piept=piepser\)\n    mbot2\.EM_stop/);
   await s.ende();
 });
 
 pruefe('Drehen, bis frei ist, und folgen aus der Ferne, wenn der Roboter es nicht lernen kann', async () => {
   for (const art of ['dumm', 'gut']) {
     const s = await app(art);
-    await mitBloecken(s, radar()[2], radar()[3]);
+    await mitBloecken(s, ...radar().slice(3));
     await s.tap('#verbinden');
     await s.meldung('^Verbunden');
     // Vorne ist nach 60 Grad Platz. Dann kommt die Hand auf 19 cm, dann auf 10 und verschwindet.
@@ -1714,10 +1757,10 @@ pruefe('Wenn … sonst: Abstand nur bei der Wand, aus dem Kasten ziehen, Hochlad
 pruefe('Kacheln: Farbe, Ton, Zeichen und Ziel mit einem Tipp, groß genug, ein Schritt zurück', async () => {
   const s = await app();
   const stand = (feld) => s.evaluate((f) => new RegExp(`"${f}":"(\\w+)"`).exec(localStorage['roboter-fahrschule.v1'])?.[1], feld);
-  for (const [art, bloecke] of [['woerter', bunt().slice(0, 1)], ['bilder', [...bunt('bild_').slice(0, 3), bis('linie', 'bild_'), radar('bild_')[0], radar('bild_')[2]]]]) {
+  for (const [art, bloecke] of [['woerter', bunt().slice(0, 1)], ['bilder', [...bunt('bild_').slice(0, 3), bis('linie', 'bild_'), ...[0, 3, 1].map((i) => radar('bild_')[i])]]]) {
     if (art === 'bilder') await neu(s, 'bilder');
     await mitBloecken(s, ...bloecke);
-    const wahl = [['FARBE', 'lila', 'blau', 8], ['TON', 'laser', 'miau', 8], ['ZEICHEN', 'hand', 'klatsch2', 4], ['ZIEL', 'farbe', 'linie', 7], ['AUGEN', 'froh', 'schwindlig', 5], ['WOHIN', 'links', 'rechts', 2]].slice(0, bloecke.length);
+    const wahl = [['FARBE', 'lila', 'blau', 8], ['TON', 'laser', 'miau', 8], ['ZEICHEN', 'hand', 'klatsch2', 4], ['ZIEL', 'farbe', 'linie', 7], ['AUGEN', 'froh', 'schwindlig', 5], ['WOHIN', 'links', 'rechts', 2], ['AN', 'aus', 'an', 2]].slice(0, bloecke.length);
     for (const [i, [name, neuer, alter, anzahl]] of wahl.entries()) {
       // Blockly sortiert zuletzt Angefasstes nach hinten, darum nach dem Block suchen.
       const f = s.locator(`${HAUPT}.${bloecke[i].type} > .blocklyEditableField`);

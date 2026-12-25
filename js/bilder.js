@@ -36,9 +36,12 @@ export const BILDER = {
 // Die zwei Augen: Der Block zeigt sie offen, die Stimmungen wie in einem Comic.
 const AUGENRAND = 'M10.5 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM21.5 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z';
 Object.assign(BILDER, {
-  // Eine Wand vorne, zur Seite ist frei. Lucide: square-parking
+  // Eine Wand vorne, zur Seite ist frei.
   drehe_bis: 'M3 3h11M6 13h5v7H6zM8.5 8.5A9 9 0 0 1 20 13.5M16.2 13.8l4 1.6 2-3.8',
-  parke: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 17V7h4a3 3 0 0 1 0 6H9',
+  // Der Roboter piept nach vorne. Lucide: volume-2, volume-x
+  piepser: 'M9.5 15h5v6h-5zM8 11.3a5.7 5.7 0 0 1 8 0M4.7 7.2a10.3 10.3 0 0 1 14.6 0',
+  piepser_an: BILDER.ton,
+  piepser_aus: `${BILDER.ton.slice(0, BILDER.ton.indexOf('z') + 1)}M22 9l-6 6M16 9l6 6`,
   folge: BILDER.hand,
   augen: `${AUGENRAND}M6.5 12v.01M17.5 12v.01`,
   augen_froh: 'M2.5 14a4 4 0 0 1 8 0M13.5 14a4 4 0 0 1 8 0',

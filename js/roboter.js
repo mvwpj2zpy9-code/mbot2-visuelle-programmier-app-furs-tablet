@@ -6,7 +6,7 @@ import {
 } from './protokoll.js';
 import {
   AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
-  HORCHE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, suchtempo, kommtVor,
+  PIEPS, PIEPSWEITE, HORCHE, PIEPSE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, suchtempo, piepspause, kommtVor,
 } from './programm.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -35,6 +35,7 @@ const messung = (farbe) => (!farbe ? VORNE
 // Was der Roboter selbst können muss, weil Bluetooth dafür zu langsam ist, und für welche Schritte
 const LERNSTOFF = [
   ['horche', HORCHE, (s) => ZEICHEN[s.zeichen]?.mal || OB[s.ob]?.mal],
+  ['piepse', PIEPSE, (s) => s.tut === 'piepser'], // brauchen die beiden darunter
   ['fahre_bis', FAHRE_BIS, (s) => s.tut === 'fahre_bis'],
   ['drehe_bis', DREHE_BIS, (s) => s.tut === 'drehe_bis'],
   ['folge', FOLGE, (s) => s.tut === 'folge'],
@@ -243,8 +244,9 @@ export class Roboter {
   // Gibt zurück, ob er etwas gefunden hat.
   async fahreBis(ziel, tempo, abstand, signal, piept) {
     const { sieht } = ZIEL[ziel];
-    if (this.kann.fahre_bis) {
-      const sekunden = SUCHWEITE / (0.34 * suchtempo(ziel, tempo));
+    this.klingt ||= Boolean(piept);
+    if (this.kann.fahre_bis && (!piept || this.kann.piepse)) {
+      const sekunden = SUCHWEITE / (0.34 * suchtempo(ziel, tempo, piept));
       const gefunden = await this.frage(`${APP}["fahre_bis"]("${sieht ?? 'wall'}",${tempo},${abstand},cyberpi${piept ? ',True' : ''})`, 5000 + 1500 * sekunden);
       if (typeof gefunden === 'boolean') return gefunden;
       await this.verlerne('fahre_bis');
@@ -258,10 +260,16 @@ export class Roboter {
       if (signal.aborted) throw new RoboterFehler('gestoppt');
       const x = await this.miss(messung(sieht));
       const da = sieht ? x > 1 : x > 0 && x < abstand + 2;
+      if (piept) {
+        const vorne = sieht ? await this.miss(VORNE) : x;
+        if (da && frei && !sieht) await this.piepse(0, true);
+        else if (vorne > 0) await this.piepse(vorne - abstand);
+      }
       if (da && frei) return true;
       frei ||= !da;
       if (weg >= SUCHWEITE) return false;
-      stueck = sieht ? 2 : Math.min(FERN, SUCHWEITE - weg, x > 0 ? Math.round(x - abstand) : FERN);
+      stueck = sieht ? 2 : Math.min(piept ? 10 : FERN, // Beim Fahren kann er aus der Ferne nicht piepen.
+        SUCHWEITE - weg, x > 0 ? Math.round(x - abstand) : FERN);
       await this.fahre(stueck, tempo);
     }
   }
@@ -286,9 +294,10 @@ export class Roboter {
   }
 
   // Folgt der Hand, bis sie weg ist.
-  async folge(signal) {
-    if (this.kann.folge) {
-      const da = await this.frage(`${APP}["folge"](3000,cyberpi)`, FOLGEZEIT * 1000 + 8000);
+  async folge(signal, piept) {
+    this.klingt ||= Boolean(piept);
+    if (this.kann.folge && (!piept || this.kann.piepse)) {
+      const da = await this.frage(`${APP}["folge"](3000,cyberpi${piept ? ',True' : ''})`, FOLGEZEIT * 1000 + 8000);
       if (typeof da === 'boolean') return;
       await this.verlerne('folge');
     }
@@ -298,10 +307,29 @@ export class Roboter {
       if (signal.aborted) throw new RoboterFehler('gestoppt');
       const x = await this.miss(VORNE), da = x > 0 && x < HANDSICHT;
       weg = da ? 0 : weg + 1;
+      if (piept && da) await this.piepse((x - 5) * 2);
       const cm = da ? Math.max(-5, Math.min(10, Math.round(x - HANDWEIT))) : 0;
       if (Math.abs(cm) > 2) await this.fahre(cm, TEMPO.normal);
       else await pause(250);
     }
+  }
+
+  // Beim Einschalten piept er einmal: So hört man gleich, ob es geht. Wenn nicht, steht der
+  // Grund im Protokoll.
+  async schalte(an) {
+    if (!an) return;
+    this.klingt = true;
+    await this.piepse(0);
+    if (!this.kann.piepse) return;
+    const grund = await this.miss(`${APP}.get("stumm")`);
+    this.protokolliere(grund ? `Piepser klappt nicht: ${grund}` : 'Piepser klappt');
+  }
+
+  // Ein Piep aus der Ferne, mit denselben Pausen wie in PIEPSE
+  async piepse(cm, lang = false) {
+    if (!lang && (cm > PIEPSWEITE || Date.now() - (this.piep ?? 0) < piepspause(cm))) return;
+    await this.nebenbei(this.kann.piepse ? `${APP}["piepse"](0${lang ? ',True' : ''})` : `cyberpi.audio.play_tone(${PIEPS.hoehe},${lang ? PIEPS.lang : PIEPS.kurz})`, this.zeiten.ton);
+    this.piep = Date.now();
   }
 
   // Sieht er das gerade vor oder unter sich?

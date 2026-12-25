@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import * as P from '../js/protokoll.js';
 import { APP, MAX_SKRIPT, lehre, skript } from '../js/protokoll.js';
-import { BUNT, programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, HORCHE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, AUGEN, RICHTUNG, LICHT, TON, ZEICHEN, ZIEL, OB } from '../js/programm.js';
+import { BUNT, programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, ohneParken, HORCHE, PIEPSE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, AUGEN, RICHTUNG, SCHALTER, LICHT, TON, ZEICHEN, ZIEL, OB } from '../js/programm.js';
 import { Platz } from '../js/platz.js';
 import { fahreProgramm, Gestoppt } from '../js/fahrt.js';
 import { Speicher } from '../js/speicher.js';
@@ -153,7 +153,7 @@ test('Klatschen: einmal, zweimal, Nachhall, Reden, Motoren, zu langsam', () => {
 // streifen: [von, bis, Farbe, wie viele der vier Sensoren sie sehen]. halt: wann Stopp kommt.
 // Räder und Sensoren reagieren mit etwas Verzug. Gibt [gefunden, gefahren, Motorbefehle, Töne [ms, Dauer]].
 // live: Die App bringt ihm die Suche erst bei, Befehl für Befehl, wie über Bluetooth.
-function suche(ziel, tempo, { mauer = 999, streifen = [], abstand = 10, halt = null, kaputt = false, live = false, piept = false } = {}) {
+function suche(ziel, tempo, { mauer = 999, streifen = [], abstand = 10, halt = null, kaputt = false, live = false, piept = false, stumm = false, dauert = 0 } = {}) {
   const code = `
 import sys, types, json
 w = json.loads(sys.argv[1])
@@ -191,8 +191,9 @@ def farbe(k, i):
 ti = types.ModuleType("time"); ti.sleep = schlafe
 ti.ticks_ms = lambda: uhr; ti.ticks_diff = lambda a, b: a - b
 def ton(hoehe, dauer):
+    if ${stumm ? 'True' : 'False'}: raise RuntimeError("kein Lautsprecher")
     toene.append([uhr, dauer])
-    schlafe(dauer)
+    schlafe(dauer + ${dauert})
 cy = types.ModuleType("cyberpi"); cy.audio = types.SimpleNamespace(play_tone=ton)
 mb = types.ModuleType("mbot2"); mb.drive_speed = fahre; mb.EM_stop = stopp
 bu = types.ModuleType("mbuild"); bu.ultrasonic2 = types.SimpleNamespace(get=weite); bu.quad_rgb_sensor = types.SimpleNamespace(get_color_sta=farbe)
@@ -206,10 +207,10 @@ if w["live"]:
 else:
     exec(sys.stdin.read())
     da = fahre_bis("${ziel}", ${tempo}, ${abstand}${piept ? ', piept=True' : ''})
-print(json.dumps([da, ort, motor] + ([toene] if ${piept ? 'True' : 'toene'} else []) + ([sys.modules["app"].get("fehler")] if w["live"] and da is None else [])))`;
-  const { stuecke, baue } = lehre(FAHRE_BIS);
+print(json.dumps([da, ort, motor] + ([toene] if ${piept ? 'True' : 'toene'} else []) + ([(sys.modules["app"] if w["live"] else globals())["stumm"]] if ${stumm ? 'True' : 'False'} else []) + ([sys.modules["app"].get("fehler")] if w["live"] and da is None else [])))`;
+  const quellen = [...(piept ? [PIEPSE] : []), FAHRE_BIS], befehle = quellen.flatMap((q) => { const { stuecke, baue } = lehre(q); return [...stuecke, baue]; });
   const stopp = live ? `${APP}.update(halt=1)` : 'globals().update(halt=1)';
-  return JSON.parse(execFileSync('python3', ['-I', '-c', code, JSON.stringify({ mauer, streifen, halt, kaputt, stopp, live: live && [...stuecke, baue] })], { input: FAHRE_BIS }));
+  return JSON.parse(execFileSync('python3', ['-I', '-c', code, JSON.stringify({ mauer, streifen, halt, kaputt, stopp, live: live && befehle })], { input: quellen.join('\n') }));
 }
 const nahe = (ist, soll, wieviel) => assert.ok(Math.abs(ist - soll) <= wieviel, `${ist} statt ${soll}`);
 
@@ -228,33 +229,68 @@ test('Fahre bis zur Wand: hält bei jedem Tempo im Abstand an, fährt nicht los,
   nahe(weg, 200, 3);
 });
 
-test('Einparken: Es piept immer schneller und am Ende lang, der Abstand stimmt trotzdem', () => {
-  for (const [abstand, live] of [[10, false], [30, false], [10, true]]) {
-    const [da, weg, motor, toene] = suche('wall', 30, { mauer: 150, abstand, live, piept: true });
+test('Piepser: Zur Wand hin piept es immer schneller und am Ende lang, der Abstand stimmt trotzdem', () => {
+  for (const [tempo, abstand, live] of [[30, 10, false], [50, 30, false], [80, 10, false], [50, 10, true]]) {
+    const [da, weg, motor, toene] = suche('wall', tempo, { mauer: 150, abstand, live, piept: true });
     assert.equal(da, true);
     nahe(weg, 150 - abstand, 2.5);
-    assert.deepEqual(motor, [30, 'stopp']);
+    assert.deepEqual(motor, [tempo, 'stopp']);
     assert.equal(toene.at(-1)[1], 0.6);
     const pausen = toene.slice(0, -1).map(([um], i, alle) => um - alle[i - 1]?.[0]).slice(1);
-    assert.ok(pausen.length > 8 && pausen.every((p, i) => !i || p <= pausen[i - 1] + 20), pausen.join());
-    assert.ok(pausen[0] > 500 && pausen.at(-1) < 200, pausen.join());
-    assert.ok(toene[0][0] > 4000, 'weit weg ist es still');
+    assert.ok(pausen.length > 4 && pausen.every((p, i) => !i || p <= pausen[i - 1] + 25), pausen.join());
+    assert.ok(pausen[0] > 400 && pausen.at(-1) < 260, pausen.join());
+    assert.ok(toene[0][0] > ((150 - abstand - 90) / (0.34 * tempo)) * 900, 'weit weg ist es still');
   }
-  assert.deepEqual(suche('wall', 30, { mauer: 300, piept: true }).slice(0, 1), [false]);
-  assert.equal(suche('wall', 30, { mauer: 300, piept: true })[3].some(([, dauer]) => dauer === 0.6), false, 'nichts gefunden, kein langer Ton');
-  assert.equal(suche('wall', 50, { mauer: 100 }).length, 3, 'fahre bis bleibt still');
+  // Keine Wand: kein langer Ton. Ohne Piepser: gar keiner.
+  const [da, , , toene] = suche('wall', 30, { mauer: 300, piept: true });
+  assert.deepEqual([da, toene], [false, []]);
+  assert.equal(suche('wall', 50, { mauer: 100 }).length, 3);
+});
+
+test('Piepser: Geht der Ton nicht, fährt er trotzdem, und der Grund steht bereit', () => {
+  for (const live of [false, true]) {
+    const [da, weg, motor, toene, stumm] = suche('wall', 50, { mauer: 100, piept: true, stumm: true, live });
+    assert.deepEqual([da, motor, toene], [true, [50, 'stopp'], []]);
+    nahe(weg, 90, 1.5);
+    assert.match(stumm, /kein Lautsprecher/);
+  }
+});
+
+test('Piepser: Auch wenn ein Ton viel länger dauert als gedacht, hält er rechtzeitig', () => {
+  for (const [tempo, dauert] of [[50, 0.2], [80, 0.2], [50, 0.5]]) {
+    const [da, weg, , toene] = suche('wall', tempo, { mauer: 150, piept: true, dauert });
+    assert.equal(da, true);
+    nahe(weg, 140, 3);
+    assert.ok(toene.length > 4);
+  }
+  // Eine Linie würde er dabei überfahren. Dann sucht er lieber still.
+  const [da, weg, , toene] = suche('black', 50, { mauer: 100, streifen: [[60, 62, 'black', 4]], piept: true, dauert: 0.2 });
+  assert.deepEqual([da, toene.length], [true, 1]);
+  nahe(weg, 61, 1.5);
+});
+
+test('Piepser: Vor einer Wand übersieht er weder Linie noch Farbe', () => {
+  for (let ab = 60; ab < 70; ab++) {
+    const [da, weg, motor, toene] = suche('black', 80, { mauer: 100, streifen: [[ab, ab + 2, 'black', 4]], piept: true, dauert: 0.03 });
+    assert.equal(da, true, `Linie bei ${ab} cm`);
+    nahe(weg, ab + 1, 1.5);
+    assert.deepEqual(motor, [30, 'stopp']); // langsam, denn beim Piepen sieht er nichts
+    assert.ok(toene.length > 5 && toene.every(([, dauer]) => dauer === 0.05), 'an der Linie kein langer Ton');
+  }
+  assert.equal(suche('color', 50, { mauer: 100, streifen: [[60, 65, 'red', 4]], piept: true, live: true })[0], true);
 });
 
 // Führt „drehe, bis frei“ oder „folge meiner Hand“ aus. sicht: Python für das, was der Sensor
 // vorne misst, aus der Uhr (ms), der Richtung (Grad) und dem Weg (cm). Unter 5 cm misst er
-// nichts, wie der echte, und bei -1 fällt er aus. Gibt [Antwort, Grad, cm, Motorbefehle [links, rechts], Uhr, Abstände].
-function vorne(aufruf, sicht, { halt = null, live = false } = {}) {
-  const quelle = aufruf.startsWith('folge') ? FOLGE : DREHE_BIS, { stuecke, baue } = lehre(quelle);
+// nichts, wie der echte, und bei -1 fällt er aus. Gibt [Antwort, Grad, cm, Motorbefehle [links, rechts], Uhr, Abstände, Töne [ms, Dauer]].
+function vorne(aufruf, sicht, { halt = null, live = false, piept = false } = {}) {
+  const quellen = [...(piept ? [PIEPSE] : []), aufruf.startsWith('folge') ? FOLGE : DREHE_BIS];
+  const befehle = quellen.flatMap((q) => { const { stuecke, baue } = lehre(q); return [...stuecke, baue]; });
   const code = `
 import sys, types, json, math
 w = json.loads(sys.argv[1])
 uhr = grad = ort = l = r = 0
-motor, frueher, abstaende = [], [300], []
+motor, frueher, abstaende, toene = [], [300], [], []
 sicht = eval("lambda uhr, grad, ort: " + w["sicht"])
 def schlafe(s):
     global uhr, grad, ort
@@ -281,18 +317,22 @@ def weite(i):
 ti = types.ModuleType("time"); ti.sleep = schlafe
 ti.ticks_ms = lambda: uhr; ti.ticks_diff = lambda a, b: a - b
 cy = types.ModuleType("cyberpi"); cy.ultrasonic2 = types.SimpleNamespace(get=weite)
+def ton(hoehe, dauer):
+    toene.append([uhr, dauer])
+    schlafe(dauer)
+cy.audio = types.SimpleNamespace(play_tone=ton)
 mb = types.ModuleType("mbot2"); mb.drive_speed = fahre; mb.EM_stop = stopp
 sys.modules.update(time=ti, cyberpi=cy, mbot2=mb, mbuild=None if w["live"] else cy)
 if w["live"]:
     welt = {"cyberpi": cy}
     for befehl in w["live"]: eval(befehl, welt)
-    da = eval('__import__("sys").modules["app"]["%s"](%s,cyberpi)' % tuple(w["aufruf"][:-1].split("(")), welt)
+    da = eval('__import__("sys").modules["app"]["%s"](%s,cyberpi${piept ? ',True' : ''})' % tuple(w["aufruf"][:-1].split("(")), welt)
 else:
     exec(sys.stdin.read())
     da = eval(w["aufruf"])
-print(json.dumps([da, grad, ort, motor, uhr, abstaende[::50]]))`;
+print(json.dumps([da, grad, ort, motor, uhr, abstaende[::50], toene]))`;
   const stopp = live ? `${APP}.update(halt=1)` : 'globals().update(halt=1)';
-  return JSON.parse(execFileSync('python3', ['-I', '-c', code, JSON.stringify({ aufruf, sicht, halt, stopp, live: live && [...stuecke, baue] })], { input: quelle, timeout: 20000 }));
+  return JSON.parse(execFileSync('python3', ['-I', '-c', code, JSON.stringify({ aufruf, sicht, halt, stopp, live: live && befehle })], { input: quellen.join('\n'), timeout: 20000 }));
 }
 
 test('Drehe, bis frei ist: an der Wand vorbei, in beide Richtungen, nicht in enge Lücken, höchstens einmal herum', () => {
@@ -359,6 +399,22 @@ test('Folge meiner Hand: zu nah, Aussetzer, keine Hand, Wand statt Hand, Stopp',
   assert.equal(vorne('folge()', '-1')[0], null);
 });
 
+test('Folge meiner Hand mit Piepser: schneller, je näher sie ist, und er bleibt trotzdem dran', () => {
+  // Die Hand geht mit 20 cm in der Sekunde 40 cm weg und bleibt dann stehen.
+  const hand = '15 + min(40, max(0, uhr - 1000) * 0.02) - ort if uhr < 6000 else 300';
+  const hoechstens = (abstaende) => Math.max(...abstaende.filter((d) => d < 300)), [, , , , , ohne, still] = vorne('folge()', hand);
+  assert.deepEqual(still, []);
+  for (const live of [false, true]) {
+    const [da, , cm, , , abstaende, toene] = vorne(live ? 'folge(3000)' : 'folge(piept=True)', hand, { live, piept: true });
+    assert.equal(da, true);
+    nahe(cm, 40, 4);
+    nahe(hoechstens(abstaende), hoechstens(ohne), 1);
+    const um = (von, bis) => toene.filter(([t]) => t >= von && t < bis).length;
+    assert.ok(um(0, 1000) > um(1500, 2500) && um(1500, 2500) > 1, `${um(0, 1000)} und ${um(1500, 2500)} Töne`);
+    assert.equal(um(6200, 9000), 0, 'ohne Hand ist es still');
+  }
+});
+
 test('Fahre bis zur Linie oder Farbe: auch schmal und schnell, nicht auf der alten, nicht bei Störungen', () => {
   const linie = [40, 42, 'black', 4];
   for (const tempo of [30, 50, 80]) {
@@ -396,7 +452,7 @@ test('Fahre bis: Stopp beendet die Suche, ein Sensorfehler lässt ihn stehen', (
 });
 
 test('Beibringen: Jeder Befehl ist kurz genug für den Roboter, danach sucht er live wie im hochgeladenen Programm', () => {
-  for (const code of [HORCHE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT]) {
+  for (const code of [HORCHE, PIEPSE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT]) {
     const { stuecke, baue } = lehre(code);
     for (const befehl of [...stuecke, baue]) assert.ok(Buffer.byteLength(befehl) <= MAX_SKRIPT, befehl);
     assert.ok(stuecke.length <= 10, `${stuecke.length} Stücke`);
@@ -501,27 +557,62 @@ test('Übungsplatz: Der Roboter findet Wand und Streifen, hält mitten im Feld u
   assert.ok(Math.hypot(...wo()) > 100, 'ohne Mauer fährt er einfach weiter');
 });
 
-test('Drehe bis frei, einparken, folgen und Augen im Programm: mit Wörtern und Bildern dasselbe', () => {
+test('Drehe bis frei, Piepser, folgen und Augen im Programm: mit Wörtern und Bildern dasselbe', () => {
   const kette = (bild) => {
     const n = (name) => `${bild ? 'bild_' : ''}${name}`, mit = (felder) => (bild ? {} : felder);
-    return programmAus(stand(b(n('augen'), { AUGEN: 'froh' }, null, b(n('parke'), mit({ ABSTAND: 10 }), null,
-      b(n('drehe_bis'), { WOHIN: 'links', ...mit({ FREI: 40 }) }, null, b(n('folge')))))));
+    return programmAus(stand(b(n('augen'), { AUGEN: 'froh' }, null, b(n('piepser'), { AN: 'an' }, null, b(n('fahre_bis'), { ZIEL: 'wand', ...mit({ ABSTAND: 10 }) }, null,
+      b(n('drehe_bis'), { WOHIN: 'links', ...mit({ FREI: 40 }) }, null, b(n('folge'))))))));
   };
   assert.deepEqual(kette(true).map(({ id, ...s }) => s), kette(false).map(({ id, ...s }) => s));
   // Etwas ist immer 8 cm vor ihm: Er ist schon da, findet beim Drehen nichts und weicht dann zurück.
-  assert.deepEqual(python(kette(true), 20, { cm: [8] }), [
-    ['augen', 'happy'], ['stop', 'ALL'], ['piep', 880, 0.6], ['räder', -20, -20], ['stop', 'ALL'], ['räder', -42, 42], ['stop', 'ALL'], ['stop', 'ALL'],
+  // Beim Einschalten piept er einmal, vor der Hand viele Male. Hier steht nur das erste.
+  assert.deepEqual(python(kette(true), 2000, { cm: [8] }).filter((z, i, alle) => z[2] !== 0.05 || alle[i - 1][2] !== 0.05), [
+    ['augen', 'happy'], ['piep', 880, 0.05], ['stop', 'ALL'], ['piep', 880, 0.6], ['räder', -20, -20], ['stop', 'ALL'], ['räder', -42, 42], ['piep', 880, 0.05], ['stop', 'ALL'], ['stop', 'ALL'],
   ]);
   assert.ok(tutWas(kette(true)));
-  assert.equal(kurzfassung(kette(true)), 'Augen Froh, einparken, links, bis frei ist, der Hand folgen');
-  assert.match(pythonAus(kette(false)), /\nimport mbuild\n[^]*\n    fahre_bis\("wall", 30, 10, piept=True\)\n    drehe_bis\(-1, 40\)\n    folge\(\)\n/);
+  assert.equal(kurzfassung(kette(true)), 'Augen Froh, Piepser an, bis zur Wand, links, bis frei ist, der Hand folgen');
+  assert.match(pythonAus(kette(false)), /\nimport mbuild\n[^]*\n    piepser = False\n    mbuild[^]*\n    piepser = True\n    piepse\(0\)\n    fahre_bis\("wall", tempo, 10, piept=piepser\)\n    drehe_bis\(-1, 40\)\n    folge\(piept=piepser\)\n[^]*cyberpi\.audio\.stop\(\)/);
   assert.match(pythonAus(programmAus(stand(b('drehe_bis', { WOHIN: 'rechts', FREI: 70 })))), /\n    drehe_bis\(1, 70\)\n/);
-  assert.doesNotMatch(pythonAus(programmAus(stand(b('fahre_bis', { ZIEL: 'wand', ABSTAND: 10 })))), /def (drehe_bis|folge)|, piept=True\)/);
+  assert.doesNotMatch(pythonAus(programmAus(stand(b('fahre_bis', { ZIEL: 'wand', ABSTAND: 10 })))), /def (drehe_bis|folge|piepse)|piept=piepser|audio\.stop/);
   assert.deepEqual(zieleIn(kette(true)), ['wand']);
   assert.deepEqual(spurVon(kette(true)).map((p) => p.map((x) => Math.round(x) + 0)), [[0, 0], [0, -40], [-40, -40]]);
 });
 
-test('Übungsplatz: drehen, bis frei ist, einparken und der Hand folgen', async () => {
+test('Piepser im Programm: Er gilt, bis man ihn umlegt, auch in Schleifen, und allein ist er noch kein Programm', () => {
+  const wand = (next) => b('fahre_bis', { ZIEL: 'wand', ABSTAND: 20 }, null, next), piepser = (AN, next) => b('piepser', { AN }, null, next);
+  const p = programmAus(stand(piepser('an', b('wiederhole', { MAL: 2 }, wand(piepser('aus', wenn('wand', b('fahre_bis', { ZIEL: 'rot', ABSTAND: 10 }))))))));
+  assert.match(pythonAus(p), /\n    piepser = False\n    piepser = True\n    piepse\(0\)\n    for runde in range\(2\):\n        fahre_bis\("wall", tempo, 20, piept=piepser\)\n        piepser = False\n        if sieht\("wall", 30\):\n            fahre_bis\("red", tempo, piept=piepser\)\n/);
+  assert.ok(!tutWas(programmAus(stand(piepser('an')))) && tutWas(p));
+  // Zweimal steht er schon an der Wand. Der lange Ton kommt nur beim ersten Mal.
+  assert.deepEqual(python(programmAus(stand(piepser('an', wand(piepser('aus', wand()))))), 20, { cm: [8] }), [
+    ['piep', 880, 0.05], ['stop', 'ALL'], ['piep', 880, 0.6], ['stop', 'ALL'], ['stop', 'ALL'],
+  ]);
+});
+
+test('Aus „parke ein“ wird Piepser an, fahre bis zur Wand, Piepser aus, auch in Schleifen und losen Blöcken', () => {
+  for (const [v, felder] of [['', { ABSTAND: 25 }], ['bild_', {}]]) {
+    const alt = stand(b(`${v}parke`, felder, null, b(`${v}wiederhole`, { MAL: 2 }, b(`${v}parke`, felder), b(`${v}folge`))));
+    alt.blocks.blocks.push({ ...b(`${v}parke`, felder), id: 'lose', x: 300, y: 90 });
+    assert.ok(!istLesbar(alt));
+    const vorher = JSON.stringify(alt), neu = ohneParken(alt);
+    assert.equal(JSON.stringify(alt), vorher, 'der alte Stand bleibt, wie er ist');
+    assert.ok(istLesbar(neu));
+    assert.equal(kurzfassung(programmAus(neu)), 'Piepser an, bis zur Wand, Piepser aus, 2 × (Piepser an, bis zur Wand, Piepser aus), der Hand folgen');
+    assert.equal(programmAus(neu)[1].abstand, v ? 10 : 25);
+    const lose = neu.blocks.blocks.at(-1);
+    assert.deepEqual([lose.type, lose.id, lose.x, lose.y], [`${v}piepser`, 'lose', 300, 90]);
+    // So kommt es auch aus dem Speicher, mit den früheren Versionen, und nichts gilt als beschädigt.
+    const ablage = new Map([['roboter-fahrschule.v1', JSON.stringify({ aktuell: 'p1', programme: [{ id: 'p1', name: 'Garage', art: v ? 'bilder' : 'woerter', stand: alt, versionen: [{ zeit: 1, anlass: 'gestartet', stand: alt }] }] })]]);
+    const speicher = new Speicher({ beispiel: quadrat, ablage: { getItem: (k) => ablage.get(k) ?? null, setItem: (k, w) => ablage.set(k, w) } });
+    assert.deepEqual([speicher.schaden, speicher.aktuell.name, speicher.aktuell.stand, speicher.aktuell.versionen[0].stand], [null, 'Garage', neu, neu]);
+  }
+  const heil = stand(b('folge'));
+  assert.equal(ohneParken(heil), heil);
+  assert.equal(ohneParken(undefined), undefined);
+  assert.doesNotThrow(() => ohneParken({ blocks: { blocks: [null, '"parke"', { type: 'parke' }] } }));
+});
+
+test('Übungsplatz: drehen, bis frei ist, mit Piepser zur Wand und der Hand folgen', async () => {
   const signal = new AbortController().signal;
   const platz = Object.assign(Object.create(Platz.prototype), { zeichne() {}, bewege: async (_, __, setze) => { for (let t = 0; t <= 20; t++) setze(t / 20); } });
   const wo = () => [platz.x, platz.y, platz.grad].map((n) => Math.round(n) + 0);
@@ -546,6 +637,10 @@ test('Übungsplatz: drehen, bis frei ist, einparken und der Hand folgen', async 
   platz.stelleAuf([{ tut: 'folge' }]);
   await platz.folge(signal);
   assert.deepEqual([...wo(), platz.hand], [0, -20, 0, null]);
+  await platz.folge(signal, true); // piept unterwegs und danach nicht mehr
+  assert.equal(platz.piept, null);
+  platz.zurueck();
+  await platz.folge(signal);
   assert.deepEqual(platz.spur.map((p) => p.map((n) => Math.round(n) + 0)), [[0, 0], [0, -40], [0, -20]]);
   baue(40);
   await platz.fahre(200, 50, signal);
@@ -651,10 +746,10 @@ test('Wenn am Bildschirm: Der Roboter weicht der Mauer aus und dreht auf dem Str
 });
 
 test('Unbekannte Auswahl wird abgelehnt und kommt nie ins Python', () => {
-  for (const [typ, feld, wert] of [['licht', 'FARBE', 'pink'], ['bild_ton', 'TON', '"); import os #'], ['warte_bis', 'ZEICHEN', 'constructor'], ['ton', 'TON', undefined], ['bild_fahre_bis', 'ZIEL', 'mond'], ['wenn', 'OB', 'mond'], ['augen', 'AUGEN', 'böse'], ['bild_drehe_bis', 'WOHIN', 'hoch']]) {
+  for (const [typ, feld, wert] of [['licht', 'FARBE', 'pink'], ['bild_ton', 'TON', '"); import os #'], ['warte_bis', 'ZEICHEN', 'constructor'], ['ton', 'TON', undefined], ['bild_fahre_bis', 'ZIEL', 'mond'], ['wenn', 'OB', 'mond'], ['augen', 'AUGEN', 'böse'], ['bild_drehe_bis', 'WOHIN', 'hoch'], ['piepser', 'AN', 'laut']]) {
     assert.ok(!istLesbar(stand(b(typ, { [feld]: wert, ABSTAND: 30, FREI: 40 }))), `${typ} ${wert}`);
   }
-  for (const [typ, feld, tabelle] of [['licht', 'FARBE', LICHT], ['ton', 'TON', TON], ['warte_bis', 'ZEICHEN', ZEICHEN], ['bild_fahre_bis', 'ZIEL', ZIEL], ['wenn', 'OB', OB], ['augen', 'AUGEN', AUGEN], ['drehe_bis', 'WOHIN', RICHTUNG]]) {
+  for (const [typ, feld, tabelle] of [['licht', 'FARBE', LICHT], ['ton', 'TON', TON], ['warte_bis', 'ZEICHEN', ZEICHEN], ['bild_fahre_bis', 'ZIEL', ZIEL], ['wenn', 'OB', OB], ['augen', 'AUGEN', AUGEN], ['drehe_bis', 'WOHIN', RICHTUNG], ['bild_piepser', 'AN', SCHALTER]]) {
     for (const wert of Object.keys(tabelle)) assert.ok(istLesbar(stand(b(typ, { [feld]: wert, ABSTAND: 30, FREI: 40 }))));
   }
 });

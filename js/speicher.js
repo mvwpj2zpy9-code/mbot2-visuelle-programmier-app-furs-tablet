@@ -6,7 +6,7 @@
 // Stand in eine Kopie. Was sich nicht lesen lässt, wird aufgehoben und durch die
 // Kopie ersetzt. Gegen ein leeres oder neues iPad hilft die Sicherung als Datei.
 
-import { programmAus, istLesbar } from './programm.js';
+import { programmAus, istLesbar, ohneParken } from './programm.js';
 
 const SCHLUESSEL = 'roboter-fahrschule.v1';
 const KOPIE = 'roboter-fahrschule.kopie';
@@ -24,7 +24,7 @@ function pruefeDaten(daten) {
   if (!Array.isArray(daten?.programme)) return { heil: false, programme: [] };
   let heil = true;
   const nurLesbare = (liste) => {
-    const gut = (Array.isArray(liste) ? liste : []).filter((e) => istLesbar(e?.stand));
+    const gut = (Array.isArray(liste) ? liste : []).map((e) => (e?.stand ? { ...e, stand: ohneParken(e.stand) } : e)).filter((e) => istLesbar(e?.stand));
     if (gut.length !== liste?.length) heil = false;
     return gut;
   };

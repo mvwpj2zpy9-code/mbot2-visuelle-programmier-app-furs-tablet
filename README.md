@@ -1,6 +1,6 @@
 # Roboter-Fahrschule
 
-Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, fahren bis zur Wand, Linie oder Farbe, einparken, der Hand folgen, Schleifen, „wenn … sonst“, Licht, Augen, Töne und Warten auf Klatschen, Hand oder Joystick, mit Wörtern oder mit Bildern.
+Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, fahren bis zur Wand, Linie oder Farbe, der Hand folgen, Schleifen, „wenn … sonst“, Licht, Augen, Töne, ein Piepser wie beim Einparken und Warten auf Klatschen, Hand oder Joystick, mit Wörtern oder mit Bildern.
 
 ## Benutzen
 
@@ -28,13 +28,26 @@ Kommt nichts, hält er nach 2 Metern an, sagt das in der App und macht mit dem n
 
 Bei der Probefahrt steht auf dem Übungsplatz nur, was das Programm sucht: Streifen als Vierecke um den Start, in der Reihenfolge des Programms, und außen herum eine Mauer. So ein Viereck könnt ihr auch in echt kleben. Sucht das Programm „eine Farbe“, hat jede Seite eine andere, und weiter draußen liegen noch mehr solche Vierecke.
 
-## Einparken, drehen, bis frei ist, und der Hand folgen
+## Piepser
 
-Auch dabei misst der Ultraschall vorne, die beiden „Augen“ des Roboters. Für alle drei gilt darum dasselbe wie für die Wand: Näher als 5 cm sieht er nichts, und Schräges, Weiches und Niedriges übersieht er leicht.
+**Piepser an** ist ein Schalter und gilt, bis **Piepser aus** kommt oder das Programm zu Ende ist. Beim Einschalten piept der Roboter einmal, daran hört man, dass es geht. Danach piept er bei diesen Blöcken mit, je näher, desto schneller:
+
+| Block | So piept er |
+|---|---|
+| fahre bis zur Wand | ab 90 cm vor dem Ziel, am Ziel einmal lang |
+| fahre bis zu einer Linie oder Farbe | wenn vorne etwas im Weg steht. Er fährt dabei langsam, denn während er piept, sieht er nichts. |
+| folge meiner Hand | nach dem Abstand der Hand |
+
+Einparken geht also so: „Piepser an, fahre bis zur Wand, Abstand 10 cm“. Den Block „parke ein“ gibt es nicht mehr, alte Programme stellt die App von selbst um. Bei „fahre 20 cm“ und beim Drehen bleibt es still: Da misst er nicht.
+
+Bei der Probefahrt piept das Tablett, und am Roboter sieht man Wellen. Ist das iPad auf lautlos gestellt, bleibt es bei den Wellen.
+
+## Drehen, bis frei ist, und der Hand folgen
+
+Auch dabei misst der Ultraschall vorne, die beiden „Augen“ des Roboters. Für beide gilt darum dasselbe wie für die Wand: Näher als 5 cm sieht er nichts, und Schräges, Weiches und Niedriges übersieht er leicht.
 
 | Block | Das macht der Roboter | So hört er auf |
 |---|---|---|
-| parke ein | Er fährt langsam auf die Wand zu und piept ab 1 Meter, je näher, desto schneller. | Am Ziel piept er einmal lang. Kommt keine Wand, hält er nach 2 Metern. |
 | drehe, bis frei ist | Er dreht sich langsam, bis vorne genug Platz ist, am Anfang 40 cm. Schmale Lücken, durch die er nicht passt, zählen nicht. Ist schon Platz, bleibt er stehen. | Ist nirgends Platz, hört er nach einer Runde auf und sagt das in der App. |
 | folge meiner Hand | Er wartet auf die Hand und hält dann 15 cm Abstand. Geht sie weg, fährt er hinterher, kommt sie näher, weicht er zurück. Er sieht nur geradeaus und lenkt nicht. | Hand 1,5 Sekunden lang wegnehmen. Nach einer Minute ist immer Schluss. |
 
@@ -97,6 +110,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/teppich.js` | malt den Spielteppich darunter und den Roboter von oben |
 | `js/spurbild.js` | kleines Bild der Spur für „Programm öffnen“ |
 | `js/roboter.js`, `js/protokoll.js` | Bluetooth |
+| `js/piep.js` | Der Piepser bei der Probefahrt |
 | `js/speicher.js` | Programme, frühere Versionen, Kopie und Sicherung |
 
 Kein Build-Schritt. Einen neuen Block beschreibt man in `bloecke.js` und sagt in `programm.js` und `fahrt.js`, was er tut.
@@ -116,18 +130,19 @@ GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pru
 
 ## Wenn am Roboter etwas nicht klappt
 
-Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das Neueste steht oben. „fahre_bis gelernt“ heißt: Der Roboter sucht selbst und fährt durch. „klappt nur aus der Ferne“ oder „klappt nicht“ heißt: Die App misst für ihn, das ist langsamer.
+Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das Neueste steht oben. „fahre_bis gelernt“ heißt: Der Roboter sucht selbst und fährt durch. „klappt nur aus der Ferne“ oder „klappt nicht“ heißt: Die App misst für ihn, das ist langsamer. Bleibt der Piepser still, steht nach „Piepser klappt nicht“ der Grund.
 
 ## Am echten Roboter geprüft
 
-Fahren, bis zur Wand durchfahren und dort halten, Farben erkennen und Klatschen. Was schnell gehen muss, läuft dabei auf dem Roboter selbst (`HORCHE`, `FAHRE_BIS` und die anderen Funktionen in `js/programm.js`), live bringt die App es ihm vor der Fahrt bei. Klappt das nicht, misst die App aus der Ferne: Dann fährt er in Stücken, und sie kann kurze Klatscher verpassen.
+Fahren, bis zur Wand durchfahren und dort halten, Farben erkennen und Klatschen. Was schnell gehen muss, läuft dabei auf dem Roboter selbst (`HORCHE`, `FAHRE_BIS` und die anderen Funktionen in `js/programm.js`), live bringt die App es ihm vor der Fahrt bei. Klappt das nicht, misst die App aus der Ferne: Dann fährt er in Stücken und piept nur dazwischen, und sie kann kurze Klatscher verpassen.
 
 ## Noch nicht am echten Roboter geprüft
 
 - Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
 - Das Hochladen aus Bluefy heraus.
 - Licht, Töne, Hand und Joystick.
-- **Einparken, drehen, bis frei ist, und der Hand folgen**: ob der lange Ton und der Abstand stimmen, ob das Drehen (`DREHTEMPO` in `js/programm.js`) auf Teppich so schnell ist wie gedacht, wie flink die Hand sein darf (gerechnet: 25 cm in der Sekunde) und ob Stopp mittendrin wirkt.
+- **Piepser**: ob er laut genug ist und ob ein Ton wirklich so kurz ist wie gedacht (`PIEPS` in `js/programm.js`). Dauert er länger, piept der Roboter seltener und hört vor der Wand früher auf. Am iPad: ob Bluefy den Ton der Probefahrt spielt.
+- **Drehen, bis frei ist, und der Hand folgen**: ob das Drehen (`DREHTEMPO` in `js/programm.js`) auf Teppich so schnell ist wie gedacht, wie flink die Hand sein darf (gerechnet: 25 cm in der Sekunde) und ob Stopp mittendrin wirkt.
 - **Augen**: ob alle fünf Stimmungen auf jeder Firmware gehen. Weitere gibt es bei Makeblock, aber nicht überall.
 - **Fahre bis**: ob er bei „eine Farbe“ am Rand des Papiers eine falsche sieht und ob Stopp die Suche mittendrin beendet.
 - **Wenn … sonst**: ob der Roboter im Stand sicher misst (`SIEHT`) und ob er ein einzelnes von einem doppelten Klatschen unterscheidet (`EINZELN` in `js/programm.js`).
