@@ -1,0 +1,66 @@
+---
+name: neuer-block
+description: Einen Block für die Roboter-Fahrschule entwerfen, bauen oder umbauen, mit Wörtern und mit Bildern, am Bildschirm, live am Roboter und hochgeladen. Nutzen, sobald ein Block dazukommt, wegfällt, sich ändert oder der Roboter etwas Neues können soll.
+---
+
+# Neuer Block
+
+## 1. Erst entwerfen und besprechen
+
+- **Geht es ohne Lesen?** Jeder Block bekommt eine Bildversion. Einzige Ausnahme ist „wenn … sonst“.
+- **Braucht er einen eigenen Platz?** Ist es dasselbe mit anderer Auswahl, gehört es in einen bestehenden Block. Der Kasten zeigt jede Gruppe ganz, am vollsten ist „Fahren“.
+- **Braucht er eine Zahl?** Nur, wenn man den Unterschied am Roboter sieht. Vorher ausrechnen, was zum Beispiel 40 statt 100 cm ändert. Oft reichen zwei oder drei Kacheln.
+- **Was passiert, wenn nichts kommt, die Verbindung abreißt oder jemand Stopp drückt?** Jede Bewegung braucht ein festes Ende.
+- **Gibt es das wirklich?** Namen von Farben, Tönen und Stimmungen in fremdem Code oder der Doku von Makeblock nachsehen, nicht raten.
+
+## 2. Die Stellen
+
+| Datei | Was |
+|---|---|
+| `js/programm.js` | Auswahl als Tabelle (wie `ZIEL`, `TON`), Schritt in `schritt()`, Satz in `kurzfassung()`, Python in `zeilen()`, neue Hilfsfunktion in `pythonAus()`. Passen Blöcke hinein: `innen()`. Ist er allein noch kein Programm: `tutWas()` |
+| `js/bloecke.js` | `block(…)` und `bildblock(…)`, beide in `GRUPPEN` |
+| `js/bilder.js` | das Bild, Herkunft in `LIZENZEN.md` |
+| `js/fahrt.js` | ein `case` für live. Ein Schalter, der weiter gilt (Tempo, Piepser), ist dort eine Variable, im Python auch |
+| `js/platz.js`, `js/spurbild.js` | wenn er den Roboter bewegt: Übungsplatz und Vorschaubild |
+| `js/roboter.js` | wenn der Roboter dabei misst oder fährt, siehe 3 |
+| `js/app.js` | nur, wenn beim Fahren etwas zu sagen ist, etwa „nichts gefunden“ |
+
+Fällt ein Block weg oder heißt etwas anders: `erneuere()` in `js/programm.js` macht aus dem alten Programm ein neues, das dasselbe tut. Dazu gehört ein Test mit Schleifen und losen Blöcken.
+
+## 3. Was der Roboter live kann
+
+**Regel:** Live bewegen nur `mbot2.straight()` und `mbot2.turn()` die Räder. Beide haben ein festes Ende im Roboter selbst. `drive_speed()` läuft weiter, bis jemand Stopp schickt, auch ohne Verbindung.
+
+Gemessen am echten Roboter, von anderen Projekten oder in der Firmware nachgelesen:
+
+- Einmal fragen und antworten dauert etwa 0,1 Sekunden.
+- `ultrasonic2.get()` misst nicht, es liest den zuletzt gemeldeten Wert. Gibt es keinen, kommt 0. Neue Werte bringt ein Hintergrundprogramm auf dem Roboter. In einer Schleife ohne Pause kommt es wohl nicht dran, dann bleibt der Abstand stehen. Unter 5 cm sieht der Sensor nichts.
+- Eine Schleife mit `drive_speed()` als einzelner Befehl, die am Sensor anhalten soll, ist am echten Roboter gescheitert: Er fuhr gegen die Wand, die Räder liefen weiter, der Piepser kam nur einmal.
+- Kein `import` live, dabei starten manche neu. Höchstens 240 Bytes je Befehl.
+- Lange Funktionen hat er live nicht gelernt, warum, ist ungeklärt. Nichts Neues darauf bauen.
+- Nach einem Fehler schweigt er, bis er neu in den Live-Modus kommt, und die Räder laufen weiter.
+- Räder: `mbot2.drive_speed(links, -rechts)`, in Umdrehungen pro Minute (nur im hochgeladenen Programm). Eine Umdrehung pro Minute sind 0,34 cm in der Sekunde, der Radstand ist 11,7 cm.
+
+**Soll er anders fahren als bisher?** Dann in dieser Reihenfolge:
+
+1. Aufschreiben, worauf sich die neue Fahrt verlässt, zum Beispiel „der Abstand ändert sich, während die Schleife läuft“. Was davon ist am echten Roboter gemessen, was nur vermutet?
+2. Das Vermutete im Stand messen lassen, mit stehenden Rädern: Hand vor dem Sensor bewegen, Werte ins Protokoll.
+3. Ein Ende, das der Roboter ohne Sensor kennt. Der Sensor darf nur früher anhalten.
+4. Als Versuch für Eltern einbauen, ausgeschaltet. Der alte Weg bleibt der Normalfall, bis am echten Roboter geprüft ist, dass der neue klappt.
+
+Auf dem Roboter läuft MicroPython 1.11, und das kann weniger als Python (`next()` ohne Ersatzwert zum Beispiel). Neues Python dort ausprobieren, bevor es online geht:
+
+```bash
+$(.claude/skills/neuer-block/micropython.sh /tmp/mp111) datei.py
+```
+
+## 4. Tests
+
+- `test/einheiten.test.js`: Wörter und Bilder ergeben dasselbe Python. Fahrten im Modell: Ziel erreicht, Stopp, nichts da. Der nachgestellte Sensor muss schlechter sein als der echte: Er kommt zu spät, rauscht, bleibt hängen, meldet 0.
+- `test/ablauf.js`: `falscherRoboter()` muss den neuen Befehl kennen. Unbekanntes beantwortet er mit `None`, dann ist ein Test leicht grün, ohne etwas zu prüfen. Räder ohne festes Ende lässt er nicht durchgehen, diese Prüfung nicht aufweichen. Dazu die Zahl der Blöcke im Fall „Reiter“ und die Liste `ALLE` anpassen.
+- Immer beide Wege: Der Roboter kann es selbst, und er kann es nicht (`'dumm'`, `'stur'`).
+- Grüne Tests zeigen nur, dass die App zum nachgestellten Roboter passt. Wer beides schreibt, macht in beidem denselben Denkfehler.
+
+## 5. Fertig
+
+README: was der Block tut, und unter „Noch nicht am echten Roboter geprüft“, was offen ist. Dann der Skill `veroeffentlichen`.

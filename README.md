@@ -118,7 +118,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/piep.js` | Der Piepser bei der Probefahrt |
 | `js/speicher.js` | Programme, frühere Versionen, Kopie und Sicherung |
 
-Kein Build-Schritt. Einen neuen Block beschreibt man in `bloecke.js`, trägt ihn dort in `GRUPPEN` ein und sagt in `programm.js` und `fahrt.js`, was er tut.
+Kein Build-Schritt. Wie ein neuer Block entsteht, steht Schritt für Schritt in `.claude/skills/neuer-block/SKILL.md`, wie ein Stand online geht, in `.claude/skills/veroeffentlichen/SKILL.md`. Claude Code liest beides von selbst, und `CLAUDE.md` sagt, was entschieden ist.
 
 ## Prüfen
 
@@ -135,19 +135,27 @@ GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pru
 
 ## Wenn am Roboter etwas nicht klappt
 
-Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das Neueste steht oben. „fahre_bis gelernt“ heißt: Der Roboter sucht selbst und fährt durch. „klappt nur aus der Ferne“ oder „klappt nicht“ heißt: Die App misst für ihn, das ist langsamer. Bleibt der Piepser still, steht nach „Piepser klappt nicht“ der Grund.
+Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das Neueste steht oben. „gelernt“ heißt: Der Roboter horcht oder misst selbst. „klappt nur aus der Ferne“ oder „klappt nicht“ heißt: Die App misst für ihn, das ist langsamer, und kurze Klatscher können dabei verloren gehen.
+
+## So fährt er live
+
+Die App misst im Stand und schickt dann ein Stück mit festem Ende. Der Roboter hält also von selbst an, auch wenn die Verbindung abreißt. Der Preis: Mit Piepser hält er bei jedem Piep kurz an, und der Hand folgt er in Stücken.
+
+Ein Versuch, das flüssig zu machen, ist am echten Roboter gescheitert: Er lenkte in einer Schleife und sollte während der Fahrt selbst messen, hielt aber nicht vor der Wand, sondern fuhr weiter. Bewiesen ist die Ursache nicht. Wahrscheinlich bekam die Schleife immer denselben alten Abstand, denn `get()` liest nur den zuletzt gemeldeten Wert, und ohne Pause in der Schleife kam wohl kein neuer an. Vor einem neuen Versuch muss das im Stand gemessen werden.
 
 ## Am echten Roboter geprüft
 
-Fahren, bis zur Wand durchfahren und dort halten, Farben erkennen und Klatschen. Was schnell gehen muss, läuft dabei auf dem Roboter selbst (`HORCHE`, `FAHRE_BIS` und die anderen Funktionen in `js/programm.js`), live bringt die App es ihm vor der Fahrt bei. Klappt das nicht, misst die App aus der Ferne: Dann fährt er in Stücken und piept nur dazwischen, und sie kann kurze Klatscher verpassen.
+Fahren, bis zur Wand durchfahren und dort halten, Farben erkennen, Klatschen, der Piepser und der Hand folgen (in Stücken).
 
 ## Noch nicht am echten Roboter geprüft
 
 - Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
 - Das Hochladen aus Bluefy heraus.
+- **Fahre bis, drehe bis frei und folge meiner Hand als hochgeladenes Programm.** Dort misst der Roboter während der Fahrt. Anders als beim gescheiterten Versuch macht die Schleife kurze Pausen, ob das reicht, ist offen. Beim ersten Mal mit viel Platz und einer Hand am Roboter ausprobieren.
+- Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.
 - Licht, Töne, Hand und Joystick.
-- **Piepser**: ob er laut genug ist und ob ein Ton wirklich so kurz ist wie gedacht (`PIEPS` in `js/programm.js`). Dauert er länger, piept der Roboter seltener und hört vor der Wand früher auf. Am iPad: ob Bluefy den Ton der Probefahrt spielt.
-- **Drehen, bis frei ist, und der Hand folgen**: ob das Drehen (`DREHTEMPO` in `js/programm.js`) auf Teppich so schnell ist wie gedacht, wie flink die Hand sein darf (gerechnet: 25 cm in der Sekunde) und ob Stopp mittendrin wirkt.
+- **Piepser**: ob ein Ton wirklich so kurz ist wie gedacht (`PIEPS` in `js/programm.js`). Am iPad: ob Bluefy den Ton der Probefahrt spielt.
+- **Drehen, bis frei ist**: ob das Drehen im hochgeladenen Programm (`DREHTEMPO` in `js/programm.js`) auf Teppich so schnell ist wie gedacht.
 - **Augen**: ob alle fünf Stimmungen auf jeder Firmware gehen. Weitere gibt es bei Makeblock, aber nicht überall.
 - **Fahre bis**: ob er bei „eine Farbe“ am Rand des Papiers eine falsche sieht und ob Stopp die Suche mittendrin beendet.
 - **Wenn … sonst**: ob der Roboter im Stand sicher misst (`SIEHT`) und ob er ein einzelnes von einem doppelten Klatschen unterscheidet (`EINZELN` in `js/programm.js`).

@@ -32,16 +32,26 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 - Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Framework. Fremdes liegt fest in `vendor/` und steht in `LIZENZEN.md`.
 - Die App lädt nichts von anderen Servern und schickt nichts weg.
 - Gespeicherte Programme sind das Wertvollste hier. Alte Stände müssen lesbar bleiben: Blocktypen und Feldnamen nicht umbenennen, sonst in `erneuere()` in `js/programm.js` umsetzen und testen.
-- Ein neuer Block braucht `js/bloecke.js` (Aussehen, `GRUPPEN`), `js/programm.js` (Schritt, Kurzfassung, Python), `js/fahrt.js` (live) und Tests. Passen andere Blöcke hinein, dann auch `innen()` in `js/programm.js`. Bewegt er den Roboter, dann auch `js/platz.js` und `js/spurbild.js`. Fragt er etwas am Roboter, dann auch `js/roboter.js`. Ein Schalter, der weiter gilt (Tempo, Piepser), steht in `js/fahrt.js` und im Python in einer Variablen.
-- Was schnell reagieren muss (klatschen, anhalten), läuft als Python-Funktion auf dem Roboter, live und hochgeladen dieselbe. Live bringt `lerne()` sie ihm vor der Fahrt bei (dafür in `LERNSTOFF` in `js/roboter.js` eintragen), und es gibt immer eine Notlösung aus der Ferne. Jede Bewegung braucht ein festes Ende, falls die Verbindung abreißt.
+- Ein neuer oder geänderter Block berührt viele Dateien. Welche, und was der Roboter dabei kann, steht im Skill `neuer-block`.
+- **Live bewegen nur `mbot2.straight()` und `mbot2.turn()` die Räder.** Der Roboter kennt dann das Ende, bevor er losfährt. Gemessen wird im Stand davor. Kein `drive_speed()`, `forward()` oder `turn_right()` live, auch nicht in einer Schleife mit Sensor. `test/ablauf.js` prüft das in jedem Fall.
+- Was schnell reagieren muss (klatschen), läuft als Python-Funktion auf dem Roboter, live und hochgeladen dieselbe. Live bringt `lerne()` sie ihm vor der Fahrt bei (`LERNSTOFF` in `js/roboter.js`). Lange Funktionen hat der echte Roboter so nie gelernt, darum gibt es immer eine Notlösung aus der Ferne.
 - Auswahl ohne Zahlen: in Bilderblöcken immer das Kachelfeld (`js/kachelfeld.js`), in Wörterblöcken die Liste, Farben überall als Kacheln. Was wählbar ist, steht in Tabellen in `js/programm.js`. Nur Werte aus diesen Tabellen kommen ins Python.
 - Ein Befehl an den Roboter hat höchstens 240 Bytes (`MAX_SKRIPT`). Längere verschluckt er ohne Antwort. Längeres Python kommt mit `lehre()` in Stücken an.
 - Live nur Python schicken, das sicher keinen Fehler auslöst: Danach antwortet der Roboter nicht mehr, bis er neu in den Live-Modus kommt.
 
+## Fahren: was am echten Roboter klappt, bleibt
+
+Einmal ersetzte eine neue, flüssigere Fahrt die alte, die am echten Roboter vor der Wand hielt. Alle Tests waren grün, der echte Roboter fuhr gegen die Wand. Der nachgestellte Sensor lieferte bei jeder Abfrage einen frischen Wert, der echte wahrscheinlich nicht. Seitdem gilt:
+
+- Ein Fahrweg, der in der README unter „Am echten Roboter geprüft“ steht, wird nicht ersetzt, bevor der neue auch dort steht. Nachgestellte Tests ersetzen das nicht, egal wie viele es sind.
+- Neues Fahrverhalten kommt zuerst als Versuch für Eltern, ausgeschaltet, neben dem alten. Erst nach „klappt“ vom echten Roboter wird es der Normalfall.
+- Ein Messwert, der fehlt (0), hängt oder zu spät kommt, darf nie zu einer Fahrt ohne Ende führen. Dafür gibt es Tests mit totem und mit hängendem Sensor.
+- Vorher im Stand genau das messen, worauf sich die Fahrt verlässt. „Stopp kommt durch“ sagt nichts darüber, ob der Abstand sich in der Schleife ändert.
+
 ## Prüfen und veröffentlichen
 
-- Vor jedem Push `npm test`. Bei sichtbaren Änderungen mit `BILDER=ordner` Bilder machen und ansehen: iPad quer, hochkant und Handy.
-- Jeder Push auf `main` geht nach grüner Prüfung online, und Kinder benutzen den Stand sofort.
+- Jeder Push auf `main` geht online, und Kinder benutzen den Stand sofort. Darum vor jedem Push den Skill `veroeffentlichen` befolgen: `npm test`, Bilder ansehen, erst auf `pruefung-github`, dann auf `main`.
+- Klappt etwas am echten Roboter nicht, erst nach den Zeilen im Protokoll fragen („Für Eltern: technisches Protokoll“) und dann ändern. Fährt er schlechter als vorher, erst den letzten guten Stand wieder online stellen, dann suchen.
 - Playwright bedient Finger und Roboter nur nachgestellt. Was nicht am echten iPad oder Roboter geprüft ist, so sagen und in der README unter „Noch nicht am echten Roboter geprüft“ führen.
 - Aussagen zur Bedienbarkeit mit seriösen Quellen belegen, nicht nur behaupten.
 
