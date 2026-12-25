@@ -38,6 +38,17 @@ export function programmAus(stand) {
   return kette(start?.next?.block);
 }
 
+// Kann diese App mit dem Stand etwas anfangen? Auch lose Blöcke zählen, denn der
+// Editor öffnet ein Programm nur ganz oder gar nicht.
+export function istLesbar(stand) {
+  const zahlenStimmen = (schritte) => schritte.every((s) =>
+    Object.values(s).every((w) => typeof w !== 'number' || Math.abs(w) <= 1000) && zahlenStimmen(s.drin ?? []));
+  try {
+    const bloecke = stand.blocks?.blocks ?? [];
+    return bloecke.every((b) => zahlenStimmen(kette(b.type === 'start' ? b.next?.block : b)));
+  } catch { return false; }
+}
+
 export const zaehleSchritte = (programm) =>
   programm.reduce((n, s) => n + 1 + (s.drin ? zaehleSchritte(s.drin) : 0), 0);
 

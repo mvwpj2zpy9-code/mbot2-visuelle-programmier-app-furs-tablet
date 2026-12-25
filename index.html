@@ -85,6 +85,13 @@
     <button id="programme-zu" type="button" class="leise">Schließen</button>
   </div>
   <ul id="liste"></ul>
+  <details id="eltern">
+    <summary>Für Eltern: Programme sichern</summary>
+    <p id="sicherungstext" role="status"></p>
+    <button id="sichern" type="button">Alle sichern</button>
+    <button id="wiederherstellen" type="button" class="leise">Aus Datei holen</button>
+    <input id="sicherungsdatei" type="file" accept=".json,application/json" hidden>
+  </details>
 </dialog>
 
 <dialog id="frueher" aria-labelledby="frueher-titel">

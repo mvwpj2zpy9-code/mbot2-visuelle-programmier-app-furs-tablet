@@ -319,7 +319,54 @@ function zeigeListe() {
     zeile.append(knopf);
     return zeile;
   }));
+  $('eltern').open = false;
+  zeigeSicherung();
   $('programme').showModal();
+}
+
+// --- Sicherung für Eltern --------------------------------------------------
+
+function zeigeSicherung(text) {
+  $('sicherungstext').textContent = text ?? `Die Programme liegen nur auf diesem Gerät. ${speicher.gesichert
+    ? `Zuletzt gesichert: ${zeitpunkt(speicher.gesichert)}.` : 'Sie sind noch nie gesichert.'}`;
+}
+
+// Das iPad fragt beim Teilen, wohin die Datei soll. Wo es das nicht gibt, wird sie geladen.
+async function sichere() {
+  const name = `roboter-fahrschule-${new Date().toLocaleDateString('sv-SE')}.json`;
+  const datei = new File([speicher.sicherung()], name, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [datei] })) {
+    try {
+      await navigator.share({ files: [datei] });
+      speicher.merkeSicherung();
+      zeigeSicherung();
+      return;
+    } catch (fehler) {
+      if (fehler.name === 'AbortError') { zeigeSicherung('Nicht gesichert: Du hast abgebrochen.'); return; }
+    }
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(datei);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  speicher.merkeSicherung();
+  zeigeSicherung(`Schau nach, ob „${name}“ bei den Downloads liegt.`);
+}
+
+async function stelleWiederHer(datei) {
+  try {
+    const { dazu, heil } = speicher.stelleWiederHer(await datei.text());
+    const rest = heil ? '' : ' Ein Teil der Datei war nicht zu lesen.';
+    if (!dazu) { zeigeSicherung(`In der Datei ist nichts Neues.${rest}`); return; }
+    zeigeProgramm();
+    $('programme').close();
+    melde(`${dazu === 1 ? 'Ein Programm ist' : `${dazu} Programme sind`} wieder da.${rest}`, { fehler: !heil });
+  } catch (fehler) {
+    zeigeSicherung(fehler.grund === 'neuer'
+      ? 'Diese Datei stammt aus einer neueren App. Lade die Seite neu und versuch es noch einmal.'
+      : 'Das ist keine Sicherung der Roboter-Fahrschule. Ihr Name fängt mit „roboter-fahrschule“ an.');
+  }
 }
 
 function zeigeVersionen() {
@@ -385,6 +432,13 @@ $('neu-bilder').addEventListener('click', () => neuesProgramm('bilder'));
 $('neu-woerter').addEventListener('click', () => neuesProgramm('woerter'));
 $('oeffnen').addEventListener('click', zeigeListe);
 $('programme-zu').addEventListener('click', () => $('programme').close());
+$('sichern').addEventListener('click', sichere);
+$('wiederherstellen').addEventListener('click', () => $('sicherungsdatei').click());
+$('sicherungsdatei').addEventListener('change', (e) => {
+  const [datei] = e.target.files;
+  if (datei) stelleWiederHer(datei);
+  e.target.value = ''; // Dieselbe Datei darf man noch einmal wählen.
+});
 $('frueher-zu').addEventListener('click', () => $('frueher').close());
 $('ortsschild').addEventListener('click', () => { programmkarte('aktionen'); klappeAuf($('programmkarte'), $('ortsschild')); });
 $('umbenennen').addEventListener('click', () => {
@@ -422,5 +476,10 @@ function gebaut() {
 document.addEventListener('visibilitychange', () => { if (document.hidden && abbruch) stoppe(); });
 addEventListener('pagehide', () => { if (abbruch) stoppe(); });
 
+// Bittet den Browser, die Programme nicht von selbst wegzuräumen.
+navigator.storage?.persist?.().catch(() => {});
+
 zeigeProgramm();
 zeigeZustand();
+if (speicher.schaden === 'geheilt') melde('Ein Teil der Programme war beschädigt. Ich habe sie aus der letzten Kopie geholt.', { fehler: true });
+if (speicher.schaden === 'verloren') melde('Ein Teil der Programme ist beschädigt und fehlt. Eltern: bitte im Ordner „Alle sichern“, die Reste kommen mit.', { fehler: true });

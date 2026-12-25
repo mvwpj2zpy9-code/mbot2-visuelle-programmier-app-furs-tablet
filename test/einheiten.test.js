@@ -133,6 +133,108 @@ test('Versionen: nur bei Änderung, Zurückholen verliert nichts, voller Speiche
   assert.ok(voll.gehtNicht);
 });
 
+// Ein Gerät mit eigener Uhr und Ablage; neustart() öffnet die App darauf noch einmal.
+function geraet({ platz = Infinity } = {}) {
+  const lager = new Map();
+  const g = {
+    lager, zeit: Date.UTC(2026, 0, 5, 12), platz,
+    ablage: {
+      getItem: (k) => lager.get(k) ?? null,
+      setItem(k, v) {
+        const voll = [...lager].reduce((n, [a, w]) => n + (a === k ? 0 : w.length), v.length);
+        if (voll > g.platz) throw new Error('voll');
+        lager.set(k, v);
+      },
+      removeItem: (k) => lager.delete(k),
+    },
+    neustart: () => new Speicher({ beispiel: quadrat, ablage: g.ablage, jetzt: () => g.zeit++ }),
+    morgen() { g.zeit += 24 * 3600e3; },
+  };
+  return g;
+}
+const namen = (s) => s.programme.map((p) => p.name);
+const DATEN = 'roboter-fahrschule.v1', KOPIE = 'roboter-fahrschule.kopie', BESCHAEDIGT = 'roboter-fahrschule.beschaedigt';
+const strecke = (cm) => stand(b('fahre', { WOHIN: 'vor', CM: cm }));
+
+test('Beschädigter Speicher: Die Kopie vom Vortag springt ein, das Kaputte bleibt aufgehoben', () => {
+  const g = geraet();
+  const s = g.neustart();
+  s.neu('Slalom', strecke(10));
+  g.morgen();
+  s.neu('Haus', strecke(20)); // die erste Änderung des Tages kopiert den Stand von gestern
+  assert.deepEqual(JSON.parse(g.lager.get(KOPIE)).programme.map((p) => p.name), ['Slalom', 'Quadrat']);
+  const kaputt = g.lager.get(DATEN).slice(0, -5);
+  g.lager.set(DATEN, kaputt);
+  const t = g.neustart();
+  assert.equal(t.schaden, 'geheilt');
+  assert.deepEqual(namen(t), ['Slalom', 'Quadrat']);
+  assert.equal(g.lager.get(BESCHAEDIGT), kaputt);
+  t.merke(strecke(30)); // auch danach überschreibt nichts die gute Kopie
+  assert.deepEqual(JSON.parse(g.lager.get(KOPIE)).programme.map((p) => p.name), ['Slalom', 'Quadrat']);
+  assert.equal(g.neustart().schaden, null);
+});
+
+test('Ein einzelnes unlesbares Programm nimmt die anderen nicht mit', () => {
+  const g = geraet();
+  const s = g.neustart();
+  s.neu('Slalom', strecke(10));
+  s.neu('Haus', strecke(20));
+  const daten = JSON.parse(g.lager.get(DATEN));
+  daten.programme[1].stand.blocks.blocks[1].next.block.type = 'fliege';
+  g.lager.set(DATEN, JSON.stringify(daten));
+  const t = g.neustart();
+  assert.equal(t.schaden, 'verloren');
+  assert.deepEqual(namen(t), ['Haus', 'Quadrat']);
+  assert.match(g.lager.get(BESCHAEDIGT), /Slalom/);
+  assert.match(t.sicherung(), /fliege/); // die Reste kommen in die Sicherung
+});
+
+test('Voller Speicher: Das Programm ist wichtiger als die Kopie', () => {
+  const g = geraet();
+  const s = g.neustart();
+  g.morgen();
+  s.merke(strecke(10));
+  assert.ok(g.lager.has(KOPIE));
+  g.platz = g.lager.get(DATEN).length + 300;
+  s.merke(strecke(15));
+  assert.ok(!s.gehtNicht && !g.lager.has(KOPIE));
+  assert.match(g.lager.get(DATEN), /"CM":15/);
+});
+
+test('Sicherung: neues Gerät, nichts doppelt, nichts überschrieben, Fremdes abgelehnt', () => {
+  const alt = geraet().neustart();
+  alt.neu('Slalom', strecke(10));
+  alt.version('gestartet');
+  alt.neu('Bild', stand(b('bild_vor', { FELDER: 2 })), 'bilder');
+  const datei = alt.sicherung();
+  assert.equal(alt.gesichert, null);
+  alt.merkeSicherung();
+  assert.ok(alt.gesichert);
+
+  const g = geraet();
+  const neu = g.neustart();
+  assert.deepEqual(neu.stelleWiederHer(datei), { dazu: 3, heil: true }); // das Beispiel hat Platz gemacht
+  assert.deepEqual(namen(neu), ['Bild', 'Slalom', 'Quadrat']);
+  assert.equal(neu.aktuell.name, 'Bild');
+  assert.equal(neu.aktuell.art, 'bilder');
+  assert.equal(neu.programme[1].versionen.length, 1);
+  assert.deepEqual(namen(g.neustart()), ['Bild', 'Slalom', 'Quadrat']);
+  assert.equal(neu.stelleWiederHer(datei).dazu, 0);
+
+  neu.merke(stand(b('bild_links'))); // weitergebaut: beide Stände bleiben
+  assert.equal(neu.stelleWiederHer(datei).dazu, 1);
+  assert.equal(neu.stelleWiederHer(datei).dazu, 0);
+  assert.deepEqual(namen(neu), ['Bild', 'Slalom', 'Quadrat', 'Bild (alt)']);
+  assert.equal(kurzfassung(programmAus(neu.aktuell.stand)), 'links');
+
+  const vorher = JSON.stringify(neu.programme);
+  for (const [text, grund] of [['Hallo', 'fremd'], ['{}', 'fremd'], ['null', 'fremd'], [datei.replace('"fassung":1', '"fassung":2'), 'neuer']]) {
+    assert.throws(() => neu.stelleWiederHer(text), { grund });
+  }
+  assert.deepEqual(neu.stelleWiederHer(datei.replaceAll('"FELDER":2', '"FELDER":1e9')), { dazu: 0, heil: false });
+  assert.equal(JSON.stringify(neu.programme), vorher);
+});
+
 test('Spurbild: Quadrat schließt sich, „für immer“ hört irgendwann auf, ein leeres Programm geht auch', () => {
   const spur = spurVon(programmAus(quadrat));
   assert.equal(spur.length, 5);

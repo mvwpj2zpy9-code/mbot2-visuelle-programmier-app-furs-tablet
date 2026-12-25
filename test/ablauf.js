@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { starte } from './server.js';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+const playwright = createRequire(import.meta.url)('playwright');
+const BROWSER = process.env.BROWSER ?? 'chromium'; // webkit ist die Technik im iPad
 const BILDER = process.env.BILDER; // Ordner für Bildschirmfotos
 const server = await starte(8124);
-const browser = await chromium.launch();
+const browser = await playwright[BROWSER].launch();
 
 function falscherRoboter(art) {
   const R = window.R = { befehle: [], dateien: {}, neustarts: 0, verbindungen: 0, auswahl: 0, gestoppt: 0, groesstes: 0, fertig: 0 };
@@ -146,7 +147,13 @@ async function app(art = 'gut', groesse = { width: 1180, height: 820 }) {
 const faelle = [];
 const NUR = new RegExp(process.env.NUR ?? ''); // nur Fälle, deren Name passt
 const MAL = Number(process.env.MAL ?? 1); // jeden Fall so oft, um Wackler zu finden
-const pruefe = (name, tue) => { if (NUR.test(name)) for (let i = 0; i < MAL; i++) faelle.push([name, tue]); };
+// Echte Fingerbewegungen kann Playwright nur in Chromium nachstellen.
+const MIT_FINGERN = /wische\(|zweiFinger|newCDPSession/;
+const pruefe = (name, tue) => {
+  if (!NUR.test(name)) return;
+  if (BROWSER !== 'chromium' && MIT_FINGERN.test(tue)) { console.log(`--   ${name} (nur in Chromium)`); return; }
+  for (let i = 0; i < MAL; i++) faelle.push([name, tue]);
+};
 const LANG = /^(Der |Bilder|Zahlenrad|Stopp hält|Verbinden und live|Probefahrt ohne|Jede Schleife|Fehler wird erklärt: stumm)/;
 const arbeite = async () => {
   for (let fall; (fall = faelle.shift());) {
@@ -357,6 +364,63 @@ pruefe('Neu und Öffnen als Symbol, Umbenennen und Löschen erst nach Tipp auf d
   await s.meldung('„Quadrat“ ist gelöscht. Jetzt ist „Kurve“ offen');
   assert.deepEqual(await namen(), ['Kurve']);
   assert.equal(await s.textContent('#name'), 'Kurve');
+  await s.ende();
+});
+
+pruefe('Sichern und zurückholen: auf ein neues Gerät, über das Teilen-Menü, falsche Datei', async () => {
+  const s = await app();
+  await neu(s);
+  await s.tap('#oeffnen');
+  assert.ok(!await s.isVisible('#sichern'), 'für Kinder ist nichts davon zu sehen');
+  await s.tap('#eltern summary');
+  assert.match(await s.textContent('#sicherungstext'), /noch nie gesichert/);
+  await s.bild('34-sichern');
+  // Ohne Teilen-Menü wird die Datei geladen.
+  await s.evaluate(() => { navigator.canShare = undefined; });
+  const [geladen] = await Promise.all([s.waitForEvent('download'), s.tap('#sichern')]);
+  assert.match(geladen.suggestedFilename(), /^roboter-fahrschule-\d{4}-\d\d-\d\d\.json$/);
+  const pfad = await geladen.path();
+  assert.match(await s.textContent('#sicherungstext'), /bei den Downloads/);
+  // Mit Teilen-Menü wie auf dem iPad, einmal abgebrochen
+  await s.evaluate(() => {
+    navigator.canShare = () => true;
+    navigator.share = async ({ files }) => {
+      if (!window.geteilt) { window.geteilt = 'abgebrochen'; throw new DOMException('', 'AbortError'); }
+      window.geteilt = await files[0].text();
+    };
+  });
+  await s.tap('#sichern');
+  await s.waitForFunction(() => /abgebrochen/.test(document.getElementById('sicherungstext').textContent));
+  await s.tap('#sichern');
+  await s.waitForFunction(() => /Zuletzt gesichert/.test(document.getElementById('sicherungstext').textContent));
+  assert.equal(await s.evaluate(() => JSON.parse(window.geteilt).programme.length), 2);
+
+  const n = await app(); // ein leeres iPad
+  await n.tap('#oeffnen');
+  await n.tap('#eltern summary');
+  await n.setInputFiles('#sicherungsdatei', { name: 'urlaub.json', mimeType: 'application/json', buffer: Buffer.from('[1]') });
+  await n.waitForFunction(() => /keine Sicherung/.test(document.getElementById('sicherungstext').textContent));
+  await n.setInputFiles('#sicherungsdatei', pfad);
+  await n.meldung('2 Programme sind wieder da');
+  assert.ok(!await n.isVisible('#programme'));
+  assert.equal(await n.textContent('#name'), 'Programm 1');
+  await n.reload();
+  await n.waitForSelector('.blocklyDraggable');
+  await n.tap('#oeffnen');
+  assert.deepEqual(await n.locator('#liste b').allTextContents(), ['Programm 1', 'Quadrat']);
+  await n.ende();
+  await s.ende();
+});
+
+pruefe('Beschädigter Speicher: Die App startet, sagt Bescheid und wirft nichts weg', async () => {
+  const s = await app();
+  await s.evaluate(() => addEventListener('pagehide', () => { localStorage['roboter-fahrschule.v1'] = '{"programme":[{"name":"Slal'; }));
+  await s.reload();
+  await s.waitForSelector('.blocklyDraggable');
+  await s.waitForSelector('#ansage.fehler:not(.still)');
+  await s.meldung('beschädigt');
+  await s.bild('35-beschaedigt');
+  assert.equal(await s.evaluate(() => localStorage['roboter-fahrschule.beschaedigt']), '{"programme":[{"name":"Slal');
   await s.ende();
 });
 
