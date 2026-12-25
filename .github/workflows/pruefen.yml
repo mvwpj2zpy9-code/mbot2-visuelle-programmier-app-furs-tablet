@@ -37,6 +37,8 @@ jobs:
     env:
       BROWSER: ${{ matrix.browser }}
       BILDER: bilder
+      MAL: 15
+      NUR: '^(Zahlenrad|Weiterbauen|Bilderblöcke:|Block ziehen)'
     steps:
       - uses: actions/checkout@v7
       - run: npm ci
