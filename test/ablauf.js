@@ -94,6 +94,7 @@ function falscherRoboter(art) {
 
 // Ein Finger wischt über das wievielte Zahlenrad? Negativ: nach oben, die Zahl wird größer.
 async function wische(s, rad, weg) {
+  weg += Math.sign(weg) * 15; // So viel zählt der Browser noch nicht als Wischen.
   s.cdp ??= await s.context().newCDPSession(s);
   const r = await s.locator('.rad').nth(rad).boundingBox();
   const x = r.x + r.width / 2, y = r.y + r.height / 2 - weg / 2;
