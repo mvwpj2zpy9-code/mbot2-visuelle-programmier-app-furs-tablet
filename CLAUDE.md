@@ -1,0 +1,44 @@
+# Roboter-Fahrschule
+
+Web-App, mit der Grundschulkinder einen Makeblock mBot2 vom iPad aus mit Blöcken programmieren. Sie läuft in der App Bluefy, weil Safari kein Bluetooth kann. Aufbau, Dateien und Befehle: `README.md`.
+
+Oberfläche, Code, Kommentare und Commits sind deutsch.
+
+## Für wen
+
+Zwei Gruppen, und jede Änderung muss für beide gehen:
+
+- Kinder, die flüssig lesen: Wörterblöcke, Zentimeter, Grad.
+- Kinder, die gerade lesen lernen: Bilderblöcke, Felder, Vierteldrehungen, kleine Wörter unter den Bildern.
+
+Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu lesen?
+
+## Entschieden, bitte nicht zurückdrehen
+
+- **Platz:** So viel Bildschirm wie möglich gehört den Blöcken (mindestens zwei Drittel, ein Test prüft das). Alles andere erscheint nur, wenn es gerade etwas nützt. Vor jedem neuen Knopf klären, wann er kommt und wann er geht.
+- **Oben, nicht unten:** keine feste Leiste am unteren Rand, kein Hamburger-Menü. Rechts oben der Reihe nach: verbinden, Zustand, erst dann Hochladen und Losfahren.
+- **Beim Fahren** sind nur das Programm, der Übungsplatz (bei der Probefahrt) und Stopp zu sehen. Stopp liegt über den Blöcken und wirkt schon beim Berühren.
+- **Zahlen** tippt man nie. Jede Zahl hat ein einziges Rad für die ganze Zahl, nie eins pro Stelle.
+- **Zoomen** mit zwei Fingern, keine Plus- und Minus-Knöpfe.
+- **Kontextmenüs** zeigen nur Symbole, jedes mit `aria-label`.
+- **Aussehen „Spielteppich“:** helle Flächen, runde Karten, Schrift Fredoka, Lucide-Symbole, dunkle Schrift auf hellen Blöcken. Keine Schatten-Filter auf Blöcken, sie bremsen das iPad.
+- **Für Eltern** gedachte Dinge sind zugeklappt und heißen „Für Eltern: …“.
+- Tippflächen mindestens 44 Punkte, Textkontrast mindestens 4,5 zu 1.
+
+## Technik
+
+- Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Framework. Fremdes liegt fest in `vendor/` und steht in `LIZENZEN.md`.
+- Die App lädt nichts von anderen Servern und schickt nichts weg.
+- Gespeicherte Programme sind das Wertvollste hier. Alte Stände müssen lesbar bleiben: Blocktypen und Feldnamen nicht umbenennen, sonst in `js/speicher.js` umsetzen und testen.
+- Ein neuer Block braucht `js/bloecke.js` (Aussehen, Kasten), `js/programm.js` (Schritt, Kurzfassung, Python), `js/fahrt.js` (live) und Tests. Bewegt er den Roboter, dann auch `js/platz.js` und `js/spurbild.js`.
+
+## Prüfen und veröffentlichen
+
+- Vor jedem Push `npm test`. Bei sichtbaren Änderungen mit `BILDER=ordner` Bilder machen und ansehen: iPad quer, hochkant und Handy.
+- Jeder Push auf `main` geht nach grüner Prüfung online, und Kinder benutzen den Stand sofort.
+- Playwright bedient Finger und Roboter nur nachgestellt. Was nicht am echten iPad oder Roboter geprüft ist, so sagen und in der README unter „Noch nicht am echten Roboter geprüft“ führen.
+- Aussagen zur Bedienbarkeit mit seriösen Quellen belegen, nicht nur behaupten.
+
+## Öffentlich
+
+Das Repo ist öffentlich. Keine Namen, Altersangaben, Mailadressen, Netzwerkdaten oder Zugänge hineinschreiben, auch nicht in Commits.
