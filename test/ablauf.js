@@ -360,48 +360,59 @@ pruefe('Neu und Öffnen als Symbol, Umbenennen und Löschen erst nach Tipp auf d
   await s.ende();
 });
 
-pruefe('Zahlenrad: Zehner und Einer, Komma, Grenzen, ein Schritt zurück', async () => {
+pruefe('Zahlenrad: ein Rad für die ganze Zahl, Enden, Komma, krumme Zahlen, ein Schritt zurück', async () => {
   const s = await app();
-  await mitBloecken(s, { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } }, { type: 'warte', fields: { SEKUNDEN: 1 } });
-  const wert = (name) => s.evaluate((n) => JSON.parse(localStorage['roboter-fahrschule.v1']).programme[0].stand && Number(new RegExp(`"${n}":([\\d.]+)`).exec(localStorage['roboter-fahrschule.v1'])[1]), name);
+  await mitBloecken(s, { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } }, { type: 'warte', fields: { SEKUNDEN: 1 } }, { type: 'fahre', fields: { WOHIN: 'vor', CM: 37 } });
+  const wert = (name) => s.evaluate((n) => Number(new RegExp(`"${n}":([\\d.]+)`).exec(localStorage['roboter-fahrschule.v1'])[1]), name);
+  const mitte = () => s.locator('.rad .mitte').allTextContents();
   const oeffne = async (text) => {
     await s.locator('.blocklyBlockCanvas .blocklyEditableField').filter({ hasText: text }).last().tap();
-    await s.waitForSelector('.raeder');
+    await s.waitForSelector('.rad');
+    await s.waitForTimeout(300);
+  };
+  const schliesse = async () => {
+    await s.mouse.click(900, 700);
+    await s.waitForSelector('.rad', { state: 'hidden' });
     await s.waitForTimeout(300);
   };
   await oeffne(/^90$/);
-  assert.deepEqual(await s.locator('.rad .mitte').allTextContents(), ['9', '0']);
-  await wische(s, 0, 2 * 46);
-  await wische(s, 1, -2 * 46);
+  assert.equal(await s.locator('.rad').count(), 1);
+  assert.deepEqual(await mitte(), ['90']);
+  await wische(s, 0, 4 * 46); // 85, 80, 75, 72: der Winkel fürs Fünfeck steht zwischen den Fünfern
   assert.equal(await wert('GRAD'), 72);
-  await s.bild('6-rad-zwei');
-  await s.mouse.click(900, 700);
-  await s.waitForSelector('.raeder', { state: 'hidden' });
-  await s.waitForTimeout(300);
+  await s.bild('6-rad-grad');
+  await schliesse();
   await s.tap('#zurueck'); // das ganze Drehen ist ein Schritt
   await s.waitForTimeout(200);
   assert.equal(await wert('GRAD'), 90);
   assert.ok(await s.isDisabled('#zurueck'));
-  // Zu groß und zu klein: Das Rad dreht zurück.
+  // Antippen geht auch, und an beiden Enden ist Schluss.
   await oeffne(/^90$/);
-  await s.locator('.rad').nth(1).locator('div', { hasText: /^2$/ }).tap(); // antippen geht auch
+  await s.locator('.rad div', { hasText: /^95$/ }).tap();
   await s.waitForTimeout(500);
-  assert.equal(await wert('GRAD'), 92);
-  await s.locator('.rad').first().evaluate((e) => e.scrollTo({ top: 36 * 46 }));
-  await s.waitForTimeout(700);
-  assert.deepEqual([await wert('GRAD'), ...await s.locator('.rad .mitte').allTextContents()], [360, '36', '0']);
-  await s.locator('.rad').first().evaluate((e) => e.scrollTo({ top: 0 }));
-  await s.waitForTimeout(700);
-  assert.deepEqual([await wert('GRAD'), ...await s.locator('.rad .mitte').allTextContents()], [1, '0', '1']);
-  await s.mouse.click(900, 700);
-  await s.waitForTimeout(300);
+  assert.equal(await wert('GRAD'), 95);
+  for (const [top, ende] of [[99999, 360], [0, 1]]) {
+    await s.locator('.rad').evaluate((e, y) => e.scrollTo({ top: y }), top);
+    await s.waitForTimeout(400);
+    assert.deepEqual([await wert('GRAD'), ...await mitte()], [ende, String(ende)]);
+  }
+  await schliesse();
   await s.tap('#zurueck');
   await s.waitForTimeout(200);
   await oeffne(/^1$/); // Sekunden
-  await wische(s, 1, -3 * 46);
-  await wische(s, 1, -2 * 46);
+  await wische(s, 0, -46);
   assert.equal(await wert('SEKUNDEN'), 1.5);
+  assert.deepEqual(await mitte(), ['1,5']);
   await s.bild('6-rad-komma');
+  await schliesse();
+  // 37 cm gibt es nur noch in älteren Programmen: Die Zahl bleibt, bis man weiterdreht.
+  await oeffne(/^37$/);
+  assert.deepEqual(await mitte(), ['37']);
+  await schliesse();
+  assert.equal(await wert('CM'), 37);
+  await oeffne(/^37$/);
+  await wische(s, 0, -46);
+  assert.equal(await wert('CM'), 40);
   await s.ende();
 });
 
@@ -485,7 +496,7 @@ pruefe('Bilderblöcke: Felder und Vierteldrehung, live am Roboter, bleiben nach 
   await s.waitForTimeout(300);
   await s.reload();
   await s.waitForSelector('.blocklyDraggable');
-  assert.equal(await s.evaluate(() => getComputedStyle(document.querySelector('.blocklyFlyout .bild')).stroke), 'rgb(255, 255, 255)');
+  assert.equal(await s.evaluate(() => getComputedStyle(document.querySelector('.blocklyFlyout .bild')).stroke), 'rgb(23, 51, 45)');
   assert.equal(await worte(), 'vor zurück links rechts wiederhole');
   await s.tap('#probefahrt');
   await s.meldung('Probefahrt');
@@ -629,6 +640,8 @@ pruefe('Tippflächen: jedes Feld und jeder Knopf mindestens 44 Punkte', async ()
   await s.waitForTimeout(300);
   await s.bild('11-auswahl');
   for (const h of await s.evaluate(() => [...document.querySelectorAll('.blocklyDropDownDiv .blocklyMenuItem')].map((e) => e.getBoundingClientRect().height))) assert.ok(h >= 44);
+  // Blockly malt diese Schrift von sich aus weiß, wir haben weißen Grund.
+  assert.equal(await s.evaluate(() => getComputedStyle(document.querySelector('.blocklyDropDownDiv .blocklyMenuItemContent')).color), 'rgb(23, 51, 45)');
   await s.locator('.blocklyDropDownDiv .blocklyMenuItem', { hasText: 'links' }).tap();
   await s.waitForFunction(() => /"links"/.test(localStorage['roboter-fahrschule.v1']));
   await s.ende();
@@ -725,7 +738,7 @@ pruefe('Zwei Finger verschieben und zoomen, auch auf Blöcken; danach geht alles
   nah((await ort(s, 'drehe')).width / b.width, 0.75, 'Verkleinerung', 0.03);
   assert.deepEqual(await s.locator('.blocklyFlyout .blocklyDraggable').first().boundingBox(), kasten, 'Blockauswahl bleibt gleich');
   assert.equal(await stand(), vorher, 'nichts umgebaut');
-  assert.equal(await s.locator('.blocklyDropDownDiv .raeder, .blocklyMenu').count(), 0);
+  assert.equal(await s.locator('.blocklyDropDownDiv .rad, .blocklyMenu').count(), 0);
   // ein Finger geht danach wie vorher: Block aus der Auswahl ziehen, er landet unter dem Finger
   await s.mouse.move(kasten.x + 14, kasten.y + 20);
   await s.mouse.down();
@@ -741,7 +754,7 @@ pruefe('Zwei Finger verschieben und zoomen, auch auf Blöcken; danach geht alles
   nah((await ort(s, 'drehe')).width, a.width, 'normale Größe');
   // und eine Zahl lässt sich antippen
   await s.locator('.blocklyBlockCanvas .blocklyEditableField').filter({ hasText: /^90$/ }).last().tap();
-  await s.waitForSelector('.raeder');
+  await s.waitForSelector('.rad');
   await s.ende();
 });
 
@@ -819,8 +832,7 @@ pruefe('Weiterbauen schließt den Übungsplatz, aber nicht mitten im Drehen eine
   await s.locator('.blocklyBlockCanvas .blocklyEditableField').filter({ hasText: /^30$/ }).last().tap();
   await s.waitForTimeout(300);
   await wische(s, 0, -46);
-  await wische(s, 1, -3 * 46);
-  await wische(s, 1, -2 * 46);
+  await wische(s, 0, -2 * 46);
   await s.waitForTimeout(300);
   assert.ok(await s.isVisible('#platz'));
   await s.mouse.click(500, 700);

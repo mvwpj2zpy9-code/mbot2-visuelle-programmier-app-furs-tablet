@@ -4,11 +4,12 @@
 import { Ansicht, kopfzeile } from './ansicht.js';
 import { Bildfeld } from './bildfeld.js';
 import { blockmenue } from './blockmenue.js';
-import { Zahlenfeld } from './zahlenrad.js';
+import { Zahlenfeld, stufen } from './zahlenrad.js';
 
 const { Blockly } = globalThis;
 
-const FARBEN = { start: '#008351', fahren: '#005b8c', warten: '#6b4c9a', schleifen: '#b8420f' };
+const FARBEN = { start: '#7ad795', fahren: '#74bfff', warten: '#cdaeff', schleifen: '#ffb74d' }; // hell, die Schrift ist dunkel
+const TINTE = '#17332d', RUND = 14;
 
 // Alles, was man antippt, ist bei normaler Größe mindestens 44 Punkte groß.
 const MASSSTAB = innerWidth < 600 ? 0.6 : 0.92;
@@ -17,6 +18,10 @@ const FELD = 48; // 48 × 0,92 = 44
 class Masse extends Blockly.zelos.ConstantProvider {
   constructor() {
     super();
+    this.CORNER_RADIUS = RUND;
+    this.NOTCH_OFFSET_LEFT = RUND + 6;
+    this.MEDIUM_PADDING = 11; // Rand links und rechts
+    this.FIELD_BORDER_RECT_RADIUS = RUND + 2;
     this.FIELD_BORDER_RECT_X_PADDING = 12;
     this.FIELD_DROPDOWN_SVG_ARROW_PADDING = 10;
   }
@@ -28,11 +33,16 @@ class Masse extends Blockly.zelos.ConstantProvider {
   }
 }
 
+// Bilder und Zahlen dürfen auch unter der Kerbe sitzen, die Blöcke sind hoch genug.
+class Form extends Blockly.zelos.RenderInfo { adjustXPosition_() {} }
+
 Blockly.blockRendering.register('fahrschule', class extends Blockly.zelos.Renderer {
   makeConstants_() { return new Masse(); }
+  makeRenderInfo_(b) { return new Form(this, b); }
 });
 
-const zahl = (wert, art) => new Zahlenfeld(wert, { ...art, breite: FELD });
+const zahl = (wert, ...teile) => new Zahlenfeld(wert, { zahlen: stufen(...teile).sort((a, b) => a - b), breite: FELD });
+const KLEIN = [1, 10, 1]; // Kleine Zahlen gibt es überall einzeln.
 const auswahl = (...paare) => new Blockly.FieldDropdown(paare);
 
 function block(name, farbe, baue, { hut = false, ende = false } = {}) {
@@ -57,13 +67,14 @@ block('start', FARBEN.start, (b) => {
 block('fahre', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField('fahre')
   .appendField(auswahl(['vorwärts', 'vor'], ['rückwärts', 'zurueck']), 'WOHIN')
-  .appendField(zahl(20, { min: 1, max: 100, zehner: true }), 'CM')
+  .appendField(zahl(20, KLEIN, [15, 100, 5]), 'CM')
   .appendField('cm'));
 
+// In Fünfern, dazu die Vielfachen von 36: Fünfeck (72) und Stern (144) brauchen sie.
 block('drehe', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField('drehe')
   .appendField(auswahl(['rechts', 'rechts'], ['links', 'links']), 'WOHIN')
-  .appendField(zahl(90, { min: 1, max: 360, zehner: true }), 'GRAD')
+  .appendField(zahl(90, KLEIN, [15, 360, 5], [36, 324, 36]), 'GRAD')
   .appendField('Grad'));
 
 block('tempo', FARBEN.fahren, (b) => b.appendDummyInput()
@@ -72,13 +83,13 @@ block('tempo', FARBEN.fahren, (b) => b.appendDummyInput()
 
 block('warte', FARBEN.warten, (b) => b.appendDummyInput()
   .appendField('warte')
-  .appendField(zahl(1, { min: 0.1, max: 60, komma: true }), 'SEKUNDEN')
+  .appendField(zahl(1, [0.5, 5, 0.5], [6, 10, 1], [15, 60, 5]), 'SEKUNDEN')
   .appendField('Sekunden'));
 
 block('wiederhole', FARBEN.schleifen, (b) => {
   b.appendDummyInput()
     .appendField('wiederhole')
-    .appendField(zahl(4, { min: 1, max: 99 }), 'MAL')
+    .appendField(zahl(4, [1, 99, 1]), 'MAL')
     .appendField('mal');
   b.appendStatementInput('DRIN');
 });
@@ -92,13 +103,13 @@ block('immer', FARBEN.schleifen, (b) => {
 const bildblock = (name, wort, farbe, mehr = () => {}) => block(`bild_${name}`, farbe, (b) => {
   mehr(b, b.appendDummyInput().appendField(new Bildfeld(name, wort)));
 });
-const felder = (_, zeile) => zeile.appendField(zahl(1, { min: 1, max: 5 }), 'FELDER');
+const felder = (_, zeile) => zeile.appendField(zahl(1, [1, 5, 1]), 'FELDER');
 bildblock('vor', 'vor', FARBEN.fahren, felder);
 bildblock('zurueck', 'zurück', FARBEN.fahren, felder);
 bildblock('links', 'links', FARBEN.fahren);
 bildblock('rechts', 'rechts', FARBEN.fahren);
 bildblock('wiederhole', 'wiederhole', FARBEN.schleifen, (b, zeile) => {
-  zeile.appendField(zahl(2, { min: 1, max: 10 }), 'MAL');
+  zeile.appendField(zahl(2, KLEIN), 'MAL');
   b.appendStatementInput('DRIN');
 });
 
@@ -143,6 +154,7 @@ export const BEISPIEL = stand({
 // Die Blockauswahl links bleibt gleich groß, egal wie weit man gezoomt hat.
 // Beim Fahren ist sie weg, und die Blöcke bekommen ihren Platz.
 class Auswahl extends Blockly.VerticalFlyout {
+  constructor(optionen) { super(optionen); this.MARGIN = 17; this.GAP_Y = 20; }
   zeige(offen) { this.offen = offen; this.setVisible(offen); }
   getWidth() { return this.offen === false ? 0 : super.getWidth(); }
   getFlyoutScale() { return MASSSTAB; }
@@ -162,12 +174,13 @@ export function richteEin(element) {
     plugins: { flyoutsVerticalToolbox: Auswahl },
     theme: Blockly.Theme.defineTheme('fahrschule', {
       base: Blockly.Themes.Zelos,
-      fontStyle: { family: 'Barlow, sans-serif', weight: '700', size: 13 },
+      fontStyle: { family: 'Fredoka, sans-serif', weight: '600', size: 13.5 },
       componentStyles: {
-        workspaceBackgroundColour: '#ffffff',
-        flyoutBackgroundColour: '#dfe5e8',
+        selectedGlowColour: TINTE,
+        workspaceBackgroundColour: '#eef6ee',
+        flyoutBackgroundColour: '#ffffff',
         flyoutOpacity: 1,
-        scrollbarColour: '#9aa5ab',
+        scrollbarColour: '#b7c9bd',
       },
     }),
   });
@@ -221,7 +234,7 @@ export function zeigeRunden(flaeche, runden = []) {
     const schild = svg('g', { class: 'runde', transform: `translate(${rechts + 10}, ${mitte})` }, block.getSvgRoot());
     schild.dataset.block = id;
     const innen = svg('g', {}, schild);
-    const tafel = svg('rect', { y: -21, height: 42, rx: 8 }, innen);
+    const tafel = svg('rect', { y: -21, height: 42, rx: 21 }, innen);
     const text = svg('text', { x: 14, y: 7 }, innen);
     text.textContent = schmal ? `${runde}${von ? `/${von}` : ''}` : `Runde ${runde}${von ? ` von ${von}` : ''}`;
     tafel.setAttribute('width', text.getComputedTextLength() + 28);

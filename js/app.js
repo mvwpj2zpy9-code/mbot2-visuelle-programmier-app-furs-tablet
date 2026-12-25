@@ -6,12 +6,13 @@ import { fahreProgramm, Gestoppt } from './fahrt.js';
 import { Platz } from './platz.js';
 import { Roboter } from './roboter.js';
 import { Speicher } from './speicher.js';
+import { spurbild } from './spurbild.js';
 
 const $ = (id) => document.getElementById(id);
 
 // Blockly misst die Texte beim Zeichnen: Die Schrift muss vorher da sein.
 await Promise.race([
-  Promise.all([document.fonts.load('700 17px Barlow'), document.fonts.load('500 17px Barlow')]),
+  Promise.all([document.fonts.load('600 17px Fredoka'), document.fonts.load('500 17px Fredoka')]),
   new Promise((ok) => setTimeout(ok, 1500)),
 ]).catch(() => {});
 
@@ -304,8 +305,10 @@ function zeigeListe() {
   merke();
   $('liste').replaceChildren(...speicher.programme.map((p) => {
     const zeile = document.createElement('li');
-    const knopf = element('button', p.name);
-    knopf.append(element('small', kurzfassung(programmAus(p.stand))));
+    const programm = programmAus(p.stand);
+    const knopf = element('button', '');
+    knopf.innerHTML = spurbild(programm);
+    knopf.append(element('b', p.name), element('small', kurzfassung(programm)));
     if (p === speicher.aktuell) knopf.setAttribute('aria-current', 'true');
     knopf.addEventListener('click', () => {
       $('programme').close();

@@ -1,26 +1,28 @@
-// Ein Zahlenfeld, an dem man dreht wie am Datum im Kalender. Große Zahlen haben
-// zwei Räder, Zehner und Einer: So ist jede Zahl mit kurzem Wischen erreichbar.
+// Ein Zahlenfeld, an dem man dreht wie am Datum im Kalender: ein Rad für die
+// ganze Zahl. Kleine Zahlen stehen einzeln darauf, große in Sprüngen. So ist
+// jede mit ein, zwei Wischern da, und 37 cm sind eben 35 und dann noch 2.
 
 const { Blockly } = globalThis;
 
 const ZEILE = 46; // Höhe einer Zahl, auch in stil.css
-const rad = (von, bis, mal = 1) => ({ mal, zahlen: Array.from({ length: bis - von + 1 }, (_, i) => von + i) });
 
-function raeder({ max, komma, zehner }) {
-  if (komma) return [rad(0, max), rad(0, 9, 0.1)];
-  return zehner ? [rad(0, Math.floor(max / 10), 10), rad(0, 9)] : [rad(1, max)];
-}
+// stufen([1, 10, 1], [15, 100, 5]) = 1, 2 … 10, 15, 20 … 100
+export const stufen = (...teile) => teile.flatMap(([von, bis, schritt]) =>
+  Array.from({ length: Math.round((bis - von) / schritt) + 1 }, (_, i) => von + i * schritt));
+
+const alsText = (zahl) => String(zahl).replace('.', ',');
 
 export class Zahlenfeld extends Blockly.FieldNumber {
-  // breite: so breit ist das Feld mindestens, damit man auch eine Ziffer trifft
-  constructor(wert, { min, max, komma = false, zehner = false, breite }) {
-    super(wert, min, max, komma ? 0.1 : 1);
-    this.raeder = raeder({ max, komma, zehner });
-    this.komma = komma;
+  // zahlen: was auf dem Rad steht. breite: so breit ist das Feld mindestens,
+  // damit man auch eine Ziffer trifft
+  constructor(wert, { zahlen, breite }) {
+    const genau = zahlen.every(Number.isInteger) ? 1 : 0.1;
+    super(wert, genau, zahlen.at(-1), genau);
+    this.zahlen = zahlen;
     this.breite = breite;
   }
 
-  getText_() { return String(this.getValue()).replace('.', ','); }
+  getText_() { return alsText(this.getValue()); }
 
   updateSize_(rand) {
     super.updateSize_(rand);
@@ -31,72 +33,51 @@ export class Zahlenfeld extends Blockly.FieldNumber {
     this.positionBorderRect_();
   }
 
-  // Auf welcher Zeile steht jedes Rad bei diesem Wert?
-  #stellung(wert) {
-    let rest = Math.round(wert * 10);
-    return this.raeder.map(({ mal, zahlen }) => {
-      const zahl = Math.min(zahlen.at(-1), Math.floor(rest / (mal * 10) + 1e-9));
-      rest -= Math.round(zahl * mal * 10);
-      return zahlen.indexOf(zahl);
-    });
-  }
-
   showEditor_() {
     const gruppe = Blockly.utils.idGenerator.genUid(); // einmal drehen = einmal Rückgängig
-    let stellung = this.#stellung(this.getValue());
+    // Eine krumme Zahl aus einem älteren Programm bekommt ihren Platz auf dem Rad.
+    const zahlen = [...new Set([...this.zahlen, this.getValue()])].sort((a, b) => a - b);
+    let mitte = zahlen.indexOf(this.getValue());
     let offen = true, haelt = false, uhr = 0;
-    const kasten = document.createElement('div');
-    kasten.className = 'raeder';
 
     const uebernimm = () => {
-      const summe = this.raeder.reduce((s, { mal, zahlen }, i) => s + zahlen[stellung[i]] * mal, 0);
-      const wert = Math.min(this.max_, Math.max(this.min_, Math.round(summe * 10) / 10));
       const vorher = Blockly.Events.getGroup();
       Blockly.Events.setGroup(gruppe);
-      this.setValue(wert);
+      this.setValue(zahlen[mitte]);
       Blockly.Events.setGroup(vorher);
     };
-    const drehe = (i, zeile, behavior = 'smooth') => spalten[i].scrollTo({ top: zeile * ZEILE, behavior });
-    const zeige = (i) => [...spalten[i].children].forEach((z, k) => z.classList.toggle('mitte', k === stellung[i]));
-    // Steht alles still, gilt die Zahl. War sie zu groß oder zu klein, dreht das Rad zurück.
-    const ruht = () => {
-      if (!offen || haelt) return;
-      uebernimm();
-      this.#stellung(this.getValue()).forEach((zeile, i) => { if (zeile !== stellung[i]) drehe(i, zeile); });
-    };
-    const warte = () => { clearTimeout(uhr); uhr = setTimeout(ruht, 110); };
-
-    const spalten = this.raeder.map(({ zahlen }, i) => {
-      const spalte = document.createElement('div');
-      spalte.className = 'rad';
-      spalte.append(...zahlen.map((zahl, k) => {
-        const zeile = document.createElement('div');
-        zeile.textContent = zahl;
-        zeile.addEventListener('click', () => drehe(i, k));
-        return zeile;
-      }));
-      spalte.addEventListener('scroll', () => {
-        if (!offen) return;
-        const zeile = Math.min(zahlen.length - 1, Math.max(0, Math.round(spalte.scrollTop / ZEILE)));
-        if (zeile !== stellung[i]) { stellung[i] = zeile; zeige(i); }
-        warte();
-      });
-      return spalte;
+    const rad = document.createElement('div');
+    rad.className = 'rad';
+    const drehe = (i, behavior = 'smooth') => rad.scrollTo({ top: i * ZEILE, behavior });
+    const zeige = () => [...rad.children].forEach((zeile, i) => zeile.classList.toggle('mitte', i === mitte));
+    rad.append(...zahlen.map((zahl, i) => {
+      const zeile = document.createElement('div');
+      zeile.textContent = alsText(zahl);
+      zeile.addEventListener('click', () => drehe(i));
+      return zeile;
+    }));
+    // Steht das Rad still, gilt die Zahl.
+    const warte = () => { clearTimeout(uhr); uhr = setTimeout(() => { if (offen && !haelt) uebernimm(); }, 110); };
+    rad.addEventListener('scroll', () => {
+      if (!offen) return;
+      const i = Math.min(zahlen.length - 1, Math.max(0, Math.round(rad.scrollTop / ZEILE)));
+      if (i !== mitte) { mitte = i; zeige(); }
+      warte();
     });
-    kasten.addEventListener('touchstart', () => { haelt = true; }, { passive: true });
-    for (const art of ['touchend', 'touchcancel']) kasten.addEventListener(art, (e) => { haelt = e.touches.length > 0; warte(); });
+    rad.addEventListener('touchstart', () => { haelt = true; }, { passive: true });
+    for (const art of ['touchend', 'touchcancel']) rad.addEventListener(art, (e) => { haelt = e.touches.length > 0; warte(); });
 
-    spalten.forEach((spalte, i) => {
-      if (i && this.komma) kasten.append(Object.assign(document.createElement('span'), { textContent: ',' }));
-      kasten.append(spalte);
-    });
-    Blockly.DropDownDiv.getContentDiv().replaceChildren(kasten);
-    Blockly.DropDownDiv.setColour('#ffffff', '#23282d');
+    const fenster = document.createElement('div');
+    fenster.className = 'radfenster';
+    fenster.append(rad);
+    Blockly.DropDownDiv.getContentDiv().replaceChildren(fenster);
+    Blockly.DropDownDiv.setColour('#ffffff', '#ffffff');
     Blockly.DropDownDiv.showPositionedByField(this, () => { // Wer mitten im Drehen zumacht, bekommt die Zahl in der Mitte.
       offen = false;
       clearTimeout(uhr);
       uebernimm();
     });
-    spalten.forEach((_, i) => { drehe(i, stellung[i], 'instant'); zeige(i); });
+    drehe(mitte, 'instant');
+    zeige();
   }
 }

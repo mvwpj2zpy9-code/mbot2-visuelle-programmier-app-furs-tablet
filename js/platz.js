@@ -1,8 +1,8 @@
-// Der Übungsplatz: ein Roboter von oben auf Asphalt, der seine Spur zeichnet.
+// Der Übungsplatz: ein Roboter von oben auf dem Spielteppich, der seine Spur zeichnet.
 // Alle Maße in Zentimetern, die Zeiten passen ungefähr zum echten mBot2.
 
 import { Gestoppt } from './fahrt.js';
-import { FELD } from './programm.js';
+import { teppich, roboter, massstab } from './teppich.js';
 
 const CM_PRO_S = 0.34; // je Umdrehung pro Minute
 const RADSTAND = 11.7;
@@ -79,77 +79,34 @@ export class Platz {
     }
     const mass = Math.min(b, h) / (2 * sicht.halb); // Bildpunkte pro cm
     s.setTransform(dichte, 0, 0, dichte, 0, 0);
-    s.fillStyle = '#4b5157';
+    s.fillStyle = '#8fd694';
     s.fillRect(0, 0, b, h);
     s.translate(b / 2, h / 2);
     s.scale(mass, mass);
     s.translate(-sicht.x, -sicht.y);
 
-    this.zeichneRaster(b / mass / 2, h / mass / 2);
+    const [bcm, hcm] = [b / mass / 2, h / mass / 2];
+    teppich(s, { x1: sicht.x - bcm, x2: sicht.x + bcm, y1: sicht.y - hcm, y2: sicht.y + hcm }, this.felder);
 
-    if (!this.felder) { // Startlinie
-      s.fillStyle = '#ffffff';
-      s.fillRect(-9, -1, 18, 2);
-    }
-
-    // Spur
-    s.strokeStyle = '#f7b500';
-    s.lineWidth = 2.2;
+    // Die Spur, mit weißem Rand: So bleibt sie auf jedem Untergrund gut zu sehen.
     s.lineJoin = 'round';
     s.lineCap = 'round';
-    s.beginPath();
-    this.spur.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
-    s.stroke();
-
-    this.zeichneRoboter();
-
-    if (this.felder) return; // Felder zählt man, da braucht es keinen Maßstab.
-    s.setTransform(dichte, 0, 0, dichte, 0, 0);
-    const laenge = (sicht.halb > 90 ? 50 : 20);
-    s.fillStyle = '#ffffff';
-    s.fillRect(14, h - 16, laenge * mass, 3);
-    s.fillRect(14, h - 21, 2, 8);
-    s.fillRect(12 + laenge * mass, h - 21, 2, 8);
-    s.font = '700 14px Barlow, sans-serif';
-    s.fillText(`${laenge} cm`, 14, h - 27);
-  }
-
-  zeichneRaster(halbB, halbH) {
-    const { stift: s, sicht } = this;
-    const weite = this.felder ? FELD : sicht.halb > 90 ? 50 : 20;
-    const rand = this.felder ? FELD / 2 : 0;
-    if (this.felder) { // Hier geht es los.
-      s.fillStyle = 'rgba(255,255,255,.3)';
-      s.fillRect(-rand, -rand, FELD, FELD);
+    for (const [farbe, breite] of [['#ffffff', 4.6], ['#ffd23f', 2.8]]) {
+      s.strokeStyle = farbe;
+      s.lineWidth = breite;
+      s.beginPath();
+      this.spur.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
+      s.stroke();
     }
-    s.strokeStyle = this.felder ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.13)';
-    s.lineWidth = sicht.halb / (this.felder ? 90 : 180);
-    s.beginPath();
-    for (let x = Math.ceil((sicht.x - halbB - rand) / weite) * weite + rand; x < sicht.x + halbB; x += weite) {
-      s.moveTo(x, sicht.y - halbH); s.lineTo(x, sicht.y + halbH);
-    }
-    for (let y = Math.ceil((sicht.y - halbH - rand) / weite) * weite + rand; y < sicht.y + halbH; y += weite) {
-      s.moveTo(sicht.x - halbB, y); s.lineTo(sicht.x + halbB, y);
-    }
-    s.stroke();
-  }
 
-  // Der mBot2 von oben: Räder, Fahrgestell, CyberPi, vorne die zwei "Augen".
-  zeichneRoboter() {
-    const { stift: s } = this;
-    const kasten = (x, y, b, h, r, farbe) => { s.fillStyle = farbe; s.beginPath(); s.roundRect(x, y, b, h, r); s.fill(); };
     s.save();
     s.translate(this.x, this.y);
     s.rotate((this.grad * Math.PI) / 180);
-    kasten(-7.6, -3.3, 2.6, 6.6, 1, '#16191c');
-    kasten(5, -3.3, 2.6, 6.6, 1, '#16191c');
-    kasten(-5, -9, 10, 15, 2, '#39b6cf');
-    kasten(-3.6, -3, 7.2, 7.6, 1.2, '#ffffff');
-    kasten(-2.5, -1.9, 5, 3.4, 0.5, '#16191c');
-    for (const x of [-2.4, 2.4]) {
-      s.fillStyle = '#ffffff'; s.beginPath(); s.arc(x, -8.6, 2, 0, 7); s.fill();
-      s.fillStyle = '#16191c'; s.beginPath(); s.arc(x, -9.1, 1, 0, 7); s.fill();
-    }
+    roboter(s);
     s.restore();
+
+    if (this.felder) return; // Felder zählt man, da braucht es keinen Maßstab.
+    s.setTransform(dichte, 0, 0, dichte, 0, 0);
+    massstab(s, h, sicht.halb > 90 ? 50 : 20, mass);
   }
 }

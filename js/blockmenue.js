@@ -6,8 +6,8 @@ import { kopfzeile } from './ansicht.js';
 const { Blockly } = globalThis;
 
 const BILD = {
-  kopieren: ['Block kopieren', 'M9 9h11v11H9zM15 9V4H4v11h5'],
-  loeschen: ['Block löschen', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'],
+  kopieren: ['Block kopieren', '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'],
+  loeschen: ['Block löschen', '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'],
 };
 
 // Die Kopie kommt gleich darunter, statt irgendwo auf der Fläche zu liegen.
@@ -31,12 +31,12 @@ export function blockmenue(flaeche, element) {
   leiste.setAttribute('aria-label', 'Block');
   const knopf = (art, tue) => {
     const k = document.createElement('button');
-    const [name, pfad] = BILD[art];
+    const [name, bild] = BILD[art];
     k.type = 'button';
     k.className = art;
     k.title = name;
     k.setAttribute('aria-label', name);
-    k.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pfad}"/></svg>`;
+    k.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${bild}</svg>`;
     k.addEventListener('click', () => { const b = block; schliesse(); tue(b); });
     leiste.append(k);
     return k;

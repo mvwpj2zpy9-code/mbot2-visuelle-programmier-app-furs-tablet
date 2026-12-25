@@ -3,8 +3,29 @@
 | Teil | Wofür | Lizenz |
 |---|---|---|
 | [Blockly](https://github.com/RaspberryPiFoundation/blockly) 13.5.1 (`vendor/blockly`) | Block-Editor | Apache-2.0, siehe `vendor/blockly/LICENSE` |
-| [Barlow](https://github.com/jpt/barlow) (`vendor/schrift`) | Schrift | SIL OFL 1.1, siehe `vendor/schrift/LICENSE` |
+| [Fredoka](https://github.com/hafontia/Fredoka-One) (`vendor/schrift`) | Schrift | SIL OFL 1.1, siehe `vendor/schrift/LICENSE` |
+| [Lucide](https://lucide.dev) | Symbole auf den Knöpfen in `index.html` und `js/blockmenue.js` | ISC, einige aus Feather unter MIT, Texte unten |
 | [mbot2-ble](https://github.com/Coletronix/mbot2-ble) von Coletronix | Vorlage für `js/protokoll.js` und das Laden in `js/roboter.js` | MIT, Text unten |
+
+## Lucide
+
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Einige Symbole stammen aus dem Projekt Feather, Copyright (c) 2013-present Cole Bemis, unter der MIT-Lizenz. Ihr Text ist derselbe wie unten bei mbot2-ble.
 
 ## mbot2-ble
 

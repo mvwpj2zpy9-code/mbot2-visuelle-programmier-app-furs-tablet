@@ -5,6 +5,7 @@ import * as P from '../js/protokoll.js';
 import { programmAus, pythonAus, kurzfassung, faehrt, zaehleSchritte } from '../js/programm.js';
 import { fahreProgramm, Gestoppt } from '../js/fahrt.js';
 import { Speicher } from '../js/speicher.js';
+import { spurVon, spurbild } from '../js/spurbild.js';
 
 const b = (type, fields = {}, drin, next) => ({ type, id: type, fields, ...(drin && { inputs: { DRIN: { block: drin } } }), ...(next && { next: { block: next } }) });
 const stand = (erster) => ({ blocks: { blocks: [b('fahre', { WOHIN: 'vor', CM: 99 }), { ...b('start'), next: { block: erster } }] } });
@@ -130,4 +131,14 @@ test('Versionen: nur bei Änderung, Zurückholen verliert nichts, voller Speiche
   assert.equal(wieder.programme.length, 1);
   const voll = new Speicher({ beispiel: quadrat, ablage: { getItem: () => null, setItem() { throw new Error('voll'); } } });
   assert.ok(voll.gehtNicht);
+});
+
+test('Spurbild: Quadrat schließt sich, „für immer“ hört irgendwann auf, ein leeres Programm geht auch', () => {
+  const spur = spurVon(programmAus(quadrat));
+  assert.equal(spur.length, 5);
+  assert.ok(Math.hypot(...spur.at(-1)) < 1e-9);
+  assert.deepEqual(spur[2].map(Math.round), [-30, -30]); // vor, dann links herum
+  const immer = b('immer', {}, b('wiederhole', { MAL: 99 }, b('wiederhole', { MAL: 99 }, b('fahre', { WOHIN: 'vor', CM: 100 }))));
+  assert.ok(spurVon(programmAus(stand(immer))).length <= 401);
+  for (const bild of [spurbild([]), spurbild(programmAus(stand(immer)))]) assert.doesNotMatch(bild, /NaN|Infinity|undefined/);
 });

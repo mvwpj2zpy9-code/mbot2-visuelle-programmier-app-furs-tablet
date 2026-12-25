@@ -9,9 +9,9 @@ Block-Programmierung für den Makeblock mBot2 auf dem iPad. Erste Version: fahre
 3. Roboter einschalten, andere Roboter-Apps schließen, **Roboter verbinden**. An der Stelle steht dann der Zustand; ein Tipp darauf zeigt den Akku und **Trennen**.
 4. Erst jetzt gibt es **Roboter los!** (fährt live, statt der Probefahrt) und **Hochladen**. Hochgeladen startet das Programm am Roboter mit A und hält mit B.
 
-Oben links: neues Programm (Blatt) und Programm öffnen (Ordner), gespeichert wird von selbst. Ein Tipp auf den Programmnamen klappt **Umbenennen**, **Frühere Versionen** und **Löschen** auf. Der Übungsplatz erscheint für die Probefahrt von selbst und verschwindet beim Weiterbauen.
+Oben links: neues Programm (Blatt) und Programm öffnen (Ordner), gespeichert wird von selbst. Beim Öffnen zeigt jedes Programm seine Spur als Bild. Ein Tipp auf den Programmnamen klappt **Umbenennen**, **Frühere Versionen** und **Löschen** auf. Der Übungsplatz erscheint für die Probefahrt von selbst und verschwindet beim Weiterbauen.
 
-Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Sonst ist dann nur noch **Stopp** zu sehen, er liegt über den Blöcken. Ein neues Programm gibt es mit **Wörtern** oder mit **Bildern**: Pfeile, ein kleines Wort darunter, Felder statt Zentimeter (ein Feld sind 20 cm) und Vierteldrehungen statt Grad. Zwei Finger verschieben und zoomen die Blöcke. Zahlen stellt man an einem Rad ein. Ein Tipp auf einen Block zeigt Kopieren und Löschen.
+Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Sonst ist dann nur noch **Stopp** zu sehen, er liegt über den Blöcken. Ein neues Programm gibt es mit **Wörtern** oder mit **Bildern**: Pfeile, ein kleines Wort darunter, Felder statt Zentimeter (ein Feld sind 20 cm) und Vierteldrehungen statt Grad. Zwei Finger verschieben und zoomen die Blöcke. Zahlen stellt man an einem Rad ein, kleine einzeln, große in Fünferschritten (37 cm sind 35 und noch 2). Ein Tipp auf einen Block zeigt Kopieren und Löschen.
 
 ## Aufbau
 
@@ -19,12 +19,14 @@ Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bil
 |---|---|
 | `js/bloecke.js` | die Blöcke und der Editor |
 | `js/bildfeld.js` | die Bilder auf den Bilderblöcken |
-| `js/zahlenrad.js` | Zahlen einstellen durch Drehen, wie am Datum im Kalender |
+| `js/zahlenrad.js` | Zahlen einstellen durch Drehen an einem Rad, wie am Datum im Kalender |
 | `js/blockmenue.js` | Kopieren und Löschen nach Tipp auf einen Block |
 | `js/ansicht.js` | Ausschnitt und Größe der Blöcke, Zwei-Finger-Bedienung |
 | `js/programm.js` | Blöcke → Schritte → Python für den Roboter |
 | `js/fahrt.js` | führt die Schritte live aus |
-| `js/platz.js` | der gezeichnete Übungsplatz |
+| `js/platz.js` | der Übungsplatz: bewegt den Roboter und zeichnet seine Spur |
+| `js/teppich.js` | malt den Spielteppich darunter und den Roboter von oben |
+| `js/spurbild.js` | kleines Bild der Spur für „Programm öffnen“ |
 | `js/roboter.js`, `js/protokoll.js` | Bluetooth |
 | `js/speicher.js` | Programme und frühere Versionen |
 

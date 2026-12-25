@@ -1,16 +1,22 @@
-/* Farben und Formen vom Verkehrsübungsplatz: Ortsschild, Stoppschild, Asphalt. */
-@font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(vendor/schrift/barlow-latin-500-normal.woff2) format('woff2'); }
-@font-face { font-family: Barlow; font-weight: 700; font-display: swap; src: url(vendor/schrift/barlow-latin-700-normal.woff2) format('woff2'); }
+/* Farben und Formen vom Spielteppich: helles Grün, bunte Blöcke, alles rund.
+   Es gibt keine Leisten. Knöpfe, Blockauswahl und Übungsplatz liegen als weiße
+   Inseln auf der Fläche. */
+@font-face { font-family: Fredoka; font-weight: 500; font-display: swap; src: url(vendor/schrift/fredoka-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: Fredoka; font-weight: 600; font-display: swap; src: url(vendor/schrift/fredoka-latin-600-normal.woff2) format('woff2'); }
 
 :root {
-  --blau: #005b8c;
-  --gelb: #f7b500;
-  --rot: #bb1e10;
-  --gruen: #008351;
-  --ampel: #3ddc84;
-  --asphalt: #4b5157;
-  --schwarz: #16191c;
-  --kasten: #dfe5e8;
+  --grund: #eef6ee;
+  --karte: #fff;
+  --tinte: #17332d;
+  --leise: #4d6862;
+  --linie: #dbe8dc;
+  --wahl: #d9f2e0;
+  --gelb: #ffd23f;
+  --ampel: #4fd07b;
+  --rot: #d92d20;
+  --wiese: #8fd694;
+  --rand: 10px; /* so weit bleibt alles vom Bildschirmrand weg */
+  --schatten: 0 1px 2px rgba(23, 51, 45, .1), 0 6px 18px rgba(23, 51, 45, .1);
   color-scheme: light;
 }
 
@@ -21,89 +27,77 @@ html, body { height: 100%; margin: 0; }
 body {
   display: flex;
   flex-direction: column;
-  background: var(--blau);
-  color: var(--schwarz);
-  font: 500 17px/1.4 Barlow, sans-serif;
+  background: var(--grund);
+  color: var(--tinte);
+  font: 500 17px/1.4 Fredoka, sans-serif;
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
   -webkit-text-size-adjust: 100%;
   touch-action: manipulation;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: rgba(23, 51, 45, .12);
 }
+b, strong { font-weight: 600; }
 
 button {
   min-height: 48px;
-  padding: 0 18px;
+  padding: 0 20px;
   border: 0;
-  border-radius: 8px;
-  background: var(--blau);
-  color: #fff;
-  font: 700 17px/1.2 Barlow, sans-serif;
+  border-radius: 999px;
+  background: var(--wahl);
+  color: var(--tinte);
+  font: 600 18px/1.2 Fredoka, sans-serif;
   cursor: pointer;
 }
 button:disabled { opacity: .45; cursor: default; }
-:focus-visible { outline: 3px solid var(--gelb); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--tinte); outline-offset: 2px; }
 
-/* --- Kopfzeile: nur beim Bauen --- */
+/* --- Kopf: schwebende Knöpfe, nur beim Bauen --- */
 header {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: calc(6px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left));
-  color: #fff;
+  padding: calc(8px + env(safe-area-inset-top)) calc(var(--rand) + env(safe-area-inset-right)) 6px calc(var(--rand) + env(safe-area-inset-left));
 }
 .unterwegs header { display: none; }
 .unterwegs main { padding-top: env(safe-area-inset-top); }
-header button { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
-.gruppe { flex: none; display: flex; align-items: center; gap: 2px; }
+header button { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; white-space: nowrap; }
+.gruppe { flex: none; display: flex; align-items: center; }
+#ortsschild, .gruppe:not(.rechts), #verbinden, #zustand, #laden { background: var(--karte); border-radius: 999px; box-shadow: var(--schatten); }
+.gruppe:not(.rechts) { padding: 0 6px; }
 .rechts { margin-left: auto; gap: 12px; }
-.leise { background: transparent; border: 2px solid currentColor; padding: 0 14px; }
-dialog .leise { color: var(--blau); }
-#verbinden { background: #fff; color: var(--blau); }
-#zustand { gap: 9px; padding: 0 6px; background: transparent; }
+#zustand { gap: 9px; padding: 0 12px 0 18px; }
 #zustand:disabled { opacity: 1; }
 /* Lämpchen: gelb = Moment, grün = verbunden */
-#zustand i { flex: none; width: 16px; height: 16px; border: 2px solid #fff; border-radius: 50%; background: #7d8a92; }
+#zustand i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: #7d8a92; }
 #zustand[data-zustand=bereit] i { background: var(--ampel); }
 #zustand[data-zustand=laedt] i, #zustand.schwach i { background: var(--gelb); }
 #zustand:disabled .auf { display: none; }
+#zustand:disabled { padding-right: 18px; }
+#laden { padding: 0 20px 0 16px; }
 /* Nur Knöpfe: Die Blockfläche besteht selbst aus svg-Elementen. */
-button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 /* Der kleine Pfeil heißt überall: Hier klappt etwas auf. */
 button .auf { flex: none; width: 20px; height: 20px; }
-/* Klassische Werkzeuge: ohne Rahmen, dafür mit genug Platz für den Finger */
-.symbol { width: 46px; padding: 0; background: transparent; }
+.symbol { width: 48px; padding: 0; background: transparent; }
+.symbol:disabled { opacity: .35; }
 /* Gelb wie die Spur am Bildschirm, Ampelgrün für die echte Fahrt */
-#probefahrt { background: var(--gelb); color: var(--schwarz); }
-#los { background: var(--ampel); color: var(--schwarz); }
+#probefahrt, #los { padding: 0 26px 0 20px; font-size: 20px; box-shadow: var(--schatten); }
+#probefahrt { background: var(--gelb); }
+#los { background: var(--ampel); }
 #probefahrt svg, #los svg { width: 20px; height: 20px; fill: currentColor; }
 
-/* Ortsschild: gelbe Tafel, schwarzer Rand mit etwas Abstand zur Kante */
-#ortsschild {
-  flex: 0 1 auto;
-  min-height: 52px;
-  padding: 4px;
-  background: var(--gelb);
-  color: var(--schwarz);
-  font-size: 24px;
-}
-#ortsschild span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px 7px 20px;
-  border: 2.5px solid var(--schwarz);
-  border-radius: 5px;
-}
+#ortsschild { flex: 0 1 auto; padding: 0; font-size: 22px; }
+#ortsschild span { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 22px; }
 #name { overflow: hidden; text-overflow: ellipsis; }
 #ortsschild:disabled { opacity: 1; }
 
 /* --- Arbeitsfläche --- */
 main { flex: 1; display: grid; grid-template: "bloecke platz" minmax(0, 1fr) / minmax(0, 1fr) auto; min-height: 0; }
-#bloecke { grid-area: bloecke; position: relative; background: #fff; touch-action: none; }
+#bloecke { grid-area: bloecke; position: relative; background: var(--grund); touch-action: none; }
 /* Erst wenn man sich vom Anfang entfernt hat, braucht man den Weg zurück. */
-#zum-start { position: absolute; z-index: 30; right: 20px; bottom: 20px; display: grid; place-items: center; width: 48px; padding: 0; background: #fff; color: var(--asphalt); border: 2px solid currentColor; }
+#zum-start { position: absolute; z-index: 30; right: 20px; bottom: 20px; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; background: var(--karte); box-shadow: var(--schatten); }
 .unterwegs #zum-start, .zieht #zum-start, .blocklyTrash { visibility: hidden; }
 .zieht .blocklyTrash { visibility: visible; }
 /* Scrollbalken wie auf dem iPad üblich: nur, während sich etwas bewegt. */
@@ -111,13 +105,21 @@ main { flex: 1; display: grid; grid-template: "bloecke platz" minmax(0, 1fr) / m
 .rollt .blocklyMainWorkspaceScrollbar { opacity: 1; }
 /* Papierkorb: gut zu sehen, nicht nur zu ahnen */
 .blocklyTrash > image, .blocklyTrash > .blocklyTrashLid { opacity: 1 !important; }
-.blocklyTrash { filter: brightness(.75); }
+.blocklyTrash { filter: brightness(.6); }
+.blocklyMainBackground { stroke: none !important; }
+/* Die Blockauswahl ist eine Karte: Rundum ist etwas abgeschnitten, innen bleibt Rand. */
+.blocklyFlyout { clip-path: inset(0 1px var(--rand) var(--rand) round 24px); }
+
 /* Der Übungsplatz schiebt sich nur für die Probefahrt daneben. */
-#uebungsplatz { grid-area: platz; position: relative; width: clamp(260px, 30vw, 400px); min-height: 0; background: var(--asphalt); overflow: hidden; }
-.unterwegs #uebungsplatz { width: clamp(280px, 45vw, 620px); }
+#uebungsplatz {
+  grid-area: platz; position: relative; width: clamp(260px, 30vw, 400px); min-height: 0;
+  margin: 0 calc(var(--rand) + env(safe-area-inset-right)) var(--rand) 0;
+  border-radius: 28px; background: var(--wiese); overflow: hidden;
+}
+.unterwegs #uebungsplatz { width: clamp(280px, 45vw, 620px); margin-top: var(--rand); }
 #uebungsplatz[hidden] { display: none; }
 #platz { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#platz-zu { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 48px; padding: 0; background: rgba(22, 25, 28, .75); color: #fff; }
+#platz-zu { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 48px; padding: 0; background: var(--karte); box-shadow: var(--schatten); }
 #platz-zu[hidden] { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   #uebungsplatz { animation: platz-auf .25s ease-out; }
@@ -128,147 +130,166 @@ main { flex: 1; display: grid; grid-template: "bloecke platz" minmax(0, 1fr) / m
 #darueber {
   grid-area: bloecke; align-self: end; z-index: 40;
   display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
-  padding: 0 calc(20px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) 292px; /* rechts neben der Blockauswahl */
+  padding: 0 calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) 326px; /* rechts neben der Blockauswahl */
   pointer-events: none;
 }
-.bilder #darueber { padding-left: 206px; }
+.bilder #darueber { padding-left: 214px; }
 .unterwegs #darueber { padding-left: 16px; }
-#ansage { max-width: 400px; padding: 14px 18px; border-radius: 10px; background: #363b40; color: #fff; pointer-events: auto; transition: opacity .2s; }
+/* Der Roboter sagt etwas. */
+#ansage {
+  max-width: 420px; min-height: 66px; padding: 14px 22px 14px 66px; border-radius: 22px;
+  display: flex; flex-direction: column; justify-content: center;
+  background: var(--karte) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="5" y="9" width="30" height="25" rx="8" fill="%233fc4dc"/><rect x="10" y="15" width="20" height="13" rx="4" fill="%23141b33"/><circle cx="16" cy="20" r="1.8" fill="%237dfac0"/><circle cx="24" cy="20" r="1.8" fill="%237dfac0"/><path d="M16 24q4 2.5 8 0" stroke="%237dfac0" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M20 9V5" stroke="%233fc4dc" stroke-width="3" stroke-linecap="round"/></svg>') 16px center / 38px no-repeat;
+  box-shadow: var(--schatten); pointer-events: auto; transition: opacity .2s;
+}
 #ansage.still { opacity: 0; pointer-events: none; }
-#ansage.fehler { font-weight: 700; color: #ffd35c; }
+#ansage.fehler { font-weight: 600; color: var(--rot); }
 #meldung { margin: 0; line-height: 1.3; }
 
-/* Ein richtiges Stoppschild */
+/* Ein Stoppschild mit runden Ecken */
 #stopp {
-  flex: none; width: 132px; height: 132px; margin-left: auto; padding: 4px; pointer-events: auto;
-  border-radius: 0;
-  background: #fff;
-  clip-path: polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%);
+  flex: none; width: 140px; height: 140px; margin-left: auto; padding: 0; border-radius: 40px; pointer-events: auto;
+  background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M34 9h32l25 25v32L66 91H34L9 66V34z" fill="%23fff" stroke="%23fff" stroke-width="16" stroke-linejoin="round"/><path d="M35 13h30l22 22v30L65 87H35L13 65V35z" fill="%23d92d20" stroke="%23d92d20" stroke-width="12" stroke-linejoin="round"/></svg>') center / contain no-repeat;
+  filter: drop-shadow(0 6px 10px rgba(20, 20, 40, .25));
+  color: #fff; font-size: 28px;
 }
-#stopp span {
-  display: grid; place-items: center; width: 100%; height: 100%;
-  background: var(--rot);
-  clip-path: inherit;
-  font-size: 27px;
-}
-#stopp:focus-visible span { background: #7d0f05; }
 
-progress { display: block; width: 100%; height: 14px; margin-top: 10px; border: 0; border-radius: 7px; overflow: hidden; background: #fff; accent-color: var(--gelb); }
-progress::-webkit-progress-bar { background: #fff; }
+progress { display: block; width: 100%; height: 14px; margin-top: 10px; border: 0; border-radius: 7px; overflow: hidden; background: var(--linie); accent-color: var(--gelb); }
+progress::-webkit-progress-bar { background: var(--linie); }
 progress::-webkit-progress-value { background: var(--gelb); }
 
+/* --- Blöcke: helle Farben, dunkle Schrift, weißer Rand wie bei Aufklebern --- */
+.injectionDiv .blocklyText.blocklyText { fill: var(--tinte) !important; } /* Blockly malt manche Texte sonst weiß */
+.injectionDiv .blocklyPath { stroke: #fff; stroke-width: 2.5; }
+.injectionDiv .blocklyFieldRect { stroke: none !important; }
+.injectionDiv .blocklyNumberField .blocklyFieldRect { fill: #fff !important; }
+.injectionDiv .blocklyFieldRect.blocklyDropdownRect { fill: rgba(255, 255, 255, .42) !important; }
+.injectionDiv .blocklyText ~ image { filter: brightness(0); opacity: .75; } /* der kleine Pfeil */
+/* Bilderblöcke: Bild, darunter klein das Wort */
+.injectionDiv .bild { fill: none; stroke: var(--tinte); stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; }
+.injectionDiv .wort { font: 600 15px Fredoka, sans-serif !important; text-anchor: middle; dominant-baseline: auto; }
 /* Der Block, der gerade läuft */
-.laeuft > .blocklyPath { stroke: var(--gelb) !important; stroke-width: 6px; }
+.injectionDiv .laeuft > .blocklyPath { stroke: var(--tinte) !important; stroke-width: 5px; }
 
-/* In welcher Runde die Schleife ist: gelbe Tafel wie das Ortsschild */
+/* In welcher Runde die Schleife ist */
 .runde { pointer-events: none; }
-.runde rect { fill: var(--gelb); stroke: var(--schwarz); stroke-width: 2.5; }
-.runde text { fill: var(--schwarz); font: 700 21px Barlow, sans-serif; }
+.runde rect { fill: var(--gelb); }
+.runde text { fill: var(--tinte); font: 600 19px Fredoka, sans-serif; }
 @media (prefers-reduced-motion: no-preference) {
   .runde .neu { transform-origin: 0 0; animation: neue-runde .25s ease-out; }
   @keyframes neue-runde { from { transform: scale(1.25); } }
 }
 
 /* --- Auswahl am Block --- */
-.blocklyDropDownDiv .blocklyMenuItem { display: flex; align-items: center; min-height: 48px; min-width: 150px; padding: 0 20px 0 44px; font: 700 19px Barlow, sans-serif; }
-.blocklyDropDownDiv .blocklyMenuItemCheckbox { margin-left: -28px !important; margin-right: 12px; filter: invert(1); }
-
-/* --- Bilderblöcke: Bild, darunter klein das Wort --- */
-.injectionDiv .bild { fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
-.injectionDiv .wort { fill: #fff !important; font: 700 15px Barlow, sans-serif !important; text-anchor: middle; dominant-baseline: auto; }
+/* Blockly gibt ihr die Farbe des Blocks. Dunkle Schrift auf Weiß liest sich besser. */
+.blocklyDropDownDiv { border: 0 !important; border-radius: 22px !important; background: var(--karte) !important; box-shadow: var(--schatten), 0 0 0 1px var(--linie) !important; }
+.blocklyDropDownDiv .blocklyMenuItem { display: flex; align-items: center; min-height: 48px; min-width: 150px; padding: 0 20px 0 14px; border-radius: 14px; font: 600 19px Fredoka, sans-serif; }
+.blocklyDropDownDiv .blocklyMenuItemContent { position: relative; padding-left: 30px; color: var(--tinte) !important; }
+.blocklyDropDownDiv .blocklyMenuItemHighlight { background: var(--wahl) !important; }
+.blocklyDropDownArrow { background: var(--karte) !important; border-color: var(--linie) !important; }
+.blocklyDropDownDiv .blocklyMenuItemCheckbox { position: absolute; left: 2px; top: 50%; margin: 0 !important; transform: translateY(-50%); filter: brightness(0); }
 
 /* --- Zahlenrad am Block --- */
 .blocklyDropDownContent { max-height: none !important; overflow: visible !important; }
 .blocklyDropDownDiv:focus-visible { outline: none; }
-.raeder { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; font: 700 27px/46px Barlow, sans-serif; }
+.radfenster { position: relative; padding: 0 8px; }
 /* Das Fenster in der Mitte: Diese Zahl gilt. */
-.raeder::before { content: ''; position: absolute; inset: 92px 0; background: var(--gelb); border: 2.5px solid var(--schwarz); border-radius: 8px; }
-.raeder span { position: relative; }
+.radfenster::before { content: ''; position: absolute; inset: 92px 0; background: var(--gelb); border-radius: 14px; }
 .rad {
-  position: relative; width: 76px; height: 230px; padding: 92px 0; overflow: hidden auto;
+  position: relative; width: 92px; height: 230px; padding: 92px 0; overflow: hidden auto; font: 600 27px/46px Fredoka, sans-serif;
   scroll-snap-type: y mandatory; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none;
   -webkit-mask: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask: linear-gradient(transparent, #000 32%, #000 68%, transparent);
 }
 .rad::-webkit-scrollbar { display: none; }
-.rad div { height: 46px; scroll-snap-align: center; text-align: center; color: #5a646b; cursor: pointer; }
-.rad .mitte { color: var(--schwarz); }
+.rad div { height: 46px; scroll-snap-align: center; text-align: center; color: var(--leise); cursor: pointer; }
+.rad .mitte { color: var(--tinte); }
 
 /* --- Symbole am Block --- */
-#blockmenue { position: absolute; z-index: 35; display: flex; padding: 4px; border-radius: 12px; background: #363b40; }
+#blockmenue { position: absolute; z-index: 35; display: flex; padding: 4px; border-radius: 18px; background: var(--karte); box-shadow: var(--schatten), 0 0 0 1px var(--linie); }
 #blockmenue button { width: 52px; padding: 0; display: grid; place-items: center; background: transparent; }
-#blockmenue .loeschen { color: #ffb4a8; }
+#blockmenue .loeschen { color: var(--rot); }
 
 /* --- Fenster --- */
 dialog {
   width: min(860px, 94vw);
   max-height: 88vh;
-  padding: 22px;
+  padding: 26px;
   border: 0;
-  border-radius: 14px;
-  color: var(--schwarz);
+  border-radius: 28px;
+  background: var(--karte);
+  color: var(--tinte);
+  box-shadow: 0 24px 60px rgba(10, 20, 40, .28);
   overflow: auto;
 }
-dialog::backdrop { background: rgba(22, 25, 28, .6); }
-h2 { margin: 0; font-size: 27px; line-height: 1.15; }
-h3 { margin: 22px 0 6px; font-size: 19px; }
+dialog::backdrop { background: rgba(20, 36, 50, .38); }
+h2 { margin: 0; font-size: 28px; font-weight: 600; line-height: 1.15; }
 .kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
 dialog ul { list-style: none; margin: 12px 0 0; padding: 0; }
-dialog li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #c4ccd0; }
-dialog li > :first-child { flex: 1; }
-#liste li { padding: 4px 0; }
-#liste button { padding: 8px 14px; text-align: left; background: transparent; color: var(--schwarz); font-size: 19px; }
-#liste button[aria-current] { background: var(--gelb); }
-#liste small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; }
+/* Programme: Man erkennt sie an ihrer Spur, auch ohne zu lesen. */
+#liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+#liste button { width: 100%; padding: 12px 12px 14px; border-radius: 22px; background: var(--grund); font-size: 19px; text-align: left; }
+#liste button[aria-current] { background: var(--wahl); box-shadow: inset 0 0 0 3px var(--tinte); }
+#liste b, #liste small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#liste b { margin-top: 10px; }
+#liste small { font-size: 15px; font-weight: 500; color: var(--leise); }
+button .spurbild { display: block; width: 100%; height: auto; aspect-ratio: 1.35; border-radius: 14px; background: var(--wiese); stroke: var(--gelb); stroke-width: 7; }
+.spurbild .rand { stroke: #fff; stroke-width: 12; }
+.spurbild circle { fill: var(--tinte); stroke: #fff; stroke-width: 3; }
+#versionen li { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px 12px 12px 18px; border-radius: 22px; background: var(--grund); }
+#versionen li > :first-child { flex: 1; }
 #versionen strong { display: block; }
-label { display: block; font-weight: 700; margin-bottom: 4px; }
+#versionen button { flex: none; background: var(--karte); }
+label { display: block; font-weight: 600; margin-bottom: 4px; }
 input {
-  width: 100%; min-height: 48px; padding: 0 12px;
-  border: 2px solid var(--schwarz); border-radius: 8px;
-  font: 700 19px Barlow, sans-serif; color: inherit; background: #fff;
+  width: 100%; min-height: 48px; padding: 0 16px;
+  border: 2px solid var(--leise); border-radius: 16px;
+  font: 600 19px Fredoka, sans-serif; color: inherit; background: #fff;
   -webkit-user-select: text; user-select: text;
 }
+input:focus { border-color: var(--tinte); outline: none; }
 /* Klappt unter seinem Knopf auf, app.js setzt die Stelle. */
-.karte { width: 280px; padding: 16px; }
-.karte::backdrop { background: rgba(22, 25, 28, .25); }
+.karte { width: 280px; padding: 18px; border-radius: 24px; }
+.karte::backdrop { background: rgba(20, 36, 50, .12); }
 .karte p { margin: 0 0 14px; }
 .karte button { width: 100%; }
 .karte button + button, .karte input + button { margin-top: 10px; }
 #neukarte { display: none; width: max-content; gap: 10px; padding: 12px; }
 #neukarte[open] { display: flex; }
-#neukarte button { display: grid; place-items: center; align-content: center; gap: 4px; width: 118px; height: 112px; margin: 0; font-size: 19px; }
+#neukarte button { display: grid; place-items: center; align-content: center; gap: 4px; width: 132px; height: 124px; margin: 0; border-radius: 18px; font-size: 19px; }
 #neukarte svg { width: 52px; height: 52px; }
 #programmkarte:has(#aktionen:not([hidden])) { width: max-content; padding: 6px; }
 #aktionen { display: flex; }
-#aktionen button { display: grid; place-items: center; width: 60px; min-height: 52px; margin: 0; padding: 0; background: transparent; color: var(--schwarz); }
+#aktionen button { display: grid; place-items: center; width: 60px; min-height: 52px; margin: 0; padding: 0; background: transparent; }
 #aktionen #loeschen { color: var(--rot); }
-#loeschen-ja { background: var(--rot); }
+#loeschen-ja { background: var(--rot); color: #fff; }
 #hilfe { width: min(560px, 94vw); }
 #hilfe ol { padding-left: 1.3em; }
-#hilfe li { display: list-item; border: 0; padding: 5px 0; }
-summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
-pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 10px; background: var(--kasten); font-size: 13px; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+#hilfe li { padding: 5px 0; }
+#hilfe-zu { background: var(--ampel); }
+summary { min-height: 44px; padding-top: 10px; cursor: pointer; color: var(--leise); }
+pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 12px; border-radius: 14px; background: var(--grund); font-size: 13px; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
 
 /* --- iPad hochkant und Handy --- */
 @media (max-width: 900px) {
   main { grid-template: "bloecke" minmax(0, 1fr) "platz" auto / minmax(0, 1fr); }
-  #uebungsplatz { width: auto; height: 30vh; }
-  .unterwegs #uebungsplatz { width: auto; height: 40vh; }
+  #uebungsplatz { width: auto; height: 30vh; margin: 0 var(--rand) var(--rand); }
+  .unterwegs #uebungsplatz { width: auto; height: 40vh; margin-top: 0; }
   header, .rechts { gap: 8px; }
+  .gruppe:not(.rechts) { padding: 0 2px; }
   .symbol { width: 44px; }
-  .rechts button { padding: 0 14px; }
+  .rechts button, #zustand, #laden, #probefahrt, #los { padding: 0 14px; font-size: 17px; }
   #laden svg { display: none; }
-  #ortsschild { font-size: 21px; }
-  #ortsschild span { padding-left: 14px; padding-right: 8px; }
+  #ortsschild { font-size: 19px; }
+  #ortsschild span { gap: 4px; padding: 0 8px 0 16px; }
 }
 @media (max-width: 600px) {
   header { flex-wrap: wrap; }
+  header button { min-height: 48px; }
   .rechts { margin-left: 0; }
-  #ortsschild { max-width: calc(100% - 196px); } /* daneben: die vier Werkzeuge */
-  .rechts button { padding: 0 10px; }
+  #ortsschild { max-width: calc(100% - 200px); } /* daneben: die vier Werkzeuge */
+  .rechts button, #zustand, #laden, #probefahrt, #los { padding: 0 12px; font-size: 16px; }
   #probefahrt svg, #los svg, #zustand .auf { display: none; }
-  #darueber { padding: 0 12px 12px 12px; }
-  .unterwegs #darueber { padding-left: 12px; }
-  #ansage { max-width: 230px; padding: 10px 12px; font-size: 15px; }
-  #stopp { width: 100px; height: 100px; }
-  #stopp span { font-size: 23px; }
+  #darueber, .bilder #darueber { padding: 0 12px 16px 12px; }
+  #ansage { max-width: 250px; min-height: 0; padding: 10px 14px 10px 50px; background-position: 10px center; background-size: 32px; font-size: 15px; }
+  #stopp { width: 108px; height: 108px; font-size: 23px; }
 }
