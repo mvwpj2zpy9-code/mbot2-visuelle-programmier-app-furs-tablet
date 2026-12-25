@@ -55,16 +55,39 @@ function falscherRoboter(art) {
       const kann = code.match(/^"(\w+)" in /);
       if (kann) { antwort(R.kann?.includes(kann[1]) ? 'True' : 'False'); return; }
       if (code === `${app}.get("fehler")`) { antwort('"RuntimeError(\'maximum recursion depth exceeded\',)"'); return; }
-      if (code === `${app}.get("stumm")`) { antwort('False'); return; }
-      const piept = code.match(/^__import__\("sys"\)\.modules\["app"\]\["piepse"\]\((0(,True)?)\)$/);
-      if (piept && R.kann?.includes('piepse')) { macht(`piepse(${piept[1]})`, 50); return; }
-      // Er sucht, bis der Test R.findet setzt: true, false oder null (ein Sensor fehlt) oder bis Stopp kommt.
-      const sucht = code.match(/^__import__\("sys"\)\.modules\["app"\]\["(fahre_bis|drehe_bis|folge)"\](\((?:"\w+",\d+,\d+|-?1|3000)),cyberpi(,True)?\)$/);
-      if (sucht && R.kann?.includes(sucht[1])) {
-        R.befehle.push(`${sucht[1]}${sucht[2]}${sucht[3] ?? ''})`);
+      // Helfer für js/schleife.js merkt er sich am Modul mbot2.
+      const merkt = [...code.matchAll(/setattr\(mbot2,"(\w+)",/g)].map((m) => m[1]);
+      if (merkt.length && /^\[?setattr\(/.test(code)) {
+        if (merkt[0] === 'halt' && code.endsWith(',1)')) { if (art !== 'stur') R.halt = true; return; } // „stur“ hört beim Fahren auf nichts.
+        for (const name of merkt) R.helfer = { ...R.helfer, [name]: code };
+        antwort('None'); return;
+      }
+      if (code.startsWith('sum([mbot2.f_f()')) { setTimeout(() => antwort(0), 100); return; }
+      if (code.startsWith('(setattr(mbot2,"f_p",-1),next(')) { macht('piepse(0)', 50); return; }
+      const schleife = code.match(/^\(next\(i for m in\[mbot2\]for i in range\((\d+)\)(.*) or i>\d+\),mbot2\.EM_stop\("ALL"\)\)\[0\]$/);
+      if (schleife) {
+        if (art === 'dumm') return;
+        const runden = Number(schleife[1]), was = schleife[2], um = performance.now(), jede = 8;
+        const zahl = (muster, wo = was) => Number(wo.match(muster)[1]), piept = was.includes('m.f_b') ? ',True' : '';
+        const probe = was.endsWith(' or x<0');
+        if (probe) R.geuebt = (R.geuebt ?? 0) + 1;
+        else if (was.includes('m.f_d(')) R.befehle.push(`folge(${piept.slice(1)})`);
+        else if (was.includes('m.f_n(')) R.befehle.push(`drehe_bis(${zahl(/drive_speed\((-?\d+),/) / 20})`);
+        else {
+          const tempo = zahl(/drive_speed\((\d+),-/), nah = was.match(/if m\.halt or x<([\d.]+) /)?.[1];
+          const farbe = R.helfer?.f_f?.match(/count\("(\w+)"\)|(count,)/);
+          R.befehle.push(`fahre_bis("${nah ? 'wall' : farbe[1] ?? 'color'}",${tempo}${nah ? `,${Math.round(nah - 0.034 * tempo)}` : ''}${piept})`);
+        }
         R.halt = false;
+        // Er sucht, bis der Test R.findet setzt: true, false oder null (ein Sensor fehlt) oder bis Stopp kommt.
         const hin = () => {
-          if (R.halt || R.findet !== undefined) { antwort({ true: 'True', null: 'None' }[R.halt ? false : R.findet] ?? 'False'); delete R.findet; } else setTimeout(hin, 20);
+          const runde = Math.floor((performance.now() - um) / jede);
+          if (R.halt) antwort(Math.min(runde, runden - 2));
+          else if (probe && runde >= runden) antwort(runden - 1);
+          else if (!probe && R.findet !== undefined) {
+            if (R.findet === null) { sag([0x28, b[1], b[2], b[3], 22, 0, ...new TextEncoder().encode('{"err":"RuntimeError"}')]); R.taub = true; } else antwort(R.findet ? 5 : runden - 1);
+            delete R.findet;
+          } else setTimeout(hin, 20);
         };
         hin();
         return;
@@ -87,7 +110,7 @@ function falscherRoboter(art) {
       if (code.startsWith('cyberpi.audio.play_until(')) { macht(code, 400); return; }
       if (code.startsWith('cyberpi.audio.play_tone(')) { macht(code, 50); return; }
       if (code.startsWith('cyberpi.ultrasonic2.play(')) { macht(code, 400); return; }
-      if (code === 'cyberpi.ultrasonic2.get(1)') { antwort((typeof R.cm === 'function' ? R.cm() : R.cm) ?? 300); return; }
+      if (code === 'cyberpi.ultrasonic2.get(1)' || code === 'mbot2.f_x()') { antwort((typeof R.cm === 'function' ? R.cm() : R.cm) ?? 300); return; }
       if (code.includes('is_press')) { antwort(Boolean(R.joystick)); return; }
       if (code === 'cyberpi.get_loudness("maximum")') { R.gemessen = (R.gemessen ?? 0) + 1; antwort(R.laut ?? 3); return; }
       const horcht = R.kann?.includes('horche') && code.match(/\["app"\]\["horche"\]\((\d), (\d+), (None|\d+)\)$/);
@@ -104,7 +127,7 @@ function falscherRoboter(art) {
         return;
       }
       if (code.includes('machine.reset')) { neustart(); return; }
-      if (code.startsWith('mbot2.EM_stop')) { if (++R.gestoppt === 2) R.gestopptUm = performance.now(); return; }
+      if (code.startsWith('mbot2.EM_stop')) { if (b[2] | b[3]) { antwort('None'); return; } if (++R.gestoppt === 2) R.gestopptUm = performance.now(); return; }
       const fahrt = code.match(/^mbot2\.(straight|turn)\((-?\d+),(\d+)\)$/);
       if (fahrt) {
         R.befehle.push(code);
@@ -1312,7 +1335,7 @@ pruefe('Fahre bis am Roboter: Er sucht selbst, Stopp beendet die Suche, danach g
   await s.meldung('^Kein Rot gefunden.*hellem Boden');
   await s.waitForFunction(() => !document.getElementById('zustand').hidden && !document.body.matches('.unterwegs'));
   assert.match(await s.locator('#meldung').textContent(), /^Kein Rot gefunden/); // steht auch am Ende noch da
-  assert.deepEqual((await s.evaluate(() => R.befehle)).slice(1), ['fahre_bis("red",80,10)', 'mbot2.turn(90,80)']);
+  assert.deepEqual((await s.evaluate(() => R.befehle)).slice(1), ['fahre_bis("red",50)', 'mbot2.turn(90,80)']);
   await s.evaluate(() => { R.befehle = []; });
   await s.tap('#los');
   await sucht(1);
@@ -1324,7 +1347,7 @@ pruefe('Fahre bis am Roboter: Er sucht selbst, Stopp beendet die Suche, danach g
   await sucht(1);
   await s.evaluate(() => { R.findet = true; });
   await sucht(2);
-  assert.equal(await s.evaluate(() => R.beigebracht), 1, 'nur einmal beibringen');
+  assert.equal(await s.evaluate(() => R.geuebt), 2, 'nur einmal üben: erst kurz, dann mit Stopp');
   await s.tap('#stopp');
   await s.meldung('^Angehalten', 1000);
   assert.ok(await s.evaluate(() => R.groesstes <= 20 && !R.falsch));
@@ -1394,31 +1417,32 @@ pruefe('Piepser, drehen, bis frei ist, und folgen am Roboter: Er macht es selbst
   await mitBloecken(s, ...radar(), { type: 'drehe_bis', fields: { WOHIN: 'links' } });
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
+  await s.evaluate(() => { R.cm = 20; }); // Nur wenn vorne etwas steht, dreht er überhaupt.
   await s.tap('#los');
   const macht = (n) => s.waitForFunction((k) => R.befehle.length === k, n);
   const findet = (was) => s.evaluate((w) => { R.findet = w; }, was);
   await macht(3);
   await findet(true);
-  await macht(4);
+  await macht(5); // am Ziel ein langer Ton, dann dreht er
+  await s.evaluate(() => { R.cm = 60; });
   await findet(true);
   await wartet(s, 'Hand');
-  await s.evaluate(() => { R.cm = 60; });
   await s.waitForFunction(() => document.getElementById('pegel').value > 0.4);
-  assert.equal(await s.evaluate(() => R.befehle.length), 4, 'ohne Hand fährt er nicht');
+  assert.equal(await s.evaluate(() => R.befehle.length), 5, 'ohne Hand fährt er nicht');
   await s.evaluate(() => { R.cm = 12; });
-  await macht(5);
+  await macht(6);
   await s.meldung('^Der Roboter folgt deiner Hand');
   assert.ok(!await s.isVisible('#warten'));
   await s.bild('45-echt-folgen');
   await findet(true);
-  await macht(6);
+  await macht(7);
   await findet(false);
   await s.meldung('nirgends genug Platz');
-  assert.deepEqual(await s.evaluate(() => [R.befehle, R.beigebracht]), [
-    ['cyberpi.ultrasonic2.play("dizzy")', 'piepse(0)', 'fahre_bis("wall",50,10,True)', 'drehe_bis(1)', 'folge(3000,True)', 'drehe_bis(-1)'], 4,
+  assert.deepEqual(await s.evaluate(() => [R.befehle, R.beigebracht, R.geuebt]), [
+    ['cyberpi.ultrasonic2.play("dizzy")', 'piepse(0)', 'fahre_bis("wall",50,10,True)', 'cyberpi.audio.play_tone(880,0.6)', 'drehe_bis(1)', 'folge(True)', 'drehe_bis(-1)'], undefined, 2,
   ]);
   await s.tap('#zustand');
-  assert.match(await s.textContent('#karte'), /Piepser klappt$|Piepser klappt\n/m);
+  assert.match(await s.textContent('#karte'), /Piepser klappt: Ein Ton dauert \d+ ms/);
   await s.keyboard.press('Escape');
   // Stopp mitten im Drehen und mitten im Folgen. Ist die Hand schon da, geht es sofort los.
   await mitBloecken(s, ...radar().slice(3));
@@ -1492,7 +1516,7 @@ pruefe('Drehen, bis frei ist, und folgen aus der Ferne, wenn der Roboter es nich
       R.findet = null; // beim Roboter, der es könnte, fällt der Sensor aus
     });
     await s.tap('#los');
-    await s.waitForFunction(() => R.befehle.includes('folge(3000)') || R.befehle.some((c) => c.startsWith('mbot2.straight')));
+    await s.waitForFunction(() => R.befehle.includes('folge()') || R.befehle.some((c) => c.startsWith('mbot2.straight')));
     await s.evaluate(() => { R.findet = null; });
     await s.meldung('^Fertig gefahren');
     assert.deepEqual((await s.evaluate(() => R.befehle)).filter((c) => c.startsWith('mbot2')), [...Array(3).fill('mbot2.turn(30,30)'), 'mbot2.straight(4,50)', 'mbot2.straight(-5,50)']);
@@ -1500,8 +1524,8 @@ pruefe('Drehen, bis frei ist, und folgen aus der Ferne, wenn der Roboter es nich
   }
 });
 
-pruefe('Beibringen: Der Roboter sagt, dass er übt, und das Protokoll für Eltern, ob es geklappt hat', async () => {
-  for (const [art, satz, weit] of [['gut', /fahre_bis gelernt in \d+ ms/, false], ['altklug', /fahre_bis gelernt in \d+ ms/, false], ['stur', /fahre_bis klappt nur aus der Ferne/, true]]) {
+pruefe('Üben: Der Roboter sagt, dass er übt, und das Protokoll für Eltern, ob es geklappt hat', async () => {
+  for (const [art, satz, weit] of [['gut', /Selbst fahren klappt: \d+ ms je Runde, Antwort nach \d+ ms/, false], ['stur', /Selbst fahren klappt nicht: Stopp kommt nicht durch/, true], ['dumm', /Selbst fahren klappt nicht: Er antwortet nicht/, true]]) {
     const s = await app(art);
     await mitBloecken(s, bis('wand'), bis('wand'));
     await s.tap('#verbinden');
@@ -1656,7 +1680,7 @@ pruefe('Fahre bis zu einer Farbe am Roboter und aus der Ferne, danach fragt „w
   await s.evaluate(() => { R.findet = true; R.vorUndUnter = (was) => was === 'red'; });
   await s.tap('#los');
   await s.meldung('^Fertig gefahren');
-  assert.deepEqual(await s.evaluate(() => [R.befehle, R.gefragt]), [['fahre_bis("color",50,10)', 'mbot2.turn(-90,50)'], ['sieht("red",30)']]);
+  assert.deepEqual(await s.evaluate(() => [R.befehle, R.gefragt]), [['fahre_bis("color",50)', 'mbot2.turn(-90,50)'], ['sieht("red",30)']]);
   await s.evaluate(() => { R.findet = false; });
   await s.tap('#los');
   await s.meldung('^Keine Farbe gefunden');

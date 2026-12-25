@@ -115,6 +115,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/teppich.js` | malt den Spielteppich darunter und den Roboter von oben |
 | `js/spurbild.js` | kleines Bild der Spur für „Programm öffnen“ |
 | `js/roboter.js`, `js/protokoll.js` | Bluetooth |
+| `js/schleife.js` | Fahrten, bei denen der Roboter live selbst misst und lenkt |
 | `js/piep.js` | Der Piepser bei der Probefahrt |
 | `js/speicher.js` | Programme, frühere Versionen, Kopie und Sicherung |
 
@@ -130,12 +131,13 @@ Kein Build-Schritt. Einen neuen Block beschreibt man in `bloecke.js`, trägt ihn
 | `MAL=5 …` | jeden Fall fünfmal, um Wackler zu finden |
 | `BILDER=ordner …` | Bildschirmfotos ablegen |
 | `BROWSER=webkit …` | mit der Technik des iPads statt Chromium |
+| `MICROPYTHON=pfad npm run test:logik` | die Fahrten aus `js/schleife.js` in MicroPython 1.11, der Fassung auf dem Roboter, statt in Python |
 
 GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pruefen.yml`). Online geht `main` nur, wenn alles grün ist. Dafür muss in **Settings → Pages** als Source **GitHub Actions** stehen.
 
 ## Wenn am Roboter etwas nicht klappt
 
-Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das Neueste steht oben. „fahre_bis gelernt“ heißt: Der Roboter sucht selbst und fährt durch. „klappt nur aus der Ferne“ oder „klappt nicht“ heißt: Die App misst für ihn, das ist langsamer. Bleibt der Piepser still, steht nach „Piepser klappt nicht“ der Grund.
+Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das Neueste steht oben. „Selbst fahren klappt: 10 ms je Runde, Antwort nach 90 ms“ heißt: Der Roboter misst und lenkt beim Fahren selbst und fährt durch. „Selbst fahren klappt nicht“ mit dem Grund dahinter heißt: Die App misst für ihn über Bluetooth, dann fährt er in Stücken. „Antwort nach“ ist die Zeit für einmal Fragen und Antworten.
 
 ## Am echten Roboter geprüft
 
@@ -146,7 +148,8 @@ Fahren, bis zur Wand durchfahren und dort halten, Farben erkennen und Klatschen.
 - Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
 - Das Hochladen aus Bluefy heraus.
 - Licht, Töne, Hand und Joystick.
-- **Piepser**: ob er laut genug ist und ob ein Ton wirklich so kurz ist wie gedacht (`PIEPS` in `js/programm.js`). Dauert er länger, piept der Roboter seltener und hört vor der Wand früher auf. Am iPad: ob Bluefy den Ton der Probefahrt spielt.
+- **Selbst fahren** (`js/schleife.js`: bis zur Wand oder Farbe, drehen, bis frei ist, der Hand folgen): ob der Roboter solche Schleifen annimmt und ob Stopp darin durchkommt. Beides probiert die App vor der ersten Fahrt im Stand und schreibt es ins Protokoll. Nachgestellt ist es in Python und in MicroPython 1.11.
+- **Piepser**: zu hören ist er. Offen ist, ob ein Ton die Motoren kurz anhält und wie lange er wirklich dauert (steht im Protokoll). Am iPad: ob Bluefy den Ton der Probefahrt spielt.
 - **Drehen, bis frei ist, und der Hand folgen**: ob das Drehen (`DREHTEMPO` in `js/programm.js`) auf Teppich so schnell ist wie gedacht, wie flink die Hand sein darf (gerechnet: 25 cm in der Sekunde) und ob Stopp mittendrin wirkt.
 - **Augen**: ob alle fünf Stimmungen auf jeder Firmware gehen. Weitere gibt es bei Makeblock, aber nicht überall.
 - **Fahre bis**: ob er bei „eine Farbe“ am Rand des Papiers eine falsche sieht und ob Stopp die Suche mittendrin beendet.
