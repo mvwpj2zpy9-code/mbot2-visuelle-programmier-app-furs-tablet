@@ -2,6 +2,8 @@
 // eintragen, in programm.js sagen, was er tut.
 
 import { Ansicht, kopfzeile } from './ansicht.js';
+import { blockmenue } from './blockmenue.js';
+import { Zahlenfeld } from './zahlenrad.js';
 
 const { Blockly } = globalThis;
 
@@ -29,75 +31,7 @@ Blockly.blockRendering.register('fahrschule', class extends Blockly.zelos.Render
   makeConstants_() { return new Masse(); }
 });
 
-// Ein Zahlenfeld mit großen Tasten statt der iPad-Tastatur, die den halben
-// Bildschirm verdecken würde.
-class Zahlenfeld extends Blockly.FieldNumber {
-  constructor(wert, { min, max, schritt = 1, schnell = [] }) {
-    super(wert, min, max, schritt);
-    this.komma = schritt < 1;
-    this.schnell = schnell;
-  }
-
-  getText_() { return String(this.getValue()).replace('.', ','); }
-
-  // Auch eine einzelne Ziffer bekommt ein Feld, das man gut trifft.
-  updateSize_(rand) {
-    super.updateSize_(rand);
-    if (this.size_.width >= FELD) return;
-    const text = this.textElement_.getComputedTextLength();
-    this.size_ = new Blockly.utils.Size(FELD, this.size_.height);
-    this.textElement_.setAttribute('x', String((FELD - text) / 2));
-    this.positionBorderRect_();
-  }
-
-  showEditor_() {
-    const feld = this;
-    let eingabe = '';
-    const kasten = document.createElement('div');
-    kasten.className = 'tasten';
-    const anzeige = document.createElement('output');
-    anzeige.textContent = this.getText_();
-    kasten.append(anzeige);
-
-    const zeige = () => {
-      const n = Number(eingabe.replace(',', '.'));
-      if (eingabe && n >= feld.min_) feld.setValue(n);
-      anzeige.textContent = eingabe || feld.getText_();
-    };
-    const taste = (beschriftung, tue, klasse = '') => {
-      const knopf = document.createElement('button');
-      knopf.type = 'button';
-      knopf.textContent = beschriftung;
-      knopf.className = klasse;
-      knopf.addEventListener('click', tue);
-      kasten.append(knopf);
-      return knopf;
-    };
-    for (const n of this.schnell) {
-      taste(String(n).replace('.', ','), () => { feld.setValue(n); Blockly.DropDownDiv.hide(); }, 'schnell');
-    }
-    const maxStellen = String(this.max_).length + (this.komma ? 2 : 0);
-    const tippe = (z) => () => {
-      if (z === ',' && eingabe.includes(',')) return;
-      if (/,\d$/.test(eingabe)) return; // eine Nachkommastelle reicht
-      const neu = (eingabe === '0' && z !== ',' ? '' : eingabe) + (z === ',' && !eingabe ? '0,' : z);
-      if (neu.length > maxStellen) return;
-      eingabe = Number(neu.replace(',', '.')) > feld.max_ ? String(feld.max_) : neu;
-      zeige();
-    };
-    for (const z of ['1', '2', '3', '4', '5', '6', '7', '8', '9']) taste(z, tippe(z));
-    if (this.komma) taste(',', tippe(','));
-    else taste('⌫', () => { eingabe = eingabe.slice(0, -1); zeige(); }).setAttribute('aria-label', 'Letzte Ziffer löschen');
-    taste('0', tippe('0'));
-    taste('OK', () => Blockly.DropDownDiv.hide(), 'ok');
-
-    const inhalt = Blockly.DropDownDiv.getContentDiv();
-    inhalt.replaceChildren(kasten);
-    Blockly.DropDownDiv.setColour('#ffffff', '#23282d');
-    Blockly.DropDownDiv.showPositionedByField(this, () => {});
-  }
-}
-
+const zahl = (wert, art) => new Zahlenfeld(wert, { ...art, breite: FELD });
 const auswahl = (...paare) => new Blockly.FieldDropdown(paare);
 
 function block(name, farbe, baue, { hut = false, ende = false } = {}) {
@@ -120,13 +54,13 @@ block('start', FARBEN.start, (b) => {
 block('fahre', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField('fahre')
   .appendField(auswahl(['vorwärts', 'vor'], ['rückwärts', 'zurueck']), 'WOHIN')
-  .appendField(new Zahlenfeld(20, { min: 1, max: 100, schnell: [10, 20, 50] }), 'CM')
+  .appendField(zahl(20, { min: 1, max: 100, zehner: true }), 'CM')
   .appendField('cm'));
 
 block('drehe', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField('drehe')
   .appendField(auswahl(['rechts', 'rechts'], ['links', 'links']), 'WOHIN')
-  .appendField(new Zahlenfeld(90, { min: 1, max: 360, schnell: [45, 90, 180] }), 'GRAD')
+  .appendField(zahl(90, { min: 1, max: 360, zehner: true }), 'GRAD')
   .appendField('Grad'));
 
 block('tempo', FARBEN.fahren, (b) => b.appendDummyInput()
@@ -135,13 +69,13 @@ block('tempo', FARBEN.fahren, (b) => b.appendDummyInput()
 
 block('warte', FARBEN.warten, (b) => b.appendDummyInput()
   .appendField('warte')
-  .appendField(new Zahlenfeld(1, { min: 0.1, max: 60, schritt: 0.1, schnell: [0.5, 1.5, 2.5] }), 'SEKUNDEN')
+  .appendField(zahl(1, { min: 0.1, max: 60, komma: true }), 'SEKUNDEN')
   .appendField('Sekunden'));
 
 block('wiederhole', FARBEN.schleifen, (b) => {
   b.appendDummyInput()
     .appendField('wiederhole')
-    .appendField(new Zahlenfeld(4, { min: 1, max: 99 }), 'MAL')
+    .appendField(zahl(4, { min: 1, max: 99 }), 'MAL')
     .appendField('mal');
   b.appendStatementInput('DRIN');
 });
@@ -227,6 +161,7 @@ export function richteEin(element) {
     ruhe = setTimeout(() => element.classList.remove('rollt'), 900);
   });
   flaeche.ansicht = new Ansicht(flaeche, element, { normal: MASSSTAB, klein: MASSSTAB * 0.65 });
+  flaeche.menue = blockmenue(flaeche, element);
   return flaeche;
 }
 

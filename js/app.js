@@ -127,7 +127,7 @@ function zeigeStopp(an) {
   $('stopp').hidden = !an;
 }
 
-// Wer weiterbaut, ist mit der Probefahrt fertig. Offene Zahlentasten würden
+// Wer weiterbaut, ist mit der Probefahrt fertig. Ein offenes Zahlenrad würde
 // dabei zugehen, darum erst danach.
 function raeumePlatz() {
   if (abbruch || $('uebungsplatz').hidden) return;

@@ -29,7 +29,7 @@ export class Ansicht {
     Object.assign(this, { flaeche, normal, klein, uhr: 0, vorher: null, dran: null, vonHand: false });
     this.#finger(element);
     flaeche.addChangeListener((e) => {
-      if (e.type === Blockly.Events.BLOCK_DRAG && !e.isStart) this.#folgeDemBauen(flaeche.getBlockById(e.blockId));
+      if (e.type === Blockly.Events.BLOCK_DRAG && !e.isStart) this.folgeDemBauen(flaeche.getBlockById(e.blockId));
     });
   }
 
@@ -110,8 +110,8 @@ export class Ansicht {
     this.#setze({ ...lage, x: lage.x + dx, y: lage.y + schiebe(p.top - 30, p.bottom + 30, unten) });
   }
 
-  // Unter dem abgelegten Block soll noch Platz für den nächsten zu sehen sein.
-  #folgeDemBauen(block) {
+  // Unter dem neuen Block soll noch Platz für den nächsten zu sehen sein.
+  folgeDemBauen(block) {
     if (!block) return;
     const { mass, x, y } = this.#lage();
     const { viewWidth, viewHeight } = this.flaeche.getMetrics();

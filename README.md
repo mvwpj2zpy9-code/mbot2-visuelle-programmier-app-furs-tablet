@@ -11,13 +11,15 @@ Block-Programmierung für den Makeblock mBot2 auf dem iPad. Erste Version: fahre
 
 Oben links: neues Programm (Blatt) und Programm öffnen (Ordner), gespeichert wird von selbst. Ein Tipp auf den Programmnamen klappt **Umbenennen**, **Frühere Versionen** und **Löschen** auf. Der Übungsplatz erscheint für die Probefahrt von selbst und verschwindet beim Weiterbauen.
 
-Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Sonst ist dann nur noch **Stopp** zu sehen, er liegt über den Blöcken. Zwei Finger verschieben und zoomen die Blöcke.
+Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Sonst ist dann nur noch **Stopp** zu sehen, er liegt über den Blöcken. Zwei Finger verschieben und zoomen die Blöcke. Zahlen stellt man an einem Rad ein. Ein Tipp auf einen Block zeigt Kopieren und Löschen.
 
 ## Aufbau
 
 | Datei | Inhalt |
 |---|---|
 | `js/bloecke.js` | die Blöcke und der Editor |
+| `js/zahlenrad.js` | Zahlen einstellen durch Drehen, wie am Datum im Kalender |
+| `js/blockmenue.js` | Kopieren und Löschen nach Tipp auf einen Block |
 | `js/ansicht.js` | Ausschnitt und Größe der Blöcke, Zwei-Finger-Bedienung |
 | `js/programm.js` | Blöcke → Schritte → Python für den Roboter |
 | `js/fahrt.js` | führt die Schritte live aus |

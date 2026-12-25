@@ -91,6 +91,31 @@ function falscherRoboter(art) {
   } } });
 }
 
+// Ein Finger wischt über das wievielte Zahlenrad? Negativ: nach oben, die Zahl wird größer.
+async function wische(s, rad, weg) {
+  s.cdp ??= await s.context().newCDPSession(s);
+  const r = await s.locator('.rad').nth(rad).boundingBox();
+  const x = r.x + r.width / 2, y = r.y + r.height / 2 - weg / 2;
+  const finger = (type, ...touchPoints) => s.cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await finger('touchStart', { x, y });
+  for (let i = 1; i <= 12; i++) { await finger('touchMove', { x, y: y + weg * i / 12 }); await s.waitForTimeout(16); }
+  await finger('touchEnd');
+  await s.waitForTimeout(350);
+}
+
+// Ein Programm unterschieben: eine Kette von Blöcken unter „beim Start“
+async function mitBloecken(s, ...bloecke) {
+  const kette = bloecke.reduceRight((next, b) => ({ ...b, ...(next && { next: { block: next } }) }), null);
+  await s.evaluate((block) => {
+    const d = JSON.parse(localStorage['roboter-fahrschule.v1']);
+    d.programme[0].stand = { blocks: { languageVersion: 0, blocks: [{ type: 'start', id: 'start', x: 40, y: 48, next: { block } }] } };
+    addEventListener('pagehide', () => { localStorage['roboter-fahrschule.v1'] = JSON.stringify(d); });
+  }, kette);
+  await s.reload();
+  await s.waitForSelector('.blocklyDraggable');
+  await s.waitForTimeout(200);
+}
+
 // Was steht oben rechts?
 const rechts = (s) => s.evaluate(() => [...document.querySelectorAll('.rechts > *')].filter((e) => !e.hidden).map((e) => e.id));
 
@@ -115,8 +140,9 @@ async function app(art = 'gut', groesse = { width: 1180, height: 820 }) {
 // Jeder Fall hat sein eigenes Browserfenster. Die meiste Zeit warten sie auf den
 // Roboter, darum laufen sechs gleichzeitig, die langen zuerst.
 const faelle = [];
-const pruefe = (name, tue) => faelle.push([name, tue]);
-const LANG = /^(Der Übungsplatz|Stopp hält|Verbinden und live|Probefahrt ohne|Jede Schleife|Fehler wird erklärt: stumm)/;
+const NUR = new RegExp(process.env.NUR ?? ''); // nur Fälle, deren Name passt
+const pruefe = (name, tue) => { if (NUR.test(name)) faelle.push([name, tue]); };
+const LANG = /^(Der |Zahlenrad|Stopp hält|Verbinden und live|Probefahrt ohne|Jede Schleife|Fehler wird erklärt: stumm)/;
 const arbeite = async () => {
   for (let fall; (fall = faelle.shift());) {
     const [name, tue] = fall;
@@ -249,16 +275,13 @@ pruefe('Block ziehen, Zahl tippen, Version zurückholen, Neuladen behält alles'
   await s.waitForFunction(() => /"warte"/.test(localStorage['roboter-fahrschule.v1']));
   // Zahl an der Schleife ändern
   await s.locator('.blocklyBlockCanvas .blocklyEditableField').filter({ hasText: /^4$/ }).last().tap();
-  await s.waitForSelector('.tasten');
+  await s.waitForSelector('.rad');
   await s.waitForTimeout(300);
-  await s.bild('6-tasten');
-  assert.ok(await s.evaluate(() => {
-    const r = document.querySelector('.blocklyDropDownDiv').getBoundingClientRect();
-    return [...document.querySelectorAll('.tasten button')].every((k) => { const t = k.getBoundingClientRect(); return t.bottom <= r.bottom && t.right <= r.right; });
-  }), 'Tasten bleiben im Rahmen');
-  await s.locator('.tasten button', { hasText: /^1$/ }).first().tap();
-  await s.locator('.tasten button', { hasText: /^2$/ }).last().tap();
-  await s.locator('.tasten .ok').tap();
+  await s.bild('6-rad');
+  await wische(s, 0, -4 * 46);
+  await wische(s, 0, -4 * 46);
+  await s.waitForFunction(() => /"MAL":12/.test(localStorage['roboter-fahrschule.v1']));
+  await s.mouse.click(900, 700); // daneben tippen schließt
   await s.tap('#probefahrt');
   await s.meldung('Runde 1 von 12');
   await s.tap('#stopp');
@@ -331,6 +354,100 @@ pruefe('Neu und Öffnen als Symbol, Umbenennen und Löschen erst nach Tipp auf d
   await s.ende();
 });
 
+pruefe('Zahlenrad: Zehner und Einer, Komma, Grenzen, ein Schritt zurück', async () => {
+  const s = await app();
+  await mitBloecken(s, { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } }, { type: 'warte', fields: { SEKUNDEN: 1 } });
+  const wert = (name) => s.evaluate((n) => JSON.parse(localStorage['roboter-fahrschule.v1']).programme[0].stand && Number(new RegExp(`"${n}":([\\d.]+)`).exec(localStorage['roboter-fahrschule.v1'])[1]), name);
+  const oeffne = async (text) => {
+    await s.locator('.blocklyBlockCanvas .blocklyEditableField').filter({ hasText: text }).last().tap();
+    await s.waitForSelector('.raeder');
+    await s.waitForTimeout(300);
+  };
+  await oeffne(/^90$/);
+  assert.deepEqual(await s.locator('.rad .mitte').allTextContents(), ['9', '0']);
+  await wische(s, 0, 2 * 46);
+  await wische(s, 1, -2 * 46);
+  assert.equal(await wert('GRAD'), 72);
+  await s.bild('6-rad-zwei');
+  await s.mouse.click(900, 700);
+  await s.waitForSelector('.raeder', { state: 'hidden' });
+  await s.waitForTimeout(300);
+  await s.tap('#zurueck'); // das ganze Drehen ist ein Schritt
+  await s.waitForTimeout(200);
+  assert.equal(await wert('GRAD'), 90);
+  assert.ok(await s.isDisabled('#zurueck'));
+  // Zu groß und zu klein: Das Rad dreht zurück.
+  await oeffne(/^90$/);
+  await s.locator('.rad').nth(1).locator('div', { hasText: /^2$/ }).tap(); // antippen geht auch
+  await s.waitForTimeout(500);
+  assert.equal(await wert('GRAD'), 92);
+  await s.locator('.rad').first().evaluate((e) => e.scrollTo({ top: 36 * 46 }));
+  await s.waitForTimeout(700);
+  assert.deepEqual([await wert('GRAD'), ...await s.locator('.rad .mitte').allTextContents()], [360, '36', '0']);
+  await s.locator('.rad').first().evaluate((e) => e.scrollTo({ top: 0 }));
+  await s.waitForTimeout(700);
+  assert.deepEqual([await wert('GRAD'), ...await s.locator('.rad .mitte').allTextContents()], [1, '0', '1']);
+  await s.mouse.click(900, 700);
+  await s.waitForTimeout(300);
+  await s.tap('#zurueck');
+  await s.waitForTimeout(200);
+  await oeffne(/^1$/); // Sekunden
+  await wische(s, 1, -3 * 46);
+  await wische(s, 1, -2 * 46);
+  assert.equal(await wert('SEKUNDEN'), 1.5);
+  await s.bild('6-rad-komma');
+  await s.ende();
+});
+
+pruefe('Tipp auf einen Block zeigt Kopieren und Löschen als Symbole', async () => {
+  const s = await app();
+  const tippe = async (text) => { const o = await ort(s, text); await s.touchscreen.tap(o.x + 14, o.y + 22); await s.waitForTimeout(150); };
+  const art = () => s.evaluate(() => [...localStorage['roboter-fahrschule.v1'].matchAll(/"type":"(\w+)"/g)].map((m) => m[1]).join(' '));
+  const offen = () => s.isVisible('#blockmenue');
+  await tippe('drehe');
+  assert.ok(await offen());
+  await s.bild('28-blockmenue');
+  assert.equal((await s.textContent('#blockmenue')).trim(), '', 'nur Symbole');
+  for (const k of await s.locator('#blockmenue button').all()) { const r = await k.boundingBox(); assert.ok(r.width >= 44 && r.height >= 44 && await k.getAttribute('aria-label')); }
+  await tippe('drehe');
+  assert.ok(!await offen(), 'noch ein Tipp schließt');
+  await tippe('drehe');
+  await s.tap('#blockmenue .kopieren');
+  await s.waitForTimeout(350);
+  assert.equal(await art(), 'start wiederhole fahre drehe drehe', 'die Kopie hängt darunter');
+  assert.ok(!await offen());
+  await s.tap('#zurueck');
+  await s.waitForTimeout(200);
+  assert.equal(await art(), 'start wiederhole fahre drehe');
+  await tippe('fahre');
+  await s.tap('#blockmenue .loeschen');
+  await s.waitForTimeout(200);
+  assert.equal(await art(), 'start wiederhole drehe', 'der Rest rückt nach');
+  await tippe('drehe');
+  await s.touchscreen.tap(900, 650);
+  assert.ok(!await offen(), 'Tipp daneben schließt');
+  await tippe('beim Start');
+  assert.ok(!await offen(), 'der Start bleibt');
+  // Langes Drücken: am Block dasselbe, auf leerer Fläche nichts
+  const cdp = await s.context().newCDPSession(s);
+  const lang = async (x, y) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await s.waitForTimeout(950);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await s.waitForTimeout(200);
+  };
+  const o = await ort(s, 'wiederhole');
+  await lang(o.x + 14, o.y + 22);
+  assert.ok(await offen());
+  await lang(900, 650);
+  assert.ok(!await offen());
+  const k = await s.locator('.blocklyFlyout .blocklyDraggable').first().boundingBox();
+  await lang(k.x + 10, k.y + 20);
+  assert.equal(await s.locator('.blocklyMenu, .blocklyContextMenu').count(), 0, 'kein Textmenü mehr');
+  assert.ok(!await offen());
+  await s.ende();
+});
+
 pruefe('Leeres Programm sagt, was fehlt; loser Block zählt nicht', async () => {
   const s = await app();
   await s.tap('#neu');
@@ -367,6 +484,13 @@ for (const [name, groesse] of [['8-hochkant', { width: 820, height: 1180 }], ['9
     assert.deepEqual(await raus(), [], `${name} mit langem Namen`);
     assert.ok((await s.locator('header').boundingBox()).height <= (groesse.width > 600 ? 66 : 122), 'die Leiste wächst nicht');
     await s.bild(`${name}-langer-name`);
+    // Auch am breitesten Block bleiben die Symbole im Bild.
+    const o = await ort(s, 'fahre');
+    await s.touchscreen.tap(o.x + 10, o.y + o.height / 2);
+    await s.waitForSelector('#blockmenue');
+    const m = await s.locator('#blockmenue').boundingBox();
+    assert.ok(m.x >= 0 && m.x + m.width <= groesse.width && m.y >= 0 && (m.x >= o.x + o.width || m.y + m.height <= o.y + 1 || m.y >= o.y + o.height - 24), `Symbole neben dem Block: ${JSON.stringify([m, o])}`);
+    await s.bild(`${name}-blockmenue`);
     await s.ende();
   });
 }
@@ -500,7 +624,7 @@ pruefe('Zwei Finger verschieben und zoomen, auch auf Blöcken; danach geht alles
   nah((await ort(s, 'drehe')).width / b.width, 0.75, 'Verkleinerung', 0.03);
   assert.deepEqual(await s.locator('.blocklyFlyout .blocklyDraggable').first().boundingBox(), kasten, 'Blockauswahl bleibt gleich');
   assert.equal(await stand(), vorher, 'nichts umgebaut');
-  assert.equal(await s.locator('.blocklyDropDownDiv .tasten, .blocklyMenu').count(), 0);
+  assert.equal(await s.locator('.blocklyDropDownDiv .raeder, .blocklyMenu').count(), 0);
   // ein Finger geht danach wie vorher: Block aus der Auswahl ziehen, er landet unter dem Finger
   await s.mouse.move(kasten.x + 14, kasten.y + 20);
   await s.mouse.down();
@@ -516,7 +640,7 @@ pruefe('Zwei Finger verschieben und zoomen, auch auf Blöcken; danach geht alles
   nah((await ort(s, 'drehe')).width, a.width, 'normale Größe');
   // und eine Zahl lässt sich antippen
   await s.locator('.blocklyBlockCanvas .blocklyEditableField').filter({ hasText: /^90$/ }).last().tap();
-  await s.waitForSelector('.tasten');
+  await s.waitForSelector('.raeder');
   await s.ende();
 });
 
@@ -560,7 +684,6 @@ pruefe('Beim Fahren ist das ganze Programm zu sehen, danach wieder groß an alte
 pruefe('Der Übungsplatz ist nur da, wenn man ihn braucht', async () => {
   const s = await app('gut', { width: 1180, height: 745 });
   const breite = () => s.evaluate(() => document.querySelector('.blocklySvg').getBoundingClientRect().width);
-  const zu = () => s.waitForFunction(() => document.getElementById('uebungsplatz').hidden);
   const weit = await breite();
   assert.ok(!await s.isVisible('#platz'));
   // Beim Bauen gehören mindestens zwei Drittel des Bildschirms den eigenen Blöcken.
@@ -582,19 +705,31 @@ pruefe('Der Übungsplatz ist nur da, wenn man ihn braucht', async () => {
   await s.tap('#platz-zu');
   assert.ok(!await s.isVisible('#platz'));
   assert.equal(await breite(), weit);
-  // Weiterbauen schließt ihn, aber nicht mitten im Tippen einer Zahl
+  await s.ende();
+});
+
+pruefe('Weiterbauen schließt den Übungsplatz, aber nicht mitten im Drehen einer Zahl', async () => {
+  const s = await app('gut', { width: 1180, height: 745 });
   await s.tap('#probefahrt');
   await s.meldung('Runde 1');
   await s.tap('#stopp');
   await s.meldung('^Angehalten');
   await s.waitForTimeout(400);
   await s.locator('.blocklyBlockCanvas .blocklyEditableField').filter({ hasText: /^30$/ }).last().tap();
-  for (const z of ['4', '5']) await s.locator('.tasten button', { hasText: new RegExp(`^${z}$`) }).tap();
+  await s.waitForTimeout(300);
+  await wische(s, 0, -46);
+  await wische(s, 1, -3 * 46);
+  await wische(s, 1, -2 * 46);
+  await s.waitForTimeout(300);
   assert.ok(await s.isVisible('#platz'));
-  await s.locator('.tasten .ok').tap();
-  await zu();
+  await s.mouse.click(500, 700);
+  await s.waitForFunction(() => document.getElementById('uebungsplatz').hidden);
   assert.match(await s.evaluate(() => localStorage['roboter-fahrschule.v1']), /"CM":45/);
-  // Der echte Roboter braucht ihn nicht
+  await s.ende();
+});
+
+pruefe('Der echte Roboter braucht keinen Übungsplatz, Stopp gilt immer', async () => {
+  const s = await app('gut', { width: 1180, height: 745 });
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
   await s.tap('#los');

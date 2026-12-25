@@ -172,13 +172,26 @@ progress::-webkit-progress-value { background: var(--gelb); }
 .blocklyDropDownDiv .blocklyMenuItem { display: flex; align-items: center; min-height: 48px; min-width: 150px; padding: 0 20px 0 44px; font: 700 19px Barlow, sans-serif; }
 .blocklyDropDownDiv .blocklyMenuItemCheckbox { margin-left: -28px !important; margin-right: 12px; filter: invert(1); }
 
-/* --- Zahlentasten am Block --- */
+/* --- Zahlenrad am Block --- */
 .blocklyDropDownContent { max-height: none !important; overflow: visible !important; }
-.tasten { display: grid; grid-template-columns: repeat(3, 60px); gap: 7px; padding: 4px; }
-.tasten output { grid-column: 1 / -1; font: 700 28px/1.3 Barlow, sans-serif; text-align: center; color: var(--schwarz); }
-.tasten button { min-height: 50px; padding: 0; background: var(--kasten); color: var(--schwarz); font-size: 22px; }
-.tasten .schnell { background: var(--gelb); min-height: 44px; }
-.tasten .ok { background: var(--gruen); color: #fff; }
+.blocklyDropDownDiv:focus-visible { outline: none; }
+.raeder { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; font: 700 27px/46px Barlow, sans-serif; }
+/* Das Fenster in der Mitte: Diese Zahl gilt. */
+.raeder::before { content: ''; position: absolute; inset: 92px 0; background: var(--gelb); border: 2.5px solid var(--schwarz); border-radius: 8px; }
+.raeder span { position: relative; }
+.rad {
+  position: relative; width: 76px; height: 230px; padding: 92px 0; overflow: hidden auto;
+  scroll-snap-type: y mandatory; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none;
+  -webkit-mask: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask: linear-gradient(transparent, #000 32%, #000 68%, transparent);
+}
+.rad::-webkit-scrollbar { display: none; }
+.rad div { height: 46px; scroll-snap-align: center; text-align: center; color: #5a646b; cursor: pointer; }
+.rad .mitte { color: var(--schwarz); }
+
+/* --- Symbole am Block --- */
+#blockmenue { position: absolute; z-index: 35; display: flex; padding: 4px; border-radius: 12px; background: #363b40; }
+#blockmenue button { width: 52px; padding: 0; display: grid; place-items: center; background: transparent; }
+#blockmenue .loeschen { color: #ffb4a8; }
 
 /* --- Fenster --- */
 dialog {
@@ -215,9 +228,9 @@ input {
 .karte p { margin: 0 0 14px; }
 .karte button { width: 100%; }
 .karte button + button, .karte input + button { margin-top: 10px; }
-#aktionen { margin: -8px; }
-#aktionen button { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 10px; background: transparent; color: var(--schwarz); font-size: 19px; }
-#aktionen button + button { margin: 0; border-top: 1px solid #c4ccd0; border-radius: 0; }
+#programmkarte:has(#aktionen:not([hidden])) { width: max-content; padding: 6px; }
+#aktionen { display: flex; }
+#aktionen button { display: grid; place-items: center; width: 60px; min-height: 52px; margin: 0; padding: 0; background: transparent; color: var(--schwarz); }
 #aktionen #loeschen { color: var(--rot); }
 #loeschen-ja { background: var(--rot); }
 #hilfe { width: min(560px, 94vw); }
