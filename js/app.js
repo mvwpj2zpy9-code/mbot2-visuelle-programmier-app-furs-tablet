@@ -30,6 +30,7 @@ const roboter = new Roboter({
 let abbruch = null; // läuft gerade eine Fahrt?
 let hinweisBis = 0; // so lange bleibt ein Hinweis stehen
 let ansageUhr = 0, stoppUhr = 0;
+let wirdGezeigt = false; // Blockly meldet auch beim Öffnen lauter neue Blöcke
 
 // --- Meldungen -------------------------------------------------------------
 
@@ -104,7 +105,7 @@ function zeigeZustand() {
   $('laden').hidden = $('los').hidden = !da;
   $('probefahrt').hidden = da || laedt;
   $('probefahrt').disabled = sucht;
-  $('ortsschild').disabled = sucht || laedt;
+  for (const id of ['ortsschild', 'neu', 'oeffnen']) $(id).disabled = sucht || laedt;
   if (!da) $('karte').close();
   $('platz-zu').hidden = Boolean(abbruch);
   sperre(flaeche, Boolean(abbruch));
@@ -218,11 +219,11 @@ async function leseAkku() {
   zeigeZustand();
 }
 
-function zeigeKarte() {
-  const { left, bottom } = $('zustand').getBoundingClientRect();
-  $('karte').style.margin = `${bottom + 8}px auto auto ${Math.max(12, Math.min(left, innerWidth - 272))}px`;
-  $('karte').showModal();
-  leseAkku();
+// Klappt eine Karte unter ihrem Knopf auf. Ein Tipp daneben schließt sie.
+function klappeAuf(karte, knopf) {
+  const { left, bottom } = knopf.getBoundingClientRect();
+  karte.style.margin = `${bottom + 8}px auto auto ${Math.max(12, Math.min(left, innerWidth - 292))}px`;
+  karte.showModal();
 }
 
 async function trenne() {
@@ -266,37 +267,54 @@ function merke() {
 
 function zeigeProgramm() {
   $('name').textContent = speicher.aktuell.name;
+  wirdGezeigt = true;
   lade(flaeche, speicher.aktuell.stand);
   platz.zurueck();
+  raeumePlatz();
+  merke();
 }
 
 const zeitpunkt = (ms) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const ANLASS = { gestartet: 'gestartet', geladen: 'hochgeladen', ersetzt: 'vor dem Zurückholen' };
 
+function neuesProgramm() {
+  if (flaeche.getAllBlocks(false).length === 1) {
+    melde('Dieses Programm ist noch leer. Zieh Blöcke von links unter „beim Start“.');
+    return;
+  }
+  merke();
+  const alt = speicher.aktuell.name, namen = speicher.programme.map((p) => p.name);
+  let nummer = 1;
+  while (namen.includes(`Programm ${nummer}`)) nummer++;
+  speicher.neu(`Programm ${nummer}`, LEER);
+  zeigeProgramm();
+  melde(`Ein neues Programm! „${alt}“ ist gespeichert, du findest es oben im Ordner.`);
+}
+
 function zeigeListe() {
-  const { aktuell } = speicher;
-  $('umbenennen').value = aktuell.name;
+  merke();
   $('liste').replaceChildren(...speicher.programme.map((p) => {
     const zeile = document.createElement('li');
-    const oeffnen = element('button', p.name, 'oeffnen');
-    if (p === aktuell) oeffnen.setAttribute('aria-current', 'true');
-    oeffnen.addEventListener('click', () => { speicher.oeffne(p.id); zeigeProgramm(); zeigeListe(); });
-    const weg = element('button', 'Löschen', 'weg');
-    weg.addEventListener('click', () => {
-      if (!weg.classList.contains('sicher')) {
-        weg.classList.add('sicher');
-        weg.textContent = 'Wirklich löschen?';
-        return;
-      }
-      speicher.loesche(p.id);
+    const knopf = element('button', p.name);
+    knopf.append(element('small', kurzfassung(programmAus(p.stand))));
+    if (p === speicher.aktuell) knopf.setAttribute('aria-current', 'true');
+    knopf.addEventListener('click', () => {
+      $('programme').close();
+      if (p === speicher.aktuell) return;
+      speicher.oeffne(p.id);
       zeigeProgramm();
-      zeigeListe();
     });
-    zeile.append(oeffnen, weg);
+    zeile.append(knopf);
     return zeile;
   }));
-  $('keine-versionen').hidden = aktuell.versionen.length > 0;
-  $('versionen').replaceChildren(...aktuell.versionen.map((v, i) => {
+  $('programme').showModal();
+}
+
+function zeigeVersionen() {
+  merke();
+  const { versionen } = speicher.aktuell;
+  $('keine-versionen').hidden = versionen.length > 0;
+  $('versionen').replaceChildren(...versionen.map((v, i) => {
     const zeile = document.createElement('li');
     const text = document.createElement('div');
     text.append(element('strong', kurzfassung(programmAus(v.stand))), `${zeitpunkt(v.zeit)}, ${ANLASS[v.anlass]}`);
@@ -304,12 +322,26 @@ function zeigeListe() {
     holen.addEventListener('click', () => {
       speicher.hole(i);
       zeigeProgramm();
-      $('programme').close();
+      $('frueher').close();
       melde('Die alte Version ist wieder da. Dein letzter Stand steht auch in der Liste.');
     });
     zeile.append(text, holen);
     return zeile;
   }));
+  $('frueher').showModal();
+}
+
+// Die Karte unter dem Namen zeigt erst die Auswahl, dann nur noch das Gewählte.
+function programmkarte(teil) {
+  for (const id of ['aktionen', 'namensfeld', 'loeschfrage']) $(id).hidden = id !== teil;
+}
+
+function loesche() {
+  const { id, name } = speicher.aktuell;
+  speicher.loesche(id);
+  zeigeProgramm();
+  $('programmkarte').close();
+  melde(`„${name}“ ist gelöscht. Jetzt ist „${speicher.aktuell.name}“ offen.`);
 }
 
 // --- Knöpfe ----------------------------------------------------------------
@@ -332,32 +364,45 @@ $('bloecke').addEventListener('pointerdown', (e) => {
 $('zurueck').addEventListener('click', () => flaeche.undo(false));
 $('vor').addEventListener('click', () => flaeche.undo(true));
 $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
-$('ortsschild').addEventListener('click', () => { merke(); zeigeListe(); $('programme').showModal(); });
 $('laden').addEventListener('click', ladeAufRoboter);
-$('zustand').addEventListener('click', zeigeKarte);
-$('karte').addEventListener('click', (e) => { if (e.target === $('karte')) $('karte').close(); }); // Tipp daneben
+$('zustand').addEventListener('click', () => { klappeAuf($('karte'), $('zustand')); leseAkku(); });
+for (const id of ['karte', 'programmkarte']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
 $('trennen').addEventListener('click', trenne);
+$('neu').addEventListener('click', neuesProgramm);
+$('oeffnen').addEventListener('click', zeigeListe);
 $('programme-zu').addEventListener('click', () => $('programme').close());
-$('umbenennen').addEventListener('change', (e) => {
+$('frueher-zu').addEventListener('click', () => $('frueher').close());
+$('ortsschild').addEventListener('click', () => { programmkarte('aktionen'); klappeAuf($('programmkarte'), $('ortsschild')); });
+$('umbenennen').addEventListener('click', () => {
+  $('neuer-name').value = speicher.aktuell.name;
+  programmkarte('namensfeld');
+  $('neuer-name').select();
+});
+$('neuer-name').addEventListener('change', (e) => { // auch beim Tipp daneben
   speicher.benenne(e.target.value);
   $('name').textContent = speicher.aktuell.name;
-  zeigeListe();
 });
-$('neu').addEventListener('click', () => {
-  speicher.neu(`Programm ${speicher.programme.length + 1}`, LEER);
-  zeigeProgramm();
-  zeigeListe();
+$('zu-versionen').addEventListener('click', () => { $('programmkarte').close(); zeigeVersionen(); });
+$('loeschen').addEventListener('click', () => {
+  $('loeschfrage-text').textContent = `„${speicher.aktuell.name}“ mit allen früheren Versionen löschen? Das lässt sich nicht zurückholen.`;
+  programmkarte('loeschfrage');
 });
+$('loeschen-ja').addEventListener('click', loesche);
+$('loeschen-nein').addEventListener('click', () => $('programmkarte').close());
 
 flaeche.addChangeListener((e) => {
   $('zurueck').disabled = !flaeche.getUndoStack().length;
   $('vor').disabled = !flaeche.getRedoStack().length;
   if (e.type === globalThis.Blockly.Events.VIEWPORT_CHANGE) $('zum-start').hidden = flaeche.ansicht.amAnfang();
-  if (e.isUiEvent || e.type === globalThis.Blockly.Events.FINISHED_LOADING || flaeche.isDragging()) return;
+  if (e.type === globalThis.Blockly.Events.FINISHED_LOADING) wirdGezeigt = false;
+  else if (!wirdGezeigt && !e.isUiEvent && !flaeche.isDragging()) gebaut();
+});
+
+function gebaut() {
   schweige(); // Wer weiterbaut, hat die Meldung gelesen.
   raeumePlatz();
   merke();
-});
+}
 
 // Ist die App nicht mehr zu sehen, soll auch der Roboter nicht weiterfahren.
 document.addEventListener('visibilitychange', () => { if (document.hidden && abbruch) stoppe(); });

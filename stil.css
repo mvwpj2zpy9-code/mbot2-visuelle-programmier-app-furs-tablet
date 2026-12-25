@@ -56,7 +56,7 @@ header {
 .unterwegs header { display: none; }
 .unterwegs main { padding-top: env(safe-area-inset-top); }
 header button { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
-.gruppe { flex: none; display: flex; align-items: center; gap: 8px; }
+.gruppe { flex: none; display: flex; align-items: center; gap: 2px; }
 .rechts { margin-left: auto; gap: 12px; }
 .leise { background: transparent; border: 2px solid currentColor; padding: 0 14px; }
 dialog .leise { color: var(--blau); }
@@ -72,7 +72,8 @@ dialog .leise { color: var(--blau); }
 button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 /* Der kleine Pfeil heißt überall: Hier klappt etwas auf. */
 button .auf { flex: none; width: 20px; height: 20px; }
-#zurueck, #vor { width: 48px; padding: 0; }
+/* Klassische Werkzeuge: ohne Rahmen, dafür mit genug Platz für den Finger */
+.symbol { width: 46px; padding: 0; background: transparent; }
 /* Gelb wie die Spur am Bildschirm, Ampelgrün für die echte Fahrt */
 #probefahrt { background: var(--gelb); color: var(--schwarz); }
 #los { background: var(--ampel); color: var(--schwarz); }
@@ -193,15 +194,13 @@ dialog::backdrop { background: rgba(22, 25, 28, .6); }
 h2 { margin: 0; font-size: 27px; line-height: 1.15; }
 h3 { margin: 22px 0 6px; font-size: 19px; }
 .kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-.spalten { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 30px; }
 dialog ul { list-style: none; margin: 12px 0 0; padding: 0; }
 dialog li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #c4ccd0; }
 dialog li > :first-child { flex: 1; }
-#neu { width: 100%; }
-#liste .oeffnen { text-align: left; background: transparent; color: var(--schwarz); overflow-wrap: anywhere; }
-#liste .oeffnen[aria-current] { background: var(--gelb); }
-#liste .weg { background: transparent; color: var(--rot); padding: 0 10px; }
-#liste .weg.sicher { background: var(--rot); color: #fff; }
+#liste li { padding: 4px 0; }
+#liste button { padding: 8px 14px; text-align: left; background: transparent; color: var(--schwarz); font-size: 19px; }
+#liste button[aria-current] { background: var(--gelb); }
+#liste small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; }
 #versionen strong { display: block; }
 label { display: block; font-weight: 700; margin-bottom: 4px; }
 input {
@@ -210,11 +209,17 @@ input {
   font: 700 19px Barlow, sans-serif; color: inherit; background: #fff;
   -webkit-user-select: text; user-select: text;
 }
-/* Klappt unter dem Zustand auf, app.js setzt die Stelle. */
-#karte { width: 260px; padding: 16px; }
-#karte::backdrop { background: rgba(22, 25, 28, .25); }
-#karte p { margin: 0 0 14px; }
-#karte button { width: 100%; }
+/* Klappt unter seinem Knopf auf, app.js setzt die Stelle. */
+.karte { width: 280px; padding: 16px; }
+.karte::backdrop { background: rgba(22, 25, 28, .25); }
+.karte p { margin: 0 0 14px; }
+.karte button { width: 100%; }
+.karte button + button, .karte input + button { margin-top: 10px; }
+#aktionen { margin: -8px; }
+#aktionen button { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 10px; background: transparent; color: var(--schwarz); font-size: 19px; }
+#aktionen button + button { margin: 0; border-top: 1px solid #c4ccd0; border-radius: 0; }
+#aktionen #loeschen { color: var(--rot); }
+#loeschen-ja { background: var(--rot); }
 #hilfe { width: min(560px, 94vw); }
 #hilfe ol { padding-left: 1.3em; }
 #hilfe li { display: list-item; border: 0; padding: 5px 0; }
@@ -227,16 +232,18 @@ pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 10px; backgr
   #uebungsplatz { width: auto; height: 30vh; }
   .unterwegs #uebungsplatz { width: auto; height: 40vh; }
   header, .rechts { gap: 8px; }
+  .symbol { width: 44px; }
+  .rechts button { padding: 0 14px; }
+  #laden svg { display: none; }
   #ortsschild { font-size: 21px; }
   #ortsschild span { padding-left: 14px; padding-right: 8px; }
 }
 @media (max-width: 600px) {
   header { flex-wrap: wrap; }
   .rechts { margin-left: 0; }
-  #ortsschild { max-width: calc(100% - 112px); } /* daneben: Rückgängig und Wiederherstellen */
-  header button { padding: 0 10px; }
-  #probefahrt svg, #los svg, #laden svg, #zustand .auf { display: none; }
-  .spalten { grid-template-columns: minmax(0, 1fr); }
+  #ortsschild { max-width: calc(100% - 196px); } /* daneben: die vier Werkzeuge */
+  .rechts button { padding: 0 10px; }
+  #probefahrt svg, #los svg, #zustand .auf { display: none; }
   #darueber { padding: 0 12px 12px 12px; }
   .unterwegs #darueber { padding-left: 12px; }
   #ansage { max-width: 230px; padding: 10px 12px; font-size: 15px; }

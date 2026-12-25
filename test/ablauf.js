@@ -266,21 +266,74 @@ pruefe('Block ziehen, Zahl tippen, Version zurückholen, Neuladen behält alles'
   await s.reload();
   await s.waitForSelector('.blocklyDraggable');
   await s.tap('#ortsschild');
+  await s.tap('#zu-versionen');
   assert.deepEqual(await s.locator('#versionen strong').allTextContents(), ['12 × (30 cm vor, 90° rechts), 1 s warten', '4 × (30 cm vor, 90° rechts)']);
-  await s.bild('7-programme');
-  assert.notEqual(await s.evaluate(() => getComputedStyle(document.getElementById('programme-zu')).color), 'rgb(255, 255, 255)');
+  await s.bild('7-versionen');
+  assert.notEqual(await s.evaluate(() => getComputedStyle(document.getElementById('frueher-zu')).color), 'rgb(255, 255, 255)');
   await s.locator('#versionen button').last().tap();
+  await s.waitForTimeout(400);
+  assert.ok(await s.evaluate(() => /alte Version ist wieder da/.test(document.querySelector('#ansage:not(.still)')?.textContent)), 'die Meldung bleibt stehen');
   await s.tap('#probefahrt');
   await s.meldung('Runde 1 von 4');
   await s.tap('#stopp');
   await s.ende();
 });
 
+pruefe('Neu und Öffnen als Symbol, Umbenennen und Löschen erst nach Tipp auf den Namen', async () => {
+  const s = await app();
+  const namen = () => s.evaluate(() => JSON.parse(localStorage['roboter-fahrschule.v1']).programme.map((p) => p.name));
+  for (const q of ['#umbenennen', '#loeschen', '#zu-versionen']) assert.ok(!await s.isVisible(q), `${q} ist versteckt`);
+  await s.tap('#neu');
+  assert.equal(await s.textContent('#name'), 'Programm 1');
+  await s.meldung('„Quadrat“ ist gespeichert');
+  await s.waitForTimeout(400);
+  assert.ok(!await s.evaluate(() => document.getElementById('ansage').classList.contains('still')), 'die Meldung bleibt stehen');
+  await s.bild('23-neu');
+  await s.tap('#neu'); // ein leeres reicht
+  await s.meldung('noch leer');
+  assert.deepEqual(await namen(), ['Programm 1', 'Quadrat']);
+  // Umbenennen, einmal mit Fertig und einmal mit Tipp daneben
+  await s.tap('#ortsschild');
+  await s.waitForTimeout(200);
+  await s.bild('24-programmkarte');
+  await s.tap('#umbenennen');
+  assert.ok(await s.evaluate(() => document.activeElement.id === 'neuer-name'));
+  await s.fill('#neuer-name', 'Slalom');
+  await s.bild('25-umbenennen');
+  await s.tap('#namensfeld button');
+  assert.equal(await s.textContent('#name'), 'Slalom');
+  await s.tap('#ortsschild');
+  await s.tap('#umbenennen');
+  await s.fill('#neuer-name', 'Kurve');
+  await s.mouse.click(700, 600);
+  assert.ok(!await s.isVisible('#programmkarte'));
+  assert.deepEqual(await namen(), ['Kurve', 'Quadrat']);
+  // Öffnen: ein Tipp, und das Programm ist da
+  await s.tap('#oeffnen');
+  assert.deepEqual(await s.locator('#liste small').allTextContents(), ['noch leer', '4 × (30 cm vor, 90° rechts)']);
+  await s.bild('26-oeffnen');
+  await s.locator('#liste button', { hasText: 'Quadrat' }).tap();
+  assert.ok(!await s.isVisible('#programme'));
+  assert.equal(await s.textContent('#name'), 'Quadrat');
+  // Löschen fragt nach
+  await s.tap('#ortsschild');
+  await s.tap('#loeschen');
+  await s.bild('27-loeschen');
+  await s.tap('#loeschen-nein');
+  assert.deepEqual(await namen(), ['Kurve', 'Quadrat']);
+  await s.tap('#ortsschild');
+  assert.ok(await s.isVisible('#aktionen') && !await s.isVisible('#loeschfrage'));
+  await s.tap('#loeschen');
+  await s.tap('#loeschen-ja');
+  await s.meldung('„Quadrat“ ist gelöscht. Jetzt ist „Kurve“ offen');
+  assert.deepEqual(await namen(), ['Kurve']);
+  assert.equal(await s.textContent('#name'), 'Kurve');
+  await s.ende();
+});
+
 pruefe('Leeres Programm sagt, was fehlt; loser Block zählt nicht', async () => {
   const s = await app();
-  await s.tap('#ortsschild');
   await s.tap('#neu');
-  await s.tap('#programme-zu');
   await s.tap('#probefahrt');
   await s.meldung('Es fehlt noch ein Block');
   await s.ende();
@@ -289,7 +342,7 @@ pruefe('Leeres Programm sagt, was fehlt; loser Block zählt nicht', async () => 
 for (const [name, groesse] of [['8-hochkant', { width: 820, height: 1180 }], ['9-handy', { width: 390, height: 844 }], ['10-klein-quer', { width: 1024, height: 700 }]]) {
   pruefe(`${name}: nichts ragt hinaus`, async () => {
     const s = await app('gut', groesse);
-    const raus = () => s.evaluate(() => (document.querySelector('.unterwegs') ? ['#platz', '#stopp'] : ['#ortsschild', '#zurueck', '#vor', ...(document.getElementById('los').hidden ? ['#verbinden', '#probefahrt'] : ['#zustand', '#laden', '#los'])]).filter((q) => {
+    const raus = () => s.evaluate(() => (document.querySelector('.unterwegs') ? ['#platz', '#stopp'] : ['#ortsschild', '#neu', '#oeffnen', '#zurueck', '#vor', ...(document.getElementById('los').hidden ? ['#verbinden', '#probefahrt'] : ['#zustand', '#laden', '#los'])]).filter((q) => {
       const r = document.querySelector(q).getBoundingClientRect();
       return r.left < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.width < 12;
     }));
@@ -625,9 +678,7 @@ pruefe('Jede Schleife zeigt ihre Runde, auch Schleifen in Schleifen', async () =
 
 pruefe('Fehlermeldung verschwindet, sobald man weiterbaut', async () => {
   const s = await app();
-  await s.tap('#ortsschild');
   await s.tap('#neu');
-  await s.tap('#programme-zu');
   await s.tap('#probefahrt');
   await s.waitForSelector('#ansage.fehler:not(.still)');
   await s.bild('14-leer');

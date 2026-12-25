@@ -9,7 +9,7 @@ Block-Programmierung für den Makeblock mBot2 auf dem iPad. Erste Version: fahre
 3. Roboter einschalten, andere Roboter-Apps schließen, **Roboter verbinden**. An der Stelle steht dann der Zustand; ein Tipp darauf zeigt den Akku und **Trennen**.
 4. Erst jetzt gibt es **Roboter los!** (fährt live, statt der Probefahrt) und **Hochladen**. Hochgeladen startet das Programm am Roboter mit A und hält mit B.
 
-Ein Tipp auf den Programmnamen öffnet alle Programme und frühere Versionen. Der Übungsplatz erscheint für die Probefahrt von selbst und verschwindet beim Weiterbauen.
+Oben links: neues Programm (Blatt) und Programm öffnen (Ordner), gespeichert wird von selbst. Ein Tipp auf den Programmnamen klappt **Umbenennen**, **Frühere Versionen** und **Löschen** auf. Der Übungsplatz erscheint für die Probefahrt von selbst und verschwindet beim Weiterbauen.
 
 Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Sonst ist dann nur noch **Stopp** zu sehen, er liegt über den Blöcken. Zwei Finger verschieben und zoomen die Blöcke.
 

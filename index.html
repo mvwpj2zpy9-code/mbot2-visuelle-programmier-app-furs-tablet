@@ -10,10 +10,14 @@
 <body>
 
 <header>
-  <button id="ortsschild" type="button" aria-haspopup="dialog" title="Programme und frühere Versionen"><span><b id="name">Quadrat</b><svg class="auf" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button>
+  <button id="ortsschild" type="button" aria-haspopup="dialog" title="Umbenennen, frühere Versionen, löschen"><span><b id="name">Quadrat</b><svg class="auf" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button>
   <div class="gruppe">
-    <button id="zurueck" type="button" class="leise" aria-label="Rückgängig" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
-    <button id="vor" type="button" class="leise" aria-label="Wiederherstellen" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
+    <button id="neu" type="button" class="symbol" aria-label="Neues Programm" title="Neues Programm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6"/></svg></button>
+    <button id="oeffnen" type="button" class="symbol" aria-haspopup="dialog" aria-label="Programm öffnen" title="Programm öffnen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h8v3M3 19l3-8h16l-3 8z"/></svg></button>
+  </div>
+  <div class="gruppe">
+    <button id="zurueck" type="button" class="symbol" aria-label="Rückgängig" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button id="vor" type="button" class="symbol" aria-label="Wiederherstellen" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
   </div>
   <div class="gruppe rechts">
     <!-- Ein Platz für den Roboter: erst verbinden, dann der Zustand, erst danach Hochladen. -->
@@ -45,29 +49,45 @@
   </section>
 </main>
 
-<dialog id="karte" aria-label="Roboter">
+<dialog id="karte" class="karte" aria-label="Roboter">
   <p id="karte-text"></p>
   <button id="trennen" type="button" class="leise">Trennen</button>
 </dialog>
 
+<!-- Klappt unter dem Programmnamen auf: was man mit diesem Programm selten tut. -->
+<dialog id="programmkarte" class="karte" aria-label="Dieses Programm">
+  <div id="aktionen">
+    <button id="umbenennen" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19zM14 7l3 3"/></svg>Umbenennen</button>
+    <button id="zu-versionen" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.5 10A8 8 0 1 1 4 14M12 9v4.5l3 1.5"/></svg>Frühere Versionen</button>
+    <button id="loeschen" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>Löschen</button>
+  </div>
+  <form id="namensfeld" method="dialog" hidden>
+    <label for="neuer-name">Name</label>
+    <input id="neuer-name" type="text" maxlength="24" autocomplete="off" enterkeyhint="done">
+    <button>Fertig</button>
+  </form>
+  <div id="loeschfrage" hidden>
+    <p id="loeschfrage-text"></p>
+    <button id="loeschen-ja" type="button">Löschen</button>
+    <button id="loeschen-nein" type="button" class="leise">Behalten</button>
+  </div>
+</dialog>
+
 <dialog id="programme" aria-labelledby="programme-titel">
   <div class="kopf">
-    <h2 id="programme-titel">Meine Programme</h2>
+    <h2 id="programme-titel">Programm öffnen</h2>
     <button id="programme-zu" type="button" class="leise">Schließen</button>
   </div>
-  <div class="spalten">
-    <section>
-      <button id="neu" type="button">Neues Programm</button>
-      <ul id="liste"></ul>
-    </section>
-    <section>
-      <label for="umbenennen">Name</label>
-      <input id="umbenennen" type="text" maxlength="24" autocomplete="off">
-      <h3>Frühere Versionen</h3>
-      <p id="keine-versionen">Bei jeder Fahrt merkt sich die App von selbst eine Version. Damit kannst du immer zurück.</p>
-      <ul id="versionen"></ul>
-    </section>
+  <ul id="liste"></ul>
+</dialog>
+
+<dialog id="frueher" aria-labelledby="frueher-titel">
+  <div class="kopf">
+    <h2 id="frueher-titel">Frühere Versionen</h2>
+    <button id="frueher-zu" type="button" class="leise">Schließen</button>
   </div>
+  <p id="keine-versionen">Bei jeder Fahrt merkt sich die App von selbst eine Version. Damit kannst du immer zurück.</p>
+  <ul id="versionen"></ul>
 </dialog>
 
 <dialog id="hilfe" aria-labelledby="hilfe-titel">
