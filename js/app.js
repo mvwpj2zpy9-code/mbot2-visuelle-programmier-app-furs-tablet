@@ -140,7 +140,7 @@ function raeumePlatz() {
 function programmZumFahren() {
   const programm = programmAus(speichere(flaeche));
   if (faehrt(programm)) return programm;
-  melde('Es fehlt noch ein Block zum Fahren. Zieh ihn von links unter „beim Start“.', { fehler: true });
+  melde('Es fehlt noch ein Block zum Fahren. Zieh ihn von links an den grünen Block.', { fehler: true });
   return null;
 }
 
@@ -268,7 +268,10 @@ function merke() {
 function zeigeProgramm() {
   $('name').textContent = speicher.aktuell.name;
   wirdGezeigt = true;
-  lade(flaeche, speicher.aktuell.stand);
+  const { stand, art } = speicher.aktuell;
+  platz.felder = art === 'bilder';
+  document.body.classList.toggle('bilder', platz.felder);
+  lade(flaeche, stand, art);
   platz.zurueck();
   raeumePlatz();
   merke();
@@ -277,16 +280,22 @@ function zeigeProgramm() {
 const zeitpunkt = (ms) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const ANLASS = { gestartet: 'gestartet', geladen: 'hochgeladen', ersetzt: 'vor dem Zurückholen' };
 
-function neuesProgramm() {
-  if (flaeche.getAllBlocks(false).length === 1) {
-    melde('Dieses Programm ist noch leer. Zieh Blöcke von links unter „beim Start“.');
+// art: woerter | bilder
+function neuesProgramm(art) {
+  $('neukarte').close();
+  const p = speicher.aktuell;
+  // Ein leeres reicht. Es darf die Blöcke wechseln, solange es keine früheren Versionen hat.
+  if (flaeche.getAllBlocks(false).length === 1 && ((p.art ?? 'woerter') === art || !p.versionen.length)) {
+    p.art = art;
+    zeigeProgramm();
+    melde('Dieses Programm ist noch leer. Zieh Blöcke von links an den grünen Block.');
     return;
   }
   merke();
   const alt = speicher.aktuell.name, namen = speicher.programme.map((p) => p.name);
   let nummer = 1;
   while (namen.includes(`Programm ${nummer}`)) nummer++;
-  speicher.neu(`Programm ${nummer}`, LEER);
+  speicher.neu(`Programm ${nummer}`, LEER, art);
   zeigeProgramm();
   melde(`Ein neues Programm! „${alt}“ ist gespeichert, du findest es oben im Ordner.`);
 }
@@ -366,9 +375,11 @@ $('vor').addEventListener('click', () => flaeche.undo(true));
 $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
 $('laden').addEventListener('click', ladeAufRoboter);
 $('zustand').addEventListener('click', () => { klappeAuf($('karte'), $('zustand')); leseAkku(); });
-for (const id of ['karte', 'programmkarte']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
+for (const id of ['karte', 'programmkarte', 'neukarte']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
 $('trennen').addEventListener('click', trenne);
-$('neu').addEventListener('click', neuesProgramm);
+$('neu').addEventListener('click', () => klappeAuf($('neukarte'), $('neu')));
+$('neu-bilder').addEventListener('click', () => neuesProgramm('bilder'));
+$('neu-woerter').addEventListener('click', () => neuesProgramm('woerter'));
 $('oeffnen').addEventListener('click', zeigeListe);
 $('programme-zu').addEventListener('click', () => $('programme').close());
 $('frueher-zu').addEventListener('click', () => $('frueher').close());

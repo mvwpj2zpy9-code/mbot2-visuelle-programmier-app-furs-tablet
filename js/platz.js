@@ -2,6 +2,7 @@
 // Alle Maße in Zentimetern, die Zeiten passen ungefähr zum echten mBot2.
 
 import { Gestoppt } from './fahrt.js';
+import { FELD } from './programm.js';
 
 const CM_PRO_S = 0.34; // je Umdrehung pro Minute
 const RADSTAND = 11.7;
@@ -11,6 +12,7 @@ export class Platz {
   constructor(leinwand) {
     this.leinwand = leinwand;
     this.stift = leinwand.getContext('2d');
+    this.felder = false; // Kästchen zum Zählen, der Roboter steht mitten in einem
     this.zurueck();
     new ResizeObserver(() => this.zeichne()).observe(leinwand);
   }
@@ -85,9 +87,10 @@ export class Platz {
 
     this.zeichneRaster(b / mass / 2, h / mass / 2);
 
-    // Startlinie
-    s.fillStyle = '#ffffff';
-    s.fillRect(-9, -1, 18, 2);
+    if (!this.felder) { // Startlinie
+      s.fillStyle = '#ffffff';
+      s.fillRect(-9, -1, 18, 2);
+    }
 
     // Spur
     s.strokeStyle = '#f7b500';
@@ -100,7 +103,7 @@ export class Platz {
 
     this.zeichneRoboter();
 
-    // Maßstab
+    if (this.felder) return; // Felder zählt man, da braucht es keinen Maßstab.
     s.setTransform(dichte, 0, 0, dichte, 0, 0);
     const laenge = (sicht.halb > 90 ? 50 : 20);
     s.fillStyle = '#ffffff';
@@ -113,14 +116,19 @@ export class Platz {
 
   zeichneRaster(halbB, halbH) {
     const { stift: s, sicht } = this;
-    const weite = sicht.halb > 90 ? 50 : 20;
-    s.strokeStyle = 'rgba(255,255,255,.13)';
-    s.lineWidth = sicht.halb / 180;
+    const weite = this.felder ? FELD : sicht.halb > 90 ? 50 : 20;
+    const rand = this.felder ? FELD / 2 : 0;
+    if (this.felder) { // Hier geht es los.
+      s.fillStyle = 'rgba(255,255,255,.3)';
+      s.fillRect(-rand, -rand, FELD, FELD);
+    }
+    s.strokeStyle = this.felder ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.13)';
+    s.lineWidth = sicht.halb / (this.felder ? 90 : 180);
     s.beginPath();
-    for (let x = Math.ceil((sicht.x - halbB) / weite) * weite; x < sicht.x + halbB; x += weite) {
+    for (let x = Math.ceil((sicht.x - halbB - rand) / weite) * weite + rand; x < sicht.x + halbB; x += weite) {
       s.moveTo(x, sicht.y - halbH); s.lineTo(x, sicht.y + halbH);
     }
-    for (let y = Math.ceil((sicht.y - halbH) / weite) * weite; y < sicht.y + halbH; y += weite) {
+    for (let y = Math.ceil((sicht.y - halbH - rand) / weite) * weite + rand; y < sicht.y + halbH; y += weite) {
       s.moveTo(sicht.x - halbB, y); s.lineTo(sicht.x + halbB, y);
     }
     s.stroke();

@@ -12,7 +12,7 @@
 <header>
   <button id="ortsschild" type="button" aria-haspopup="dialog" title="Umbenennen, frühere Versionen, löschen"><span><b id="name">Quadrat</b><svg class="auf" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button>
   <div class="gruppe">
-    <button id="neu" type="button" class="symbol" aria-label="Neues Programm" title="Neues Programm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6"/></svg></button>
+    <button id="neu" type="button" class="symbol" aria-haspopup="dialog" aria-label="Neues Programm" title="Neues Programm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6"/></svg></button>
     <button id="oeffnen" type="button" class="symbol" aria-haspopup="dialog" aria-label="Programm öffnen" title="Programm öffnen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h8v3M3 19l3-8h16l-3 8z"/></svg></button>
   </div>
   <div class="gruppe">
@@ -52,6 +52,12 @@
 <dialog id="karte" class="karte" aria-label="Roboter">
   <p id="karte-text"></p>
   <button id="trennen" type="button" class="leise">Trennen</button>
+</dialog>
+
+<!-- Neues Programm: mit welchen Blöcken? -->
+<dialog id="neukarte" class="karte" aria-label="Neues Programm">
+  <button id="neu-bilder" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>Bilder</button>
+  <button id="neu-woerter" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Wörter</button>
 </dialog>
 
 <!-- Klappt unter dem Programmnamen auf: was man mit diesem Programm selten tut. -->

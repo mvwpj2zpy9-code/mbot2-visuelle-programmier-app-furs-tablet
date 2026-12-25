@@ -52,6 +52,12 @@ test('nur Blöcke unter Start zählen', () => {
   assert.deepEqual(programmAus({}), []);
 });
 
+test('Bilderblöcke: ein Feld sind 20 cm, eine Drehung ist ein Viertel', () => {
+  const p = programmAus(stand(b('bild_wiederhole', { MAL: 4 }, b('bild_vor', { FELDER: 2 }, null, b('bild_links')), b('bild_zurueck', { FELDER: 1 }))));
+  assert.equal(kurzfassung(p), '4 × (2 Felder vor, links), 1 Feld zurück');
+  assert.match(pythonAus(p), /for runde in range\(4\):\n        mbot2\.straight\(40, tempo\)\n        mbot2\.turn\(-90, tempo\)\n    mbot2\.straight\(-20, tempo\)/);
+});
+
 // Führt das erzeugte Python mit nachgebauten Robotermodulen wirklich aus.
 function python(programm, max = 12) {
   const code = `

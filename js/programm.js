@@ -3,6 +3,8 @@
 
 export const TEMPO = { langsam: 30, normal: 50, schnell: 80 }; // Umdrehungen pro Minute
 
+export const FELD = 20; // cm, ein Feld der Bilderblöcke: So groß ist der Roboter ungefähr.
+
 const zahl = (block, feld) => Number(block.fields[feld]);
 
 function schritt(block) {
@@ -13,6 +15,11 @@ function schritt(block) {
     case 'drehe': return { id, tut: 'drehe', grad: zahl(block, 'GRAD') * (block.fields.WOHIN === 'links' ? -1 : 1) };
     case 'tempo': return { id, tut: 'tempo', tempo: TEMPO[block.fields.TEMPO] };
     case 'warte': return { id, tut: 'warte', sekunden: zahl(block, 'SEKUNDEN') };
+    case 'bild_vor': return { id, tut: 'fahre', felder: zahl(block, 'FELDER'), cm: zahl(block, 'FELDER') * FELD };
+    case 'bild_zurueck': return { id, tut: 'fahre', felder: zahl(block, 'FELDER'), cm: zahl(block, 'FELDER') * -FELD };
+    case 'bild_links': return { id, tut: 'drehe', viertel: true, grad: -90 };
+    case 'bild_rechts': return { id, tut: 'drehe', viertel: true, grad: 90 };
+    case 'bild_wiederhole':
     case 'wiederhole': return { id, tut: 'wiederhole', mal: zahl(block, 'MAL'), drin: drin() };
     case 'immer': return { id, tut: 'immer', drin: drin() };
     default: throw new Error(`Unbekannter Block: ${type}`);
@@ -43,8 +50,8 @@ export function kurzfassung(programm) {
   const komma = (n) => String(n).replace('.', ',');
   return programm.map((s) => {
     switch (s.tut) {
-      case 'fahre': return `${Math.abs(s.cm)} cm ${s.cm < 0 ? 'zurück' : 'vor'}`;
-      case 'drehe': return `${Math.abs(s.grad)}° ${s.grad < 0 ? 'links' : 'rechts'}`;
+      case 'fahre': return `${s.felder ? `${s.felder} ${s.felder === 1 ? 'Feld' : 'Felder'}` : `${Math.abs(s.cm)} cm`} ${s.cm < 0 ? 'zurück' : 'vor'}`;
+      case 'drehe': return `${s.viertel ? '' : `${Math.abs(s.grad)}° `}${s.grad < 0 ? 'links' : 'rechts'}`;
       case 'tempo': return Object.keys(TEMPO).find((t) => TEMPO[t] === s.tempo);
       case 'warte': return `${komma(s.sekunden)} s warten`;
       case 'wiederhole': return `${s.mal} × (${kurzfassung(s.drin)})`;

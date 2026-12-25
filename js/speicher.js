@@ -40,9 +40,10 @@ export class Speicher {
     return this.programme.find((p) => p.id === this.daten.aktuell) ?? this.programme[0];
   }
 
-  neu(name, stand) {
+  // art: woerter | bilder, welche Blöcke das Programm benutzt
+  neu(name, stand, art = 'woerter') {
     const zeit = this.jetzt();
-    const programm = { id: `p${zeit}${Math.floor(Math.random() * 1000)}`, name, stand, geaendert: zeit, versionen: [] };
+    const programm = { id: `p${zeit}${Math.floor(Math.random() * 1000)}`, name, art, stand, geaendert: zeit, versionen: [] };
     this.programme.unshift(programm);
     this.daten.aktuell = programm.id;
     this.schreibe();

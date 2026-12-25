@@ -99,6 +99,8 @@ async function wische(s, rad, weg) {
   const finger = (type, ...touchPoints) => s.cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
   await finger('touchStart', { x, y });
   for (let i = 1; i <= 12; i++) { await finger('touchMove', { x, y: y + weg * i / 12 }); await s.waitForTimeout(16); }
+  // Kurz stillhalten: Sonst rollt das Rad mit Schwung weiter, je nach Last verschieden weit.
+  for (let i = 0; i < 4; i++) { await s.waitForTimeout(30); await finger('touchMove', { x, y: y + weg + (i % 2) }); }
   await finger('touchEnd');
   await s.waitForTimeout(350);
 }
@@ -115,6 +117,8 @@ async function mitBloecken(s, ...bloecke) {
   await s.waitForSelector('.blocklyDraggable');
   await s.waitForTimeout(200);
 }
+
+const neu = async (s, art = 'woerter') => { await s.tap('#neu'); await s.tap(`#neu-${art}`); };
 
 // Was steht oben rechts?
 const rechts = (s) => s.evaluate(() => [...document.querySelectorAll('.rechts > *')].filter((e) => !e.hidden).map((e) => e.id));
@@ -141,8 +145,9 @@ async function app(art = 'gut', groesse = { width: 1180, height: 820 }) {
 // Roboter, darum laufen sechs gleichzeitig, die langen zuerst.
 const faelle = [];
 const NUR = new RegExp(process.env.NUR ?? ''); // nur Fälle, deren Name passt
-const pruefe = (name, tue) => { if (NUR.test(name)) faelle.push([name, tue]); };
-const LANG = /^(Der |Zahlenrad|Stopp hält|Verbinden und live|Probefahrt ohne|Jede Schleife|Fehler wird erklärt: stumm)/;
+const MAL = Number(process.env.MAL ?? 1); // jeden Fall so oft, um Wackler zu finden
+const pruefe = (name, tue) => { if (NUR.test(name)) for (let i = 0; i < MAL; i++) faelle.push([name, tue]); };
+const LANG = /^(Der |Bilder|Zahlenrad|Stopp hält|Verbinden und live|Probefahrt ohne|Jede Schleife|Fehler wird erklärt: stumm)/;
 const arbeite = async () => {
   for (let fall; (fall = faelle.shift());) {
     const [name, tue] = fall;
@@ -280,7 +285,8 @@ pruefe('Block ziehen, Zahl tippen, Version zurückholen, Neuladen behält alles'
   await s.bild('6-rad');
   await wische(s, 0, -4 * 46);
   await wische(s, 0, -4 * 46);
-  await s.waitForFunction(() => /"MAL":12/.test(localStorage['roboter-fahrschule.v1']));
+  const rad = await s.evaluate(() => [document.querySelector('.rad .mitte')?.textContent, document.querySelector('.rad')?.scrollTop / 46, /"MAL":(\d+)/.exec(localStorage['roboter-fahrschule.v1'])[1]]);
+  assert.deepEqual(rad, ['12', 11, '12']);
   await s.mouse.click(900, 700); // daneben tippen schließt
   await s.tap('#probefahrt');
   await s.meldung('Runde 1 von 12');
@@ -306,13 +312,13 @@ pruefe('Neu und Öffnen als Symbol, Umbenennen und Löschen erst nach Tipp auf d
   const s = await app();
   const namen = () => s.evaluate(() => JSON.parse(localStorage['roboter-fahrschule.v1']).programme.map((p) => p.name));
   for (const q of ['#umbenennen', '#loeschen', '#zu-versionen']) assert.ok(!await s.isVisible(q), `${q} ist versteckt`);
-  await s.tap('#neu');
+  await neu(s);
   assert.equal(await s.textContent('#name'), 'Programm 1');
   await s.meldung('„Quadrat“ ist gespeichert');
   await s.waitForTimeout(400);
   assert.ok(!await s.evaluate(() => document.getElementById('ansage').classList.contains('still')), 'die Meldung bleibt stehen');
   await s.bild('23-neu');
-  await s.tap('#neu'); // ein leeres reicht
+  await neu(s); // ein leeres reicht
   await s.meldung('noch leer');
   assert.deepEqual(await namen(), ['Programm 1', 'Quadrat']);
   // Umbenennen, einmal mit Fertig und einmal mit Tipp daneben
@@ -448,9 +454,104 @@ pruefe('Tipp auf einen Block zeigt Kopieren und Löschen als Symbole', async () 
   await s.ende();
 });
 
+pruefe('Bilderblöcke: Felder und Vierteldrehung, live am Roboter, bleiben nach dem Neuladen', async () => {
+  const s = await app();
+  const kasten = () => s.locator('.blocklyFlyout .blocklyDraggable');
+  const worte = async () => (await kasten().locator('.wort').allTextContents()).join(' ');
+  const zieh = async (wort, x, y) => { // nach dem Wort: Blockly sortiert Gezogenes nach hinten
+    const k = await kasten().filter({ hasText: wort }).first().boundingBox();
+    await s.mouse.move(k.x + 12, k.y + 20);
+    await s.mouse.down();
+    await s.mouse.move(x + 12, y + 6, { steps: 10 });
+    await s.mouse.move(x + 12, y + 24, { steps: 4 });
+    await s.mouse.up();
+    await s.waitForTimeout(350);
+  };
+  const unten = async () => { const r = await s.locator(HAUPT).last().locator('> .blocklyPath').first().boundingBox(); return [r.x, r.y + r.height]; };
+  await s.tap('#neu');
+  await s.waitForTimeout(150);
+  await s.bild('29-neu-wahl');
+  await s.tap('#neu-bilder');
+  assert.equal(await worte(), 'vor zurück links rechts wiederhole');
+  assert.equal(await s.locator('.blocklyFlyout .bild').count(), 5);
+  await zieh(/^\s*vor/, ...await unten());
+  await zieh('rechts', ...await unten());
+  await s.locator('.blocklyBlockCanvas .blocklyEditableField').filter({ hasText: /^1$/ }).last().tap();
+  await s.waitForSelector('.rad');
+  await s.waitForTimeout(300);
+  await wische(s, 0, -2 * 46);
+  await s.bild('30-bilder-rad');
+  await s.mouse.click(900, 700);
+  await s.waitForTimeout(300);
+  await s.reload();
+  await s.waitForSelector('.blocklyDraggable');
+  assert.equal(await s.evaluate(() => getComputedStyle(document.querySelector('.blocklyFlyout .bild')).stroke), 'rgb(255, 255, 255)');
+  assert.equal(await worte(), 'vor zurück links rechts wiederhole');
+  await s.tap('#probefahrt');
+  await s.meldung('Probefahrt');
+  await s.waitForTimeout(900);
+  await s.bild('31-bilder-fahrt');
+  await s.meldung('^Fertig');
+  await s.bild('32-bilder-fertig');
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren');
+  assert.deepEqual(await s.evaluate(() => R.befehle), ['mbot2.straight(60,50)', 'mbot2.turn(90,50)']);
+  await s.tap('#oeffnen');
+  assert.equal(await s.locator('#liste small').first().textContent(), '3 Felder vor, rechts');
+  await s.locator('#liste button', { hasText: 'Quadrat' }).tap();
+  assert.equal(await s.locator('.blocklyFlyout .bild').count(), 0, 'Wörter-Programme bleiben, wie sie sind');
+  assert.equal(await kasten().count(), 6);
+  await s.ende();
+});
+
+for (const [name, groesse] of [['hochkant', { width: 820, height: 1180 }], ['handy', { width: 390, height: 844 }]]) {
+  pruefe(`Bilderblöcke passen auch ${name}, Runden stehen an der Schleife`, async () => {
+    const s = await app('gut', groesse);
+    await neu(s, 'bilder');
+    const innen = { type: 'bild_wiederhole', fields: { MAL: 2 }, inputs: { DRIN: { block: { type: 'bild_vor', fields: { FELDER: 1 }, next: { block: { type: 'bild_rechts' } } } } } };
+    await mitBloecken(s, { type: 'bild_wiederhole', fields: { MAL: 2 }, inputs: { DRIN: { block: { ...innen, next: { block: { type: 'bild_links' } } } } } });
+    const palette = await s.locator('.blocklyFlyout .blocklyDraggable').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).map((r) => [r.right, r.bottom, r.height]));
+    assert.equal(palette.length, 5);
+    for (const [r, u, h] of palette) assert.ok(r <= groesse.width / 2 && u <= groesse.height && h >= 44, `Palette ohne Scrollen: ${JSON.stringify(palette)}`);
+    // Das Wort bleibt unter dem Bild und stößt nicht an die Zahl.
+    const enge = await s.evaluate(() => [...document.querySelectorAll('.blocklyDraggable')].filter((b) => b.querySelector(':scope > g .wort') && b.querySelector(':scope > .blocklyEditableField')).map((b) => b.querySelector(':scope > .blocklyEditableField').getBoundingClientRect().left - b.querySelector(':scope > g .wort').getBoundingClientRect().right));
+    assert.ok(enge.length >= 5 && enge.every((l) => l >= 0), `Abstand Wort zu Zahl: ${enge}`);
+    await s.tap('#probefahrt');
+    await s.meldung('Schleife darin: Runde 2');
+    await s.bild(`33-bilder-${name}`);
+    await s.tap('#stopp');
+    await s.meldung('^Angehalten');
+    await s.ende();
+  });
+}
+
+pruefe('Bilder und Wörter mischen sich nicht, auch nicht über frühere Versionen', async () => {
+  const s = await app();
+  const programme = () => s.evaluate(() => JSON.parse(localStorage['roboter-fahrschule.v1']).programme.map((p) => [p.name, p.art ?? 'woerter', p.versionen.length]));
+  await neu(s, 'bilder');
+  await neu(s, 'woerter'); // noch leer: wechselt nur
+  assert.deepEqual((await programme()).map((p) => p.slice(0, 2)), [['Programm 1', 'woerter'], ['Quadrat', 'woerter']]);
+  await neu(s, 'bilder');
+  assert.deepEqual((await programme())[0].slice(0, 2), ['Programm 1', 'bilder']);
+  await mitBloecken(s, { type: 'bild_links' });
+  await s.tap('#probefahrt');
+  await s.meldung('^Fertig');
+  await s.tap('#platz-zu');
+  await s.waitForTimeout(500); // Die Blöcke rücken noch zurecht.
+  const o = await ort(s, 'links');
+  await s.touchscreen.tap(o.x + o.width / 2, o.y + o.height / 2); // mitten aufs Bild
+  await s.tap('#blockmenue .loeschen');
+  await s.waitForTimeout(300);
+  await neu(s, 'woerter'); // leer, hat aber eine Bilder-Version: lieber ein neues
+  assert.deepEqual(await programme(), [['Programm 2', 'woerter', 0], ['Programm 1', 'bilder', 1], ['Quadrat', 'woerter', 0]]);
+  await s.ende();
+});
+
 pruefe('Leeres Programm sagt, was fehlt; loser Block zählt nicht', async () => {
   const s = await app();
-  await s.tap('#neu');
+  await neu(s);
   await s.tap('#probefahrt');
   await s.meldung('Es fehlt noch ein Block');
   await s.ende();
@@ -813,7 +914,7 @@ pruefe('Jede Schleife zeigt ihre Runde, auch Schleifen in Schleifen', async () =
 
 pruefe('Fehlermeldung verschwindet, sobald man weiterbaut', async () => {
   const s = await app();
-  await s.tap('#neu');
+  await neu(s);
   await s.tap('#probefahrt');
   await s.waitForSelector('#ansage.fehler:not(.still)');
   await s.bild('14-leer');

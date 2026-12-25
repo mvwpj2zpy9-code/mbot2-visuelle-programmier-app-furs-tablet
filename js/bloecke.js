@@ -2,6 +2,7 @@
 // eintragen, in programm.js sagen, was er tut.
 
 import { Ansicht, kopfzeile } from './ansicht.js';
+import { Bildfeld } from './bildfeld.js';
 import { blockmenue } from './blockmenue.js';
 import { Zahlenfeld } from './zahlenrad.js';
 
@@ -46,8 +47,10 @@ function block(name, farbe, baue, { hut = false, ende = false } = {}) {
   };
 }
 
+let mitBildern = false; // zeigt das offene Programm Bilder statt Wörter?
+
 block('start', FARBEN.start, (b) => {
-  b.appendDummyInput().appendField('beim Start');
+  b.appendDummyInput().appendField(mitBildern ? new Bildfeld('start', 'Start') : 'beim Start');
   b.setDeletable(false);
 }, { hut: true });
 
@@ -84,6 +87,25 @@ block('immer', FARBEN.schleifen, (b) => {
   b.appendDummyInput().appendField('wiederhole für immer');
   b.appendStatementInput('DRIN');
 }, { ende: true });
+
+// Dieselben Blöcke als Bilder: Felder statt Zentimeter, Vierteldrehung statt Grad.
+const bildblock = (name, wort, farbe, mehr = () => {}) => block(`bild_${name}`, farbe, (b) => {
+  mehr(b, b.appendDummyInput().appendField(new Bildfeld(name, wort)));
+});
+const felder = (_, zeile) => zeile.appendField(zahl(1, { min: 1, max: 5 }), 'FELDER');
+bildblock('vor', 'vor', FARBEN.fahren, felder);
+bildblock('zurueck', 'zurück', FARBEN.fahren, felder);
+bildblock('links', 'links', FARBEN.fahren);
+bildblock('rechts', 'rechts', FARBEN.fahren);
+bildblock('wiederhole', 'wiederhole', FARBEN.schleifen, (b, zeile) => {
+  zeile.appendField(zahl(2, { min: 1, max: 10 }), 'MAL');
+  b.appendStatementInput('DRIN');
+});
+
+const BILDERKASTEN = {
+  kind: 'flyoutToolbox',
+  contents: ['vor', 'zurueck', 'links', 'rechts', 'wiederhole'].map((name) => ({ kind: 'block', type: `bild_${name}` })),
+};
 
 const KASTEN = {
   kind: 'flyoutToolbox',
@@ -165,7 +187,12 @@ export function richteEin(element) {
   return flaeche;
 }
 
-export function lade(flaeche, neuerStand) {
+export function lade(flaeche, neuerStand, art) {
+  if (mitBildern !== (art === 'bilder')) {
+    mitBildern = !mitBildern;
+    flaeche.updateToolbox(mitBildern ? BILDERKASTEN : KASTEN);
+    Blockly.svgResize(flaeche);
+  }
   Blockly.serialization.workspaces.load(neuerStand, flaeche, { recordUndo: false });
   flaeche.clearUndo();
   flaeche.ansicht.zeigeStart(true);

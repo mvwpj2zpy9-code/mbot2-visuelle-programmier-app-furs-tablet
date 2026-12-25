@@ -131,6 +131,7 @@ main { flex: 1; display: grid; grid-template: "bloecke platz" minmax(0, 1fr) / m
   padding: 0 calc(20px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) 292px; /* rechts neben der Blockauswahl */
   pointer-events: none;
 }
+.bilder #darueber { padding-left: 206px; }
 .unterwegs #darueber { padding-left: 16px; }
 #ansage { max-width: 400px; padding: 14px 18px; border-radius: 10px; background: #363b40; color: #fff; pointer-events: auto; transition: opacity .2s; }
 #ansage.still { opacity: 0; pointer-events: none; }
@@ -171,6 +172,10 @@ progress::-webkit-progress-value { background: var(--gelb); }
 /* --- Auswahl am Block --- */
 .blocklyDropDownDiv .blocklyMenuItem { display: flex; align-items: center; min-height: 48px; min-width: 150px; padding: 0 20px 0 44px; font: 700 19px Barlow, sans-serif; }
 .blocklyDropDownDiv .blocklyMenuItemCheckbox { margin-left: -28px !important; margin-right: 12px; filter: invert(1); }
+
+/* --- Bilderblöcke: Bild, darunter klein das Wort --- */
+.injectionDiv .bild { fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.injectionDiv .wort { fill: #fff !important; font: 700 15px Barlow, sans-serif !important; text-anchor: middle; dominant-baseline: auto; }
 
 /* --- Zahlenrad am Block --- */
 .blocklyDropDownContent { max-height: none !important; overflow: visible !important; }
@@ -228,6 +233,10 @@ input {
 .karte p { margin: 0 0 14px; }
 .karte button { width: 100%; }
 .karte button + button, .karte input + button { margin-top: 10px; }
+#neukarte { display: none; width: max-content; gap: 10px; padding: 12px; }
+#neukarte[open] { display: flex; }
+#neukarte button { display: grid; place-items: center; align-content: center; gap: 4px; width: 118px; height: 112px; margin: 0; font-size: 19px; }
+#neukarte svg { width: 52px; height: 52px; }
 #programmkarte:has(#aktionen:not([hidden])) { width: max-content; padding: 6px; }
 #aktionen { display: flex; }
 #aktionen button { display: grid; place-items: center; width: 60px; min-height: 52px; margin: 0; padding: 0; background: transparent; color: var(--schwarz); }
