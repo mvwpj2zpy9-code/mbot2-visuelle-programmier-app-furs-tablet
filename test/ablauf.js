@@ -7,7 +7,7 @@ import { starte } from './server.js';
 const playwright = createRequire(import.meta.url)('playwright');
 const BROWSER = process.env.BROWSER ?? 'chromium'; // webkit ist die Technik im iPad
 const BILDER = process.env.BILDER; // Ordner für Bildschirmfotos
-const server = await starte(8124);
+const server = await starte(Number(process.env.PORT ?? 8124));
 const browser = await playwright[BROWSER].launch();
 
 function falscherRoboter(art) {
@@ -103,7 +103,14 @@ async function wische(s, rad, weg) {
   // Kurz stillhalten: Sonst rollt das Rad mit Schwung weiter, je nach Last verschieden weit.
   for (let i = 0; i < 4; i++) { await s.waitForTimeout(30); await finger('touchMove', { x, y: y + weg + (i % 2) }); }
   await finger('touchEnd');
-  await s.waitForTimeout(350);
+  // Warten, bis das Rad steht und seine Zahl gilt, egal wie ausgelastet der Rechner ist.
+  await s.evaluate(async () => {
+    const wo = () => document.querySelector('.rad')?.scrollTop;
+    for (let vorher = NaN, still = 0; still < 7; vorher = wo()) {
+      await new Promise((ok) => setTimeout(ok, 50));
+      still = wo() === vorher ? still + 1 : 0;
+    }
+  });
 }
 
 // Ein Programm unterschieben: eine Kette von Blöcken unter „beim Start“
@@ -134,7 +141,7 @@ async function app(art = 'gut', groesse = { width: 1180, height: 820 }) {
   seite.on('requestfailed', (r) => seite.fehler.push(`fehlt: ${r.url()}`));
   seite.on('response', (r) => { if (r.status() >= 400) seite.fehler.push(`${r.status()} ${r.url()}`); });
   await seite.addInitScript(falscherRoboter, art);
-  await seite.goto('http://localhost:8124/');
+  await seite.goto(`http://localhost:${server.address().port}/`);
   await seite.waitForSelector('.blocklyDraggable').catch((e) => { throw new Error(`Die App startet nicht: ${seite.fehler.join(' | ') || e.message}`); });
   seite.meldung = (muster, ms = 25000) => seite.waitForFunction(([m]) => new RegExp(m).test(document.getElementById('meldung').textContent), [muster], { timeout: ms });
   seite.bild = (name) => BILDER && seite.screenshot({ path: `${BILDER}/${name}.png` });

@@ -28,6 +28,8 @@ jobs:
     name: Bedienung (${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    # Bringt beide Browser fertig mit. Die Nummer muss zu playwright in package.json passen.
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
     strategy:
       fail-fast: false
       matrix:
@@ -37,10 +39,7 @@ jobs:
       BILDER: bilder
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: mkdir -p bilder && npm run test:app
       - uses: actions/upload-artifact@v7
         if: always()
