@@ -99,7 +99,7 @@ function falscherRoboter(art) {
         return;
       }
       if (code.includes('machine.reset')) { neustart(); return; }
-      if (code.startsWith('mbot2.EM_stop')) { R.gestoppt++; return; }
+      if (code.startsWith('mbot2.EM_stop')) { if (++R.gestoppt === 2) R.gestopptUm = performance.now(); return; }
       const fahrt = code.match(/^mbot2\.(straight|turn)\((-?\d+),(\d+)\)$/);
       if (fahrt) {
         R.befehle.push(code);
@@ -307,9 +307,12 @@ pruefe('Stopp hält sofort an und es geht danach weiter', async () => {
   await s.tap('#los');
   await s.meldung('Runde 1');
   await s.waitForTimeout(300);
+  await s.evaluate(() => document.getElementById('stopp').addEventListener('pointerdown', () => { R.beruehrtUm = performance.now(); }, { capture: true, once: true }));
   await s.tap('#stopp');
   await s.meldung('^Angehalten', 1000);
-  await s.waitForFunction(() => R.gestoppt >= 2, null, { timeout: 300 });
+  // Die Seite misst selbst, von der Berührung bis zum zweiten Stopp. Von außen käme die Last des Rechners dazu.
+  const dauer = await s.waitForFunction(() => R.gestoppt >= 2 && R.gestopptUm - R.beruehrtUm).then((h) => h.jsonValue());
+  assert.ok(dauer > 0 && dauer < 300, `${dauer} ms`);
   const vorher = await s.evaluate(() => R.befehle.length);
   await s.waitForTimeout(1500);
   assert.equal(await s.evaluate(() => R.befehle.length), vorher);
