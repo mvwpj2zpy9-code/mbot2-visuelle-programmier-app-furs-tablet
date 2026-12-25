@@ -32,8 +32,8 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 - Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Framework. Fremdes liegt fest in `vendor/` und steht in `LIZENZEN.md`.
 - Die App lädt nichts von anderen Servern und schickt nichts weg.
 - Gespeicherte Programme sind das Wertvollste hier. Alte Stände müssen lesbar bleiben: Blocktypen und Feldnamen nicht umbenennen, sonst in `erneuere()` in `js/programm.js` umsetzen und testen.
-- Ein neuer Block braucht `js/bloecke.js` (Aussehen, `GRUPPEN`), `js/programm.js` (Schritt, Kurzfassung, Python), `js/fahrt.js` (live) und Tests. Passen andere Blöcke hinein, dann auch `innen()` in `js/programm.js`. Bewegt er den Roboter, dann auch `js/platz.js` und `js/spurbild.js`. Fragt er etwas am Roboter, dann auch `js/roboter.js`. Ein Schalter, der weiter gilt (Tempo, Piepser), steht in `js/fahrt.js` und im Python in einer Variablen.
-- Was schnell reagieren muss, läuft auf dem Roboter, nicht über Bluetooth. Hochgeladen sind das Python-Funktionen in `js/programm.js`. Live fährt er mit `js/schleife.js`: ein einziger kurzer Ausdruck mit einer Schleife darin und einem Halt am Ende. Lange Funktionen konnte die App dem echten Roboter nicht beibringen, `lerne()` gibt es nur noch für Klatschen und „wenn“.
+- Ein neuer oder geänderter Block berührt viele Dateien. Welche, und was der Roboter dabei kann, steht im Skill `neuer-block`.
+- Was schnell reagieren muss, läuft auf dem Roboter, nicht über Bluetooth. Hochgeladen sind das Python-Funktionen in `js/programm.js`. Live fährt er mit `js/schleife.js`: ein einziger kurzer Ausdruck mit einer Schleife darin und einem Halt am Ende. Lange Funktionen konnte die App dem echten Roboter nicht beibringen, `lerne()` gibt es nur noch für Klatschen und „wenn“. Ob es dort klappt, ist offen.
 - In `js/schleife.js` kein `import` (manche Roboter starten dann neu), höchstens 200 Bytes je Befehl, nur was MicroPython 1.11 kennt (`next()` ohne Ersatzwert). Was mitten in der Fahrt einen Fehler auslösen könnte, probiert die App vorher im Stand (`uebe()`, `farbtakt()`, `schalte()` in `js/roboter.js`).
 - Zu allem gibt es eine Notlösung aus der Ferne, und jede Bewegung hat ein festes Ende, falls die Verbindung abreißt.
 - Auswahl ohne Zahlen: in Bilderblöcken immer das Kachelfeld (`js/kachelfeld.js`), in Wörterblöcken die Liste, Farben überall als Kacheln. Was wählbar ist, steht in Tabellen in `js/programm.js`. Nur Werte aus diesen Tabellen kommen ins Python.
@@ -42,8 +42,8 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 
 ## Prüfen und veröffentlichen
 
-- Vor jedem Push `npm test`. Bei sichtbaren Änderungen mit `BILDER=ordner` Bilder machen und ansehen: iPad quer, hochkant und Handy.
-- Jeder Push auf `main` geht nach grüner Prüfung online, und Kinder benutzen den Stand sofort.
+- Jeder Push auf `main` geht online, und Kinder benutzen den Stand sofort. Darum vor jedem Push den Skill `veroeffentlichen` befolgen: `npm test`, Bilder ansehen, erst auf `pruefung-github`, dann auf `main`.
+- Klappt etwas am echten Roboter nicht, erst nach den Zeilen im Protokoll fragen („Für Eltern: technisches Protokoll“) und dann ändern. Dort steht, ob er es selbst macht oder die Notlösung läuft.
 - Playwright bedient Finger und Roboter nur nachgestellt. Was nicht am echten iPad oder Roboter geprüft ist, so sagen und in der README unter „Noch nicht am echten Roboter geprüft“ führen.
 - Aussagen zur Bedienbarkeit mit seriösen Quellen belegen, nicht nur behaupten.
 

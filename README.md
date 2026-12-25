@@ -119,7 +119,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/piep.js` | Der Piepser bei der Probefahrt |
 | `js/speicher.js` | Programme, frühere Versionen, Kopie und Sicherung |
 
-Kein Build-Schritt. Einen neuen Block beschreibt man in `bloecke.js`, trägt ihn dort in `GRUPPEN` ein und sagt in `programm.js` und `fahrt.js`, was er tut.
+Kein Build-Schritt. Wie ein neuer Block entsteht, steht Schritt für Schritt in `.claude/skills/neuer-block/SKILL.md`, wie ein Stand online geht, in `.claude/skills/veroeffentlichen/SKILL.md`. Claude Code liest beides von selbst, und `CLAUDE.md` sagt, was entschieden ist.
 
 ## Prüfen
 
@@ -131,7 +131,7 @@ Kein Build-Schritt. Einen neuen Block beschreibt man in `bloecke.js`, trägt ihn
 | `MAL=5 …` | jeden Fall fünfmal, um Wackler zu finden |
 | `BILDER=ordner …` | Bildschirmfotos ablegen |
 | `BROWSER=webkit …` | mit der Technik des iPads statt Chromium |
-| `MICROPYTHON=pfad npm run test:logik` | die Fahrten aus `js/schleife.js` in MicroPython 1.11, der Fassung auf dem Roboter, statt in Python |
+| `MICROPYTHON=pfad npm run test:logik` | die Fahrten aus `js/schleife.js` in MicroPython 1.11, der Fassung auf dem Roboter, statt in Python. `.claude/skills/neuer-block/micropython.sh ordner` baut es und gibt den Pfad aus |
 
 GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pruefen.yml`). Online geht `main` nur, wenn alles grün ist. Dafür muss in **Settings → Pages** als Source **GitHub Actions** stehen.
 
@@ -141,7 +141,7 @@ Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das 
 
 ## Am echten Roboter geprüft
 
-Fahren, bis zur Wand durchfahren und dort halten, Farben erkennen und Klatschen. Was schnell gehen muss, läuft dabei auf dem Roboter selbst (`HORCHE`, `FAHRE_BIS` und die anderen Funktionen in `js/programm.js`), live bringt die App es ihm vor der Fahrt bei. Klappt das nicht, misst die App aus der Ferne: Dann fährt er in Stücken und piept nur dazwischen, und sie kann kurze Klatscher verpassen.
+Fahren, bis zur Wand durchfahren und dort halten, Farben erkennen, Klatschen und der Piepser. Der Hand folgte er in Stücken und hielt bei jedem Piep kurz an, denn dabei maß die App aus der Ferne. Seitdem fährt er mit `js/schleife.js`, das ist noch nicht am Roboter geprüft. Kann er etwas nicht selbst, misst weiter die App aus der Ferne, und sie kann dabei kurze Klatscher verpassen.
 
 ## Noch nicht am echten Roboter geprüft
 
