@@ -185,7 +185,10 @@ export const BEISPIEL = stand({
 });
 
 // Die Blockauswahl links bleibt gleich groß, egal wie weit man gezoomt hat.
+// Beim Fahren ist sie weg, und die Blöcke bekommen ihren Platz.
 class Auswahl extends Blockly.VerticalFlyout {
+  zeige(offen) { this.offen = offen; this.setVisible(offen); }
+  getWidth() { return this.offen === false ? 0 : super.getWidth(); }
   getFlyoutScale() { return MASSSTAB; }
 }
 
@@ -214,6 +217,15 @@ export function richteEin(element) {
   });
   // Blöcke, die nicht am Start hängen, werden blass: Sie laufen nicht mit.
   flaeche.addChangeListener(Blockly.Events.disableOrphans);
+  // Papierkorb und Scrollbalken zeigen sich nur, wenn man sie braucht.
+  let ruhe = 0;
+  flaeche.addChangeListener((e) => {
+    if (e.type === Blockly.Events.BLOCK_DRAG) element.classList.toggle('zieht', e.isStart);
+    if (e.type !== Blockly.Events.VIEWPORT_CHANGE) return;
+    element.classList.add('rollt');
+    clearTimeout(ruhe);
+    ruhe = setTimeout(() => element.classList.remove('rollt'), 900);
+  });
   flaeche.ansicht = new Ansicht(flaeche, element, { normal: MASSSTAB, klein: MASSSTAB * 0.65 });
   return flaeche;
 }

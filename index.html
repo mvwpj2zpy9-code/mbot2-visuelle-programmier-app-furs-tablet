@@ -10,40 +10,45 @@
 <body>
 
 <header>
+  <button id="menue-auf" type="button" class="leise" aria-haspopup="dialog" aria-label="Menü"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menü</span></button>
   <button id="ortsschild" type="button" aria-haspopup="dialog" title="Programme und frühere Versionen"><span id="name">Quadrat</span></button>
   <div class="gruppe">
-    <button id="zurueck" type="button" class="leise" aria-label="Rückgängig"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg><span>Rückgängig</span></button>
-    <button id="vor" type="button" class="leise" aria-label="Wiederherstellen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg><span>Wiederherstellen</span></button>
+    <button id="zurueck" type="button" class="leise" aria-label="Rückgängig" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button id="vor" type="button" class="leise" aria-label="Wiederherstellen" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
   </div>
   <div class="gruppe rechts">
-    <span id="zustand" role="status"><i></i><span id="zustand-text">Kein Roboter</span></span>
-    <button id="verbinden" type="button">Verbinden</button>
+    <span id="zustand" role="status" hidden><i></i><span id="zustand-text"></span></span>
+    <button id="verbinden" type="button">Roboter verbinden</button>
+    <button id="probefahrt" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>Probefahrt</button>
+    <button id="los" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>Roboter los!</button>
   </div>
 </header>
 
 <main>
   <div id="bloecke">
-    <div id="ansicht">
-      <button id="zum-start" type="button" aria-label="Zum Anfang des Programms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V9m-5 5 5-5 5 5"/></svg></button>
+    <button id="zum-start" type="button" aria-label="Zum Anfang des Programms" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V9m-5 5 5-5 5 5"/></svg></button>
+  </div>
+
+  <!-- Liegt über den Blöcken und ist nur da, wenn es etwas zu sagen oder anzuhalten gibt. -->
+  <div id="darueber">
+    <div id="ansage" class="still">
+      <p id="meldung" role="status"></p>
+      <progress id="fortschritt" max="1" value="0" hidden></progress>
     </div>
+    <button id="stopp" type="button" hidden><span>Stopp</span></button>
   </div>
 
   <section id="uebungsplatz" aria-label="Übungsplatz" hidden>
     <canvas id="platz" role="img" aria-label="Der Roboter von oben zeichnet seine Spur"></canvas>
     <button id="platz-zu" type="button" aria-label="Übungsplatz schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   </section>
-
-  <section id="steuerung" aria-label="Fahrt">
-    <div id="ansage">
-      <p id="meldung" role="status">Tipp auf „Probefahrt“. Dann siehst du hier, wie der Roboter fährt.</p>
-      <progress id="fortschritt" max="1" value="0" hidden></progress>
-    </div>
-    <button id="probefahrt" type="button">Probefahrt</button>
-    <button id="los" type="button" disabled>Roboter los!</button>
-    <button id="laden" type="button" disabled>Auf den Roboter laden</button>
-    <button id="stopp" type="button"><span>Stopp</span></button>
-  </section>
 </main>
+
+<dialog id="menue" aria-label="Menü">
+  <button id="zu-programmen" type="button">Meine Programme</button>
+  <button id="laden" type="button" disabled>Auf den Roboter laden<small id="laden-hinweis"></small></button>
+  <button id="trennen" type="button" hidden>Roboter trennen</button>
+</dialog>
 
 <dialog id="programme" aria-labelledby="programme-titel">
   <div class="kopf">

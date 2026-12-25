@@ -5,12 +5,12 @@ Block-Programmierung für den Makeblock mBot2 auf dem iPad. Erste Version: fahre
 ## Benutzen
 
 1. Die Seite in der App **Bluefy** öffnen (Safari kann kein Bluetooth). Sie braucht eine HTTPS-Adresse.
-2. Roboter einschalten, andere Roboter-Apps schließen, **Verbinden**.
-3. **Roboter los!** fährt live, **Probefahrt** nur auf dem Bildschirm. **Auf den Roboter laden** überträgt das Programm; danach startet es am Roboter mit A und hält mit B.
+2. Roboter einschalten, andere Roboter-Apps schließen, **Roboter verbinden**.
+3. **Roboter los!** fährt live, **Probefahrt** nur auf dem Bildschirm. Im Menü überträgt **Auf den Roboter laden** das Programm; danach startet es am Roboter mit A und hält mit B.
 
 Ohne Roboter geht nur die Probefahrt. Der Übungsplatz erscheint dafür von selbst und verschwindet beim Weiterbauen.
 
-Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Von den Knöpfen bleibt nur **Stopp**, er liegt über den Blöcken. Zwei Finger verschieben und zoomen die Blöcke.
+Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Sonst ist dann nur noch **Stopp** zu sehen, er liegt über den Blöcken. Zwei Finger verschieben und zoomen die Blöcke.
 
 ## Aufbau
 

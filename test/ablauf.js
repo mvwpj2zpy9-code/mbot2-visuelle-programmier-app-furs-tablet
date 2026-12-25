@@ -126,7 +126,7 @@ pruefe('Probefahrt ohne Roboter: Quadrat endet am Start, Runden werden gezählt'
   await s.meldung('Runde 3 von 4');
   assert.deepEqual(await s.locator('.runde').allTextContents(), ['Runde 3 von 4']);
   await s.bild('2-fahrt');
-  assert.ok(await s.isDisabled('#probefahrt'));
+  assert.ok(!await s.isVisible('#probefahrt'));
   await s.meldung('^Fertig');
   await s.bild('3-fertig');
   await s.ende();
@@ -134,7 +134,12 @@ pruefe('Probefahrt ohne Roboter: Quadrat endet am Start, Runden werden gezählt'
 
 pruefe('Verbinden und live fahren: jeder Befehl wartet auf den vorigen', async () => {
   const s = await app();
+  await s.tap('#menue-auf');
   assert.ok(await s.isDisabled('#laden'));
+  assert.match(await s.textContent('#laden'), /Verbinde zuerst/);
+  await s.bild('4-menue');
+  await s.mouse.click(700, 500); // daneben tippen schließt
+  assert.ok(!await s.isVisible('#menue'));
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
   await s.waitForFunction(() => /87 %/.test(document.getElementById('zustand').textContent));
@@ -168,7 +173,10 @@ for (const art of ['gut', 'traege']) {
     const s = await app(art);
     await s.tap('#verbinden');
     await s.meldung('^Verbunden');
+    await s.tap('#menue-auf');
+    if (art === 'gut') await s.bild('4-menue-roboter');
     await s.tap('#laden');
+    assert.ok(!await s.isVisible('#menue'));
     await s.waitForSelector('#fortschritt:not([hidden])');
     await s.waitForTimeout(400);
     if (art === 'gut') await s.bild('4-laden');
@@ -205,7 +213,7 @@ pruefe('Abriss während der Fahrt', async () => {
   await s.waitForSelector('#hilfe[open]');
   assert.match(await s.textContent('#hilfe-titel'), /abgerissen/);
   await s.tap('#hilfe-zu');
-  assert.equal(await s.textContent('#verbinden'), 'Verbinden');
+  assert.equal(await s.textContent('#verbinden'), 'Roboter verbinden');
   await s.ende();
 });
 
@@ -222,6 +230,7 @@ pruefe('Block ziehen, Zahl tippen, Version zurückholen, Neuladen behält alles'
   await s.meldung('Runde 1');
   await s.tap('#stopp');
   await s.meldung('^Angehalten');
+  await s.waitForTimeout(400); // die Ansicht gleitet zurück
   // "warte" aus dem Kasten unter die Schleife ziehen
   const kasten = await s.locator('.blocklyFlyout .blocklyDraggable').filter({ hasText: 'warte' }).boundingBox();
   const schleife = await s.locator('.blocklyBlockCanvas > .blocklyDraggable').filter({ hasText: 'beim Start' }).last().boundingBox();
@@ -273,7 +282,7 @@ pruefe('Leeres Programm sagt, was fehlt; loser Block zählt nicht', async () => 
 pruefe('Hochkant und Handy: nichts ragt hinaus', async () => {
   for (const [name, groesse] of [['8-hochkant', { width: 820, height: 1180 }], ['9-handy', { width: 390, height: 844 }], ['10-klein-quer', { width: 1024, height: 700 }]]) {
     const s = await app('gut', groesse);
-    const raus = () => s.evaluate(() => [...(document.querySelector('.unterwegs') ? ['#platz', '#ansage'] : ['#probefahrt', '#los', '#laden', '#ansicht']), '#stopp', '#verbinden', '#zustand i', '#ortsschild'].filter((q) => {
+    const raus = () => s.evaluate(() => (document.querySelector('.unterwegs') ? ['#platz', '#stopp'] : ['#menue-auf', '#ortsschild', '#zurueck', '#vor', ...(document.getElementById('los').hidden ? ['#verbinden'] : ['#zustand i', '#los']), '#probefahrt']).filter((q) => {
       const r = document.querySelector(q).getBoundingClientRect();
       return r.left < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.width < 12;
     }));
@@ -283,10 +292,20 @@ pruefe('Hochkant und Handy: nichts ragt hinaus', async () => {
     await s.waitForSelector('#platz');
     await s.waitForTimeout(400);
     assert.deepEqual(await raus(), [], `${name} mit Übungsplatz`);
-    for (const q of ['#probefahrt', '#los', '#laden']) assert.ok(!await s.isVisible(q), `${q} stört beim Fahren nur`);
+    for (const q of ['header', '.blocklyFlyout']) assert.ok(!await s.isVisible(q), `${q} stört beim Fahren nur`);
     const [stopp, feld] = [await s.locator('#stopp').boundingBox(), await s.locator('#bloecke').boundingBox()];
     assert.ok(stopp.x >= feld.x && stopp.x + stopp.width <= feld.x + feld.width && stopp.y >= feld.y && stopp.y + stopp.height <= feld.y + feld.height, 'Stopp liegt im Programmierfeld');
     await s.bild(`${name}-probefahrt`);
+    await s.tap('#stopp');
+    await s.meldung('^Angehalten');
+    await s.tap('#verbinden');
+    await s.waitForFunction(() => /87 %/.test(document.getElementById('zustand').textContent));
+    assert.deepEqual(await raus(), [], `${name} mit Roboter`);
+    // Ein langer Name darf keinen Knopf hinausschieben.
+    await s.evaluate(() => { document.getElementById('name').textContent = 'Der allerlängste Name 24'; });
+    assert.deepEqual(await raus(), [], `${name} mit langem Namen`);
+    assert.ok((await s.locator('#menue-auf').boundingBox()).width >= 44, 'Menü bleibt gut zu treffen');
+    await s.bild(`${name}-roboter`);
     await s.ende();
   }
 });
@@ -299,11 +318,24 @@ pruefe('Tippflächen: jedes Feld und jeder Knopf mindestens 44 Punkte', async ()
   }).filter(([, b, h]) => b && (b < 43.9 || h < 43.9)));
   assert.deepEqual(klein, []);
   // Papierkorb: Kontrast zum weißen Grund mindestens 3 (Grafik #888, abgedunkelt)
+  assert.ok(!await s.isVisible('.blocklyTrash'), 'Papierkorb nur beim Ziehen');
+  const griff = await ort(s, 'drehe');
+  await s.mouse.move(griff.x + 12, griff.y + 20);
+  await s.mouse.down();
+  await s.mouse.move(800, 400, { steps: 6 });
+  await s.waitForSelector('.blocklyTrash', { state: 'visible' });
+  await s.bild('22-ziehen');
   const korb = await s.evaluate(() => {
     const e = document.querySelector('.blocklyTrash');
     return { deck: Number(getComputedStyle(e.querySelector('image')).opacity), hell: Number(/brightness\(([\d.]+)\)/.exec(getComputedStyle(e).filter)[1]) };
   });
   const c = ((0x88 / 255 * korb.hell + 0.055) / 1.055) ** 2.4;
+  await s.mouse.up();
+  await s.waitForSelector('.blocklyTrash', { state: 'hidden' });
+  await s.waitForFunction(() => getComputedStyle(document.querySelector('.blocklyMainWorkspaceScrollbar')).opacity === '0');
+  assert.ok(await s.isEnabled('#zurueck') && await s.isDisabled('#vor'));
+  await s.tap('#zurueck');
+  await s.waitForFunction(() => document.getElementById('zurueck').disabled && !document.getElementById('vor').disabled);
   assert.equal(korb.deck, 1);
   assert.ok(1.05 / (c + 0.05) >= 3);
   await s.locator('.blocklyBlockCanvas .blocklyDropdownField').filter({ hasText: 'rechts' }).last().tap();
@@ -318,7 +350,7 @@ pruefe('Tippflächen: jedes Feld und jeder Knopf mindestens 44 Punkte', async ()
 
 pruefe('Probefahrt lässt den verbundenen Roboter stehen, ohne Roboter ist „Roboter los!“ aus', async () => {
   const s = await app();
-  assert.ok(await s.isDisabled('#los'));
+  assert.ok(!await s.isVisible('#los'));
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
   await s.tap('#probefahrt');
@@ -354,14 +386,13 @@ pruefe('Während der Fahrt gesperrt, langes Programm scrollt mit', async () => {
       const r = document.querySelector('.laeuft > .blocklyPath')?.getBoundingClientRect();
       return r && [r.top, r.bottom];
     });
-    if (lage) { gesehen++; assert.ok(lage[0] >= 73 && lage[1] <= 746, `Block im Bild: ${lage}`); }
+    if (lage) { gesehen++; assert.ok(lage[0] >= -1 && lage[1] <= 746, `Block im Bild: ${lage}`); }
     await s.waitForTimeout(80);
   }
   assert.ok(gesehen > 30);
   assert.equal(await s.evaluate(() => localStorage['roboter-fahrschule.v1'].length), vorher);
   assert.equal(await s.evaluate(() => document.querySelector('.injectionDiv').inert), false);
   await s.bild('13-gescrollt');
-  await s.tap('#zum-start');
   await s.ende();
 });
 
@@ -465,14 +496,21 @@ pruefe('Der Übungsplatz ist nur da, wenn man ihn braucht', async () => {
   const zu = () => s.waitForFunction(() => document.getElementById('uebungsplatz').hidden);
   const weit = await breite();
   assert.ok(!await s.isVisible('#platz'));
+  // Beim Bauen gehören mindestens zwei Drittel des Bildschirms den eigenen Blöcken.
+  const teil = await s.evaluate(() => {
+    const f = document.getElementById('bloecke').getBoundingClientRect(), k = document.querySelector('.blocklyFlyout').getBoundingClientRect();
+    return (f.width - k.width) * f.height / (innerWidth * innerHeight);
+  });
+  assert.ok(teil > 0.67, `Baufläche: ${teil}`);
+  assert.ok(!await s.isVisible('#stopp') && await s.evaluate(() => document.getElementById('ansage').matches('.still')));
   await s.tap('#probefahrt');
   assert.ok(await s.isVisible('#platz'));
   assert.ok(!await s.isVisible('#platz-zu'), 'nicht schließen, solange er fährt');
   assert.ok(!await s.isVisible('#zum-start'));
-  assert.ok(await breite() < weit - 200);
   await s.meldung('^Fertig');
+  assert.ok(await breite() < weit - 200);
+  assert.ok(!await s.isVisible('#stopp'));
   assert.ok(await s.isVisible('#platz'), 'Spur bleibt stehen');
-  assert.ok(await s.isVisible('#zum-start'));
   await s.bild('20-fertig');
   await s.tap('#platz-zu');
   assert.ok(!await s.isVisible('#platz'));
@@ -492,15 +530,26 @@ pruefe('Der Übungsplatz ist nur da, wenn man ihn braucht', async () => {
   // Der echte Roboter braucht ihn nicht
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
-  const ruhe = await s.locator('#stopp').boundingBox();
   await s.tap('#los');
   await s.meldung('Runde 1');
   assert.ok(!await s.isVisible('#platz'));
-  assert.deepEqual(await s.locator('#stopp').boundingBox(), ruhe, 'Stopp bleibt beim echten Roboter, wo er war');
-  assert.equal(await breite(), 1180, 'alles andere gehört den Blöcken');
+  assert.deepEqual(await s.evaluate(() => { const r = document.querySelector('.blocklySvg').getBoundingClientRect(); return [r.width, r.height]; }), [1180, 745], 'der ganze Bildschirm gehört dem Programm');
+  await s.waitForTimeout(300);
   await s.bild('21-echt');
+  // Stopp gilt auch, wenn schon ein Finger auf den Blöcken liegt.
+  const cdp = await s.context().newCDPSession(s);
+  const k = await s.locator('#stopp').boundingBox();
+  const finger = { x: 300, y: 500, id: 0 }, daumen = { x: k.x + 60, y: k.y + 60, id: 1 };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger, daumen] });
+  await s.meldung('^Angehalten', 1000);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  // Rollt er noch aus, ist Stopp noch kurz da.
+  const gestoppt = await s.evaluate(() => R.gestoppt);
+  assert.ok(await s.isVisible('#stopp'));
   await s.tap('#stopp');
-  await s.meldung('^Angehalten');
+  await s.waitForFunction((n) => R.gestoppt > n, gestoppt, { timeout: 500 });
+  await s.waitForSelector('#stopp', { state: 'hidden', timeout: 7000 });
   await s.ende();
 });
 
@@ -514,7 +563,7 @@ pruefe('Beim Bauen kommt die Stelle ins Bild, an der man baut', async () => {
   await s.waitForTimeout(400);
   const w = await ort(s, 'warte');
   assert.ok(w.y + w.height <= 745 - 70, `Platz darunter: ${w.y + w.height}`);
-  assert.ok(w.y >= 74);
+  assert.ok(w.y >= 64);
   await s.ende();
 });
 
@@ -566,14 +615,14 @@ pruefe('Fehlermeldung verschwindet, sobald man weiterbaut', async () => {
   await s.tap('#neu');
   await s.tap('#programme-zu');
   await s.tap('#probefahrt');
-  await s.waitForSelector('#meldung.fehler');
+  await s.waitForSelector('#ansage.fehler:not(.still)');
   await s.bild('14-leer');
   const k = await s.locator('.blocklyFlyout .blocklyDraggable').first().boundingBox();
   await s.mouse.move(k.x + 10, k.y + 20);
   await s.mouse.down();
   await s.mouse.move(k.x + 420, k.y + 260, { steps: 10 });
   await s.mouse.up();
-  await s.waitForSelector('#meldung:not(.fehler)');
+  await s.waitForSelector('#ansage.still', { state: 'attached' });
   await s.ende();
 });
 

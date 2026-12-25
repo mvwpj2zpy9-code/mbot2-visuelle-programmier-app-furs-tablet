@@ -33,11 +33,23 @@ export class Ansicht {
     });
   }
 
-  // Die Fläche ist breiter oder schmaler geworden: neu vermessen, Ausschnitt behalten.
-  fensterNeu() {
-    const lage = this.#lage();
+  // tue() ändert, was um die Blöcke herum zu sehen ist. Sie bleiben dabei auf
+  // dem Bildschirm, wo sie sind.
+  umbau(tue) {
+    const { mass, x, y } = this.#lage();
+    const alt = this.#ecke();
+    tue();
     Blockly.svgResize(this.flaeche);
-    this.#setze(lage);
+    const neu = this.#ecke();
+    this.#setze({ mass, x: x + alt.x - neu.x, y: y + alt.y - neu.y });
+  }
+
+  // Ist der Anfang des Programms in normaler Größe zu sehen?
+  amAnfang() {
+    const { left, top, right, bottom } = this.flaeche.getBlocksByType('start')[0].getBoundingRectangleWithoutChildren();
+    const { viewWidth, viewHeight } = this.flaeche.getMetrics();
+    const p = this.#inPunkten({ left, top, right, bottom }, this.#lage());
+    return Math.abs(this.flaeche.scale / this.normal - 1) < 0.03 && p.left >= 0 && p.top >= 0 && p.right <= viewWidth && p.bottom <= viewHeight;
   }
 
   zeigeStart(sofort = false) {
@@ -47,9 +59,12 @@ export class Ansicht {
 
   // Zu Beginn der Fahrt: das ganze Programm ins Bild holen, so groß es geht.
   // stopp: der Knopf liegt über der Fläche und soll nichts davon verdecken.
-  uebersicht(stopp) {
+  beginneFahrt(tue, stopp) {
+    const { mass: gross, x, y } = this.#lage();
+    const ecke = this.#ecke();
+    this.vorher = { mass: gross, x: x + ecke.x, y: y + ecke.y };
+    this.umbau(tue);
     this.stopp = stopp;
-    this.vorher = this.#lage();
     this.vonHand = false;
     this.dran = null;
     const teile = this.flaeche.getBlocksByType('start')[0].getDescendants(false).flatMap((b) => {
@@ -60,10 +75,9 @@ export class Ansicht {
     });
     const left = Math.min(...teile.map((t) => t.left)), top = Math.min(...teile.map((t) => t.top)) - 20; // runder Kopf
     const passt = (lage) => teile.every((t) => this.#frei(t, lage));
-    if (passt(this.vorher)) return;
     let ziel;
-    for (let mass = this.vorher.mass; ; mass -= 0.01) {
-      mass = Math.max(mass, Math.min(this.klein, this.vorher.mass));
+    for (let mass = gross; ; mass -= 0.01) {
+      mass = Math.max(mass, Math.min(this.klein, gross));
       ziel = { mass, x: RAND - left * mass, y: RAND - top * mass };
       if (passt(ziel) || mass <= this.klein) break;
     }
@@ -71,9 +85,13 @@ export class Ansicht {
   }
 
   // Nach der Fahrt: wieder da, wo man gebaut hat.
-  zurueck() {
-    if (this.vorher) this.#gleite(this.vorher);
-    this.vorher = this.dran = null;
+  beendeFahrt(tue) {
+    this.#halt();
+    this.umbau(tue);
+    const { mass, x, y } = this.vorher;
+    const ecke = this.#ecke();
+    this.dran = null;
+    this.#gleite({ mass, x: x - ecke.x, y: y - ecke.y });
   }
 
   // Passt nicht alles ins Bild, wandert der Ausschnitt mit dem laufenden Block.
@@ -109,10 +127,10 @@ export class Ansicht {
 
   // Der sichtbare Teil der Fläche und wo darin der Stopp-Knopf liegt.
   #sicht() {
-    const { viewWidth: breit, viewHeight: hoch, absoluteLeft, absoluteTop } = this.flaeche.getMetrics();
-    const flaeche = this.flaeche.getInjectionDiv().getBoundingClientRect();
+    const { viewWidth: breit, viewHeight: hoch } = this.flaeche.getMetrics();
+    const ecke = this.#ecke();
     const knopf = this.stopp.getBoundingClientRect();
-    return { breit, hoch, stopp: { left: knopf.left - flaeche.left - absoluteLeft - 8, top: knopf.top - flaeche.top - absoluteTop - 8 } };
+    return { breit, hoch, stopp: { left: knopf.left - ecke.x - 8, top: knopf.top - ecke.y - 8 } };
   }
 
   // Ganz im Bild und nicht unter dem Stopp-Knopf?
@@ -120,6 +138,13 @@ export class Ansicht {
     const p = this.#inPunkten(r, lage);
     const { breit, hoch, stopp } = this.#sicht();
     return p.left >= 0 && p.top >= 0 && p.right <= breit && p.bottom <= hoch && !(p.right > stopp.left && p.bottom > stopp.top);
+  }
+
+  // Wo die sichtbare Fläche auf dem Bildschirm anfängt.
+  #ecke() {
+    const { left, top } = this.flaeche.getInjectionDiv().getBoundingClientRect();
+    const { absoluteLeft, absoluteTop } = this.flaeche.getMetrics();
+    return { x: left + absoluteLeft, y: top + absoluteTop };
   }
 
   #lage() { return { mass: this.flaeche.scale, x: this.flaeche.scrollX, y: this.flaeche.scrollY }; }
@@ -154,9 +179,8 @@ export class Ansicht {
     let griff = null;
     const mitte = () => {
       const [a, b] = [...finger.values()];
-      const { left, top } = this.flaeche.getInjectionDiv().getBoundingClientRect();
-      const { absoluteLeft, absoluteTop } = this.flaeche.getMetrics();
-      return { x: (a.x + b.x) / 2 - left - absoluteLeft, y: (a.y + b.y) / 2 - top - absoluteTop, weit: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) };
+      const ecke = this.#ecke();
+      return { x: (a.x + b.x) / 2 - ecke.x, y: (a.y + b.y) / 2 - ecke.y, weit: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) };
     };
     const greife = () => {
       const m = mitte(), { mass, x, y } = this.#lage();

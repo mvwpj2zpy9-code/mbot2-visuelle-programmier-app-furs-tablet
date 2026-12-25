@@ -7,6 +7,7 @@
   --gelb: #f7b500;
   --rot: #bb1e10;
   --gruen: #008351;
+  --ampel: #3ddc84;
   --asphalt: #4b5157;
   --schwarz: #16191c;
   --kasten: #dfe5e8;
@@ -44,27 +45,34 @@ button {
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 3px solid var(--gelb); outline-offset: 2px; }
 
-/* --- Kopfzeile --- */
+/* --- Kopfzeile: nur beim Bauen --- */
 header {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));
+  gap: 12px;
+  padding: calc(6px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left));
   color: #fff;
 }
+.unterwegs header { display: none; }
+.unterwegs main { padding-top: env(safe-area-inset-top); }
+header button { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
 .gruppe { flex: none; display: flex; align-items: center; gap: 8px; }
-.rechts { margin-left: auto; gap: 14px; }
+.rechts { margin-left: auto; gap: 12px; }
 .leise { background: transparent; border: 2px solid currentColor; padding: 0 14px; }
 dialog .leise { color: var(--blau); }
 #verbinden { background: #fff; color: var(--blau); }
 #zustand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
-/* Lämpchen: grau = kein Roboter, gelb = Moment, grün = verbunden */
+/* Lämpchen: gelb = Moment, grün = verbunden */
 #zustand i { flex: none; width: 16px; height: 16px; border: 2px solid #fff; border-radius: 50%; background: #7d8a92; }
-#zustand[data-zustand=verbinde] i, #zustand[data-zustand=laedt] i { background: var(--gelb); }
-#zustand[data-zustand=bereit] i { background: #3ddc84; }
+#zustand[data-zustand=laedt] i { background: var(--gelb); }
+#zustand[data-zustand=bereit] i { background: var(--ampel); }
 /* Nur Knöpfe: Die Blockfläche besteht selbst aus svg-Elementen. */
 button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-#zurueck svg, #vor svg { display: none; }
+#zurueck, #vor { width: 48px; padding: 0; }
+/* Gelb wie die Spur am Bildschirm, Ampelgrün für die echte Fahrt */
+#probefahrt:not(.leise) { background: var(--gelb); color: var(--schwarz); }
+#los { background: var(--ampel); color: var(--schwarz); }
+#probefahrt svg, #los svg { width: 20px; height: 20px; fill: currentColor; }
 
 /* Ortsschild: gelbe Tafel, schwarzer Rand mit etwas Abstand zur Kante */
 #ortsschild {
@@ -87,19 +95,21 @@ button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke
 #ortsschild:disabled { opacity: 1; }
 
 /* --- Arbeitsfläche --- */
-main { flex: 1; display: grid; grid-template: "bloecke platz steuerung" minmax(0, 1fr) / minmax(0, 1fr) auto 216px; min-height: 0; }
+main { flex: 1; display: grid; grid-template: "bloecke platz" minmax(0, 1fr) / minmax(0, 1fr) auto; min-height: 0; }
 #bloecke { grid-area: bloecke; position: relative; background: #fff; touch-action: none; }
-.injectionDiv[inert] .blocklyFlyout { opacity: .45; }
-/* Beim Fahren braucht man beides nicht, und es könnte Blöcke verdecken. */
-.injectionDiv[inert] .blocklyTrash, #bloecke:has(.injectionDiv[inert]) #ansicht { visibility: hidden; }
-#ansicht { position: absolute; z-index: 30; right: 20px; bottom: 112px; display: grid; gap: 8px; }
-#ansicht button { display: grid; place-items: center; width: 48px; padding: 0; background: #fff; color: var(--asphalt); border: 2px solid currentColor; }
+/* Erst wenn man sich vom Anfang entfernt hat, braucht man den Weg zurück. */
+#zum-start { position: absolute; z-index: 30; right: 20px; bottom: 20px; display: grid; place-items: center; width: 48px; padding: 0; background: #fff; color: var(--asphalt); border: 2px solid currentColor; }
+.unterwegs #zum-start, .zieht #zum-start, .blocklyTrash { visibility: hidden; }
+.zieht .blocklyTrash { visibility: visible; }
+/* Scrollbalken wie auf dem iPad üblich: nur, während sich etwas bewegt. */
+.blocklyMainWorkspaceScrollbar { opacity: 0; transition: opacity .4s; pointer-events: none; }
+.rollt .blocklyMainWorkspaceScrollbar { opacity: 1; }
 /* Papierkorb: gut zu sehen, nicht nur zu ahnen */
 .blocklyTrash > image, .blocklyTrash > .blocklyTrashLid { opacity: 1 !important; }
 .blocklyTrash { filter: brightness(.75); }
-/* Der Übungsplatz schiebt sich nur für die Probefahrt dazwischen. Die Knöpfe
-   daneben bleiben dabei, wo sie sind: Stopp muss man blind finden. */
+/* Der Übungsplatz schiebt sich nur für die Probefahrt daneben. */
 #uebungsplatz { grid-area: platz; position: relative; width: clamp(260px, 30vw, 400px); min-height: 0; background: var(--asphalt); overflow: hidden; }
+.unterwegs #uebungsplatz { width: clamp(280px, 45vw, 620px); }
 #uebungsplatz[hidden] { display: none; }
 #platz { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #platz-zu { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 48px; padding: 0; background: rgba(22, 25, 28, .75); color: #fff; }
@@ -109,46 +119,22 @@ main { flex: 1; display: grid; grid-template: "bloecke platz steuerung" minmax(0
   @keyframes platz-auf { from { transform: translateX(40px); opacity: 0; } }
 }
 
-#steuerung {
-  grid-area: steuerung;
-  position: relative; /* liegt über dem einfahrenden Übungsplatz */
-  display: grid;
-  grid-template: "ansage" minmax(0, 1fr) "probe" auto "los" auto "laden" auto "stopp" auto / minmax(0, 1fr);
-  gap: 10px;
-  padding: 14px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) 16px;
-  background: #363b40;
-  color: #fff;
-  min-height: 0;
-}
-#ansage { grid-area: ansage; overflow: auto; }
-#meldung { margin: 0; line-height: 1.3; }
-#meldung.fehler { font-weight: 700; color: #ffd35c; }
-#probefahrt { grid-area: probe; }
-#los { grid-area: los; }
-#laden { grid-area: laden; min-height: 56px; padding: 4px 8px; line-height: 1.15; }
-#probefahrt, #los { min-height: 60px; padding: 0 8px; font-size: 21px; }
-/* Unterwegs zählt nur Stopp. Er liegt dann über den Blöcken, beim echten
-   Roboter genau dort, wo er vorher in der Leiste war. */
-main.unterwegs { grid-template: "bloecke platz" minmax(0, 1fr) / minmax(0, 1fr) auto; }
-.unterwegs #uebungsplatz { width: clamp(280px, 40vw, 540px); }
-.unterwegs #steuerung {
+/* Über den Blöcken: links Meldungen, rechts Stopp. Dazwischen greift man durch. */
+#darueber {
   grid-area: bloecke; align-self: end; z-index: 40;
-  display: flex; align-items: flex-end; justify-content: space-between;
-  padding: 0 calc(42px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) 12px;
-  background: none; pointer-events: none;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
+  padding: 0 calc(20px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) 292px; /* rechts neben der Blockauswahl */
+  pointer-events: none;
 }
-.unterwegs #steuerung > button:not(#stopp) { display: none; }
-.unterwegs #stopp { flex: none; margin: 0; pointer-events: auto; }
-/* Die Ansage liegt über der Blockauswahl, die beim Fahren gesperrt ist. */
-.unterwegs #ansage { width: 244px; padding: 12px 14px; border-radius: 8px; background: #363b40; }
-
-/* Gelb wie die Spur am Bildschirm, Grün für die echte Fahrt */
-#probefahrt { background: var(--gelb); color: var(--schwarz); }
-#los { background: var(--gruen); }
+.unterwegs #darueber { padding-left: 16px; }
+#ansage { max-width: 400px; padding: 14px 18px; border-radius: 10px; background: #363b40; color: #fff; pointer-events: auto; transition: opacity .2s; }
+#ansage.still { opacity: 0; pointer-events: none; }
+#ansage.fehler { font-weight: 700; color: #ffd35c; }
+#meldung { margin: 0; line-height: 1.3; }
 
 /* Ein richtiges Stoppschild */
 #stopp {
-  grid-area: stopp; justify-self: center; width: 132px; height: 132px; margin-top: 6px; padding: 4px;
+  flex: none; width: 132px; height: 132px; margin-left: auto; padding: 4px; pointer-events: auto;
   border-radius: 0;
   background: #fff;
   clip-path: polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%);
@@ -161,7 +147,7 @@ main.unterwegs { grid-template: "bloecke platz" minmax(0, 1fr) / minmax(0, 1fr) 
 }
 #stopp:focus-visible span { background: #7d0f05; }
 
-progress { width: 100%; height: 14px; border: 0; border-radius: 7px; overflow: hidden; background: #fff; accent-color: var(--gelb); }
+progress { display: block; width: 100%; height: 14px; margin-top: 10px; border: 0; border-radius: 7px; overflow: hidden; background: #fff; accent-color: var(--gelb); }
 progress::-webkit-progress-bar { background: #fff; }
 progress::-webkit-progress-value { background: var(--gelb); }
 
@@ -220,6 +206,13 @@ input {
   font: 700 19px Barlow, sans-serif; color: inherit; background: #fff;
   -webkit-user-select: text; user-select: text;
 }
+/* Das Menü klappt unter seinem Knopf auf. */
+#menue { width: 320px; margin: calc(66px + env(safe-area-inset-top)) auto auto calc(12px + env(safe-area-inset-left)); padding: 8px; }
+#menue::backdrop { background: rgba(22, 25, 28, .25); }
+#menue button { display: block; width: 100%; min-height: 60px; padding: 8px 14px; background: transparent; color: var(--schwarz); font-size: 19px; text-align: left; }
+#menue button + button { border-top: 1px solid #c4ccd0; border-radius: 0; }
+#menue button:disabled { opacity: 1; color: #5a646b; }
+#menue small { display: block; font-size: 16px; font-weight: 500; }
 #hilfe { width: min(560px, 94vw); }
 #hilfe ol { padding-left: 1.3em; }
 #hilfe li { display: list-item; border: 0; padding: 5px 0; }
@@ -228,35 +221,25 @@ pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 10px; backgr
 
 /* --- iPad hochkant und Handy --- */
 @media (max-width: 900px) {
-  main { grid-template: "bloecke" minmax(0, 1fr) "platz" auto "steuerung" auto / minmax(0, 1fr); }
+  main { grid-template: "bloecke" minmax(0, 1fr) "platz" auto / minmax(0, 1fr); }
   #uebungsplatz { width: auto; height: 30vh; }
-  #steuerung { grid-template: "ansage ansage ansage stopp" minmax(48px, auto) "probe los laden stopp" auto / 1fr 1fr 1.2fr auto; column-gap: 12px; }
-  #stopp { width: 118px; height: 118px; margin: 0; align-self: center; }
-  main.unterwegs { grid-template: "bloecke" minmax(0, 1fr) "platz" auto / minmax(0, 1fr); }
-  .unterwegs #uebungsplatz { width: auto; height: 38vh; }
-  .unterwegs #steuerung { padding-right: 16px; }
-  header { gap: 10px; }
-  .rechts { gap: 10px; }
-  #zurueck, #vor { width: 48px; padding: 0; display: grid; place-items: center; }
-  #zurueck svg, #vor svg { display: block; }
-  #zurueck span, #vor span { display: none; }
+  .unterwegs #uebungsplatz { width: auto; height: 40vh; }
+  header, .rechts { gap: 8px; }
+  #menue-auf { width: 48px; padding: 0; }
+  #menue-auf span { display: none; }
+  #ortsschild { font-size: 21px; }
+  #ortsschild span { padding-left: 14px; padding-right: 14px; }
 }
 @media (max-width: 600px) {
-  header { gap: 8px; padding-left: 10px; padding-right: 10px; }
-  #zustand-text { display: none; }
-  .gruppe { gap: 6px; }
-  #ortsschild span { padding-left: 8px; padding-right: 8px; font-size: 18px; }
-  #verbinden { padding: 0 10px; }
+  header { flex-wrap: wrap; }
+  .rechts { margin-left: 0; }
+  header button { padding: 0 10px; }
+  #probefahrt svg, #los svg { display: none; }
+  #menue { margin-top: calc(122px + env(safe-area-inset-top)); }
   .spalten { grid-template-columns: minmax(0, 1fr); }
-  #uebungsplatz { height: 24vh; }
-  .unterwegs #uebungsplatz { height: 36vh; }
-  .unterwegs #steuerung { padding: 0 12px 12px 8px; }
-  .unterwegs #ansage { width: 166px; padding: 8px 10px; }
-  #steuerung { grid-template: "ansage ansage" minmax(40px, auto) "probe stopp" auto "los stopp" auto "laden laden" auto / minmax(0, 1fr) auto; gap: 8px 12px; padding-top: 10px; }
-  #ansicht { bottom: 104px; right: 10px; }
+  #darueber { padding: 0 12px 12px 12px; }
+  .unterwegs #darueber { padding-left: 12px; }
+  #ansage { max-width: 230px; padding: 10px 12px; font-size: 15px; }
   #stopp { width: 100px; height: 100px; }
   #stopp span { font-size: 23px; }
-  #probefahrt, #los { min-height: 48px; font-size: 18px; }
-  #laden { min-height: 48px; }
-  #meldung { font-size: 15px; }
 }
