@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import * as P from '../js/protokoll.js';
-import { programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, HORCHE, FAHRE_BIS, SIEHT, LICHT, TON, ZEICHEN, ZIEL, OB } from '../js/programm.js';
+import { BUNT, programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, HORCHE, FAHRE_BIS, SIEHT, LICHT, TON, ZEICHEN, ZIEL, OB } from '../js/programm.js';
 import { Platz } from '../js/platz.js';
 import { fahreProgramm, Gestoppt } from '../js/fahrt.js';
 import { Speicher } from '../js/speicher.js';
@@ -228,6 +228,19 @@ test('Fahre bis zur Linie oder Farbe: auch schmal und schnell, nicht auf der alt
   assert.equal(suche('black', 50, { streifen: [[-10, 999, 'black', 4]] })[0], false); // dunkler Boden
 });
 
+test('Fahre bis zu einer Farbe: Die nächste der vier, Schwarz und Weiß zählen nicht', () => {
+  for (const farbe of ['red', 'yellow', 'green', 'blue']) {
+    const [da, weg, motor] = suche('color', 80, { streifen: [[20, 22, 'black', 4], [30, 36, 'purple', 4], [40, 45, farbe, 4]] });
+    assert.equal(da, true);
+    assert.ok(weg >= 40 && weg <= 43, `hält gut darauf: ${weg}`);
+    assert.deepEqual(motor, [50, 'stopp']);
+  }
+  nahe(suche('color', 50, { streifen: [[-1, 4, 'red', 4], [40, 45, 'blue', 4]] })[1], 41, 1.5); // Auf Rot steht er schon.
+  assert.equal(suche('color', 50, { streifen: [[30, 60, 'red', 1]] })[0], false);
+  assert.equal(suche('color', 50, { streifen: [[30, 30.05, 'blue', 4]] })[0], false);
+  assert.deepEqual(suche('color', 50, { kaputt: true }), [null, 0, ['stopp']]);
+});
+
 test('Fahre bis: Stopp beendet die Suche, ein Sensorfehler lässt ihn stehen', () => {
   const [da, weg, motor] = suche('wall', 50, { halt: 1000 });
   assert.equal(da, false);
@@ -248,6 +261,50 @@ test('Fahre bis im Programm: mit Wörtern und Bildern dasselbe, nur was man brau
   assert.doesNotMatch(pythonAus(programmAus(quadrat)), /fahre_bis/);
   assert.deepEqual(zieleIn(programmAus(stand(b('immer', {}, b('bild_fahre_bis', { ZIEL: 'rot' }, null, b('wiederhole', { MAL: 2 }, b('bild_fahre_bis', { ZIEL: 'wand' }), b('bild_fahre_bis', { ZIEL: 'rot' }))))))), ['rot', 'wand']);
   assert.ok(Buffer.byteLength(FAHRE_BIS) < 3800, 'passt live in ein Paket');
+});
+
+test('Fahre bis zu einer Farbe im Programm: mit Wörtern und Bildern dasselbe', () => {
+  for (const [typ, mehr] of [['fahre_bis', { ABSTAND: 10 }], ['bild_fahre_bis', {}]]) {
+    const p = programmAus(stand(b(typ, { ZIEL: 'farbe', ...mehr })));
+    assert.equal(kurzfassung(p), 'bis zu einer Farbe');
+    assert.match(pythonAus(p), /\n    fahre_bis\("color", tempo\)\n/);
+    assert.deepEqual(zieleIn(p), ['farbe']);
+  }
+  assert.ok(BUNT.every((z) => Object.hasOwn(OB, z)), 'Nach jeder dieser Farben kann „wenn“ fragen.');
+});
+
+test('Übungsplatz mit bunten Seiten: Beim Abbiegen kommt eine andere Farbe, „wenn“ erkennt sie', async () => {
+  const signal = new AbortController().signal;
+  const platz = Object.assign(Object.create(Platz.prototype), { zeichne() {}, bewege: async (_, __, setze) => setze(1) });
+  const worauf = async () => {
+    const da = [];
+    for (const z of BUNT) if (await platz.sieht(z, 30, signal)) da.push(z);
+    return da.join();
+  };
+  // biege: { Farbe: Grad }. Gibt zurück, was er nacheinander findet.
+  const fahrt = async (programm, biege, n) => {
+    platz.stelleAuf(programm);
+    const gefunden = [];
+    for (let i = 0; i < n; i++) {
+      if (!await platz.fahreBis('farbe', 50, 10, signal)) { gefunden.push('nichts'); break; }
+      gefunden.push(await worauf());
+      assert.ok([platz.x, platz.y].every((w) => Math.abs(w / 20 - Math.round(w / 20)) < 1e-6), 'mitten in einem Feld');
+      await platz.drehe(biege[gefunden.at(-1)] ?? biege.sonst ?? 0, 50, signal);
+    }
+    return gefunden.join(' ');
+  };
+  const bis = { tut: 'fahre_bis', ziel: 'farbe' }, frage = (ob) => ({ tut: 'wenn', ob, dann: [], sonst: [] });
+  assert.equal(await fahrt([bis], { sonst: 90 }, 6), 'rot gelb gruen gelb rot gelb'); // immer im Kreis
+  assert.equal(platz.streifen.length, 4);
+  assert.ok(platz.rand < 70, 'am Anfang ist nur das erste Viereck im Bild');
+  assert.match(await fahrt([bis, frage('blau'), frage('gruen')], { blau: 90, gruen: -90 }, 5), /^blau gruen /);
+  assert.match(await fahrt([bis, frage('rot'), frage('blau')], { rot: -90, blau: 90 }, 5), /^rot blau blau /);
+  assert.equal(await fahrt([bis], {}, 9), 'rot gelb gruen blau nichts'); // geradeaus jede einmal
+  // Mit Linie und Wand steht alles beieinander.
+  platz.stelleAuf([bis, { tut: 'fahre_bis', ziel: 'linie' }, { tut: 'fahre_bis', ziel: 'wand' }]);
+  assert.deepEqual([platz.streifen.map((s) => s.innen), platz.mauer, platz.rand], [[48, 68, 88], 120, 127]);
+  assert.ok(await platz.fahreBis('linie', 50, 10, signal) && await platz.fahreBis('farbe', 50, 10, signal) && await platz.fahreBis('wand', 50, 10, signal));
+  assert.equal(platz.y, -100);
 });
 
 test('Übungsplatz: Der Roboter findet Wand und Streifen, hält mitten im Feld und stößt an', async () => {

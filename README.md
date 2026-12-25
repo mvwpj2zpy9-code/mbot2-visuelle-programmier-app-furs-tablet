@@ -22,10 +22,11 @@ Der Roboter fährt, bis er sein Ziel selbst bemerkt:
 | Wand | Der Ultraschall vorne misst den Abstand. Eingestellt sind 10 cm, bei den Wörterblöcken geht mehr. Näher als 5 cm sieht er nichts, auch Schräges, Weiches und Niedriges übersieht er leicht. | Wand oder Karton |
 | Linie | Mindestens zwei der vier Sensoren unten sehen Schwarz. | mattes schwarzes Klebeband, 2 cm breit, auf hellem Boden oder Papier |
 | Rot, Gelb, Grün, Blau | Dasselbe mit dieser Farbe. Wie gut das geht, hängt vom Licht ab. | mattes buntes Papier auf hellem Boden |
+| eine Farbe | Rot, Gelb, Grün oder Blau, je nachdem, was zuerst kommt. Schwarz zählt nicht. | Papier in mehreren Farben, mindestens 5 cm breit |
 
 Kommt nichts, hält er nach 2 Metern an, sagt das in der App und macht mit dem nächsten Block weiter. Steht er schon auf der Linie oder Farbe, sucht er die nächste. Linien und Farben sucht er höchstens mit Tempo „normal“, sonst übersieht er sie. Vor Tischkanten schützt das nicht: Bitte auf dem Boden fahren.
 
-Bei der Probefahrt steht auf dem Übungsplatz nur, was das Programm sucht: Streifen als Vierecke um den Start, in der Reihenfolge des Programms, und außen herum eine Mauer. So ein Viereck könnt ihr auch in echt kleben.
+Bei der Probefahrt steht auf dem Übungsplatz nur, was das Programm sucht: Streifen als Vierecke um den Start, in der Reihenfolge des Programms, und außen herum eine Mauer. So ein Viereck könnt ihr auch in echt kleben. Sucht das Programm „eine Farbe“, hat jede Seite eine andere, und weiter draußen liegen noch mehr solche Vierecke.
 
 ## Wenn … sonst
 
@@ -37,7 +38,9 @@ Der Roboter stellt eine Frage und geht dann einen von zwei Wegen. Den Block gibt
 | Linie, Rot, Gelb, Grün, Blau unten ist | Mindestens zwei der vier Sensoren vorne unter dem Roboter sehen die Farbe auf dem Boden. |
 | es 1-mal, 2-mal klatscht | Er horcht bis zu 3 Sekunden. Kommt nichts, heißt die Antwort Nein. |
 
-Die Frage gilt für den Moment, in dem der Block dran ist, und der Roboter steht dabei. Was er vorher überfahren hat, zählt nicht. Darum gehört „wenn“ meist in eine Schleife mit kurzen Strecken: „wiederhole für immer: wenn Wand vorne ist, drehe rechts, sonst fahre 20 cm“. Wer während der Fahrt auf etwas warten will, nimmt „fahre bis“. Streifen auf dem Boden sind am besten so breit wie ein Schritt lang ist.
+Die Frage gilt für den Moment, in dem der Block dran ist, und der Roboter steht dabei. Was er vorher überfahren hat, zählt nicht. Darum gehört „wenn“ meist in eine Schleife mit kurzen Strecken: „wiederhole für immer: wenn Wand vorne ist, drehe rechts, sonst fahre 20 cm“. Wer während der Fahrt auf etwas warten will, nimmt „fahre bis“.
+
+Beides zusammen ergibt Wegweiser aus buntem Papier: „wiederhole für immer: fahre bis zu einer Farbe, wenn Rot unten ist, drehe links, sonst drehe rechts“. Der Roboter hält auf dem Papier an und fragt dann, welche Farbe es ist.
 
 Fragt ein „wenn“ nach 1-mal und das nächste, direkt danach oder als Erstes im „sonst“, nach 2-mal, gilt für beide dasselbe Klatschen. So geht: einmal klatschen für links, zweimal für rechts.
 
@@ -102,6 +105,6 @@ GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pru
 - Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
 - Das Hochladen aus Bluefy heraus.
 - Licht, Töne, Hand, Joystick und Klatschen. Die Schwelle fürs Klatschen ist geschätzt. Live bringt die App dem Roboter das Horchen erst bei (`HORCHE` in `js/programm.js`). Klappt das nicht, fragt sie die Lautstärke über Bluetooth ab und kann kurze Klatscher verpassen.
-- **Fahre bis**: Bremsweg, Farbnamen des Sensors und ob Stopp die Suche mittendrin beendet. Die Suche läuft auf dem Roboter (`FAHRE_BIS` in `js/programm.js`), live bringt die App sie ihm erst bei. Klappt das nicht, fährt er in kleinen Stücken, und die App misst dazwischen.
+- **Fahre bis**: Bremsweg, Farbnamen des Sensors, ob er bei „eine Farbe“ am Rand des Papiers eine falsche sieht und ob Stopp die Suche mittendrin beendet. Die Suche läuft auf dem Roboter (`FAHRE_BIS` in `js/programm.js`), live bringt die App sie ihm erst bei. Klappt das nicht, fährt er in kleinen Stücken, und die App misst dazwischen.
 - **Wenn … sonst**: ob der Roboter im Stand sicher misst (`SIEHT`) und ob er ein einzelnes von einem doppelten Klatschen unterscheidet (`EINZELN` in `js/programm.js`).
 - Ob Bluefy beim **Sichern** das Teilen-Menü zeigt.

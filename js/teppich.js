@@ -116,11 +116,19 @@ export function papier(s, halb, streifen, mitFeldern) {
   const blatt = (h, farbe) => kasten(s, -h, -h, 2 * h, 2 * h, 0, farbe);
   kasten(s, 1.5 - halb, 2 - halb, 2 * halb, 2 * halb, 0, SCHATTEN);
   blatt(halb, '#fbfaf4');
-  for (const { ziel, innen, breit } of streifen) {
-    const { papier: farbe, strich } = ZIEL[ziel];
-    s.strokeStyle = strich ?? farbe; s.lineWidth = breit; s.lineJoin = 'miter';
-    const m = innen + breit / 2;
+  const farbe = (ziel) => ZIEL[ziel].strich ?? ZIEL[ziel].papier;
+  for (const { innen, breit, seiten } of streifen) {
+    s.strokeStyle = farbe(seiten[0]); s.lineWidth = breit; s.lineJoin = 'miter';
+    const m = innen + breit / 2, a = innen + breit;
     s.strokeRect(-m, -m, 2 * m, 2 * m);
+    seiten.forEach((ziel, viertel) => { // Seiten in anderer Farbe, an den Ecken schräg
+      if (ziel === seiten[0]) return;
+      s.save();
+      s.rotate((viertel * Math.PI) / 2);
+      s.fillStyle = farbe(ziel);
+      s.beginPath(); s.moveTo(-innen, -innen); s.lineTo(innen, -innen); s.lineTo(a, -a); s.lineTo(-a, -a); s.fill();
+      s.restore();
+    });
   }
   if (mitFeldern) {
     s.strokeStyle = 'rgba(23,51,45,.13)'; s.lineWidth = 0.6;

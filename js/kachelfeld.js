@@ -7,8 +7,12 @@ const { Blockly } = globalThis;
 
 const GROSS = 66, FLACH = 48, PFEIL = 18; // Maße im Block
 
+const VIERTEL = ['M12 3v9H3V6a3 3 0 0 1 3-3z', 'M12 3h6a3 3 0 0 1 3 3v6h-9z', 'M3 12h9v9H6a3 3 0 0 1-3-3z', 'M12 12h9v6a3 3 0 0 1-3 3h-6z'];
+
 // auswahl: { wert: { wort, bild?, mal?, farbe?, papier?, strich? } }. Ohne bild heißt das Bild wie der wert.
+// papier: eine Farbe oder vier, dann ist das Blatt geviertelt
 export const zeichnung = (wert, { bild = wert, mal = 1, farbe, papier, strich }) => {
+  if (Array.isArray(papier)) return `${VIERTEL.map((d, i) => `<path d="${d}" fill="${papier[i]}" stroke="none"/>`).join('')}<rect class="punkt" x="3" y="3" width="18" height="18" rx="3" fill="none"/>`;
   if (papier) return `<rect class="punkt" x="3" y="3" width="18" height="18" rx="3" fill="${papier}"/>${strich ? `<path d="M3 9.5h18v5H3z" fill="${strich}"/>` : ''}`;
   if (farbe !== undefined) return `<circle class="${farbe ? 'punkt' : 'punkt leer'}" cx="12" cy="12" r="9" fill="${farbe ?? 'none'}"/>${farbe ? '' : '<path class="bild" d="M6 18 18 6"/>'}`;
   const einmal = `<path class="bild${FLAECHEN.has(bild) ? ' voll' : ''}" d="${BILDER[bild]}"/>`;

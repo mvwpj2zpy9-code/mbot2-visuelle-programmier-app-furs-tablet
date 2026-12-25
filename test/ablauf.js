@@ -59,7 +59,7 @@ function falscherRoboter(art) {
         return;
       }
       if (code === 'setattr(cyberpi,"halt",True)' && b[1] === 3) { R.halt = true; return; }
-      if (code.startsWith('sum([cyberpi.quad_rgb_sensor.get_color_sta(k,1)==')) { antwort(R.unten?.(code) ?? 0); return; }
+      if (/^(sum\(|max\(map\()\[cyberpi\.quad_rgb_sensor\.get_color_sta\(k,1\)/.test(code)) { antwort(R.unten?.(code) ?? 0); return; }
       if (code === 'cyberpi.audio.stop()' || code === 'cyberpi.led.on(0,0,0)' && b[1] === 0) { R.aus = [...(R.aus ?? []), code]; return; }
       if (code.startsWith('cyberpi.led.on(')) {
         if (art === 'patzt' && !R.gepatzt) { R.gepatzt = R.taub = true; return; }
@@ -1420,6 +1420,56 @@ for (const [name, groesse] of [['quer', { width: 1180, height: 745 }], ['hochkan
   });
 }
 
+for (const [name, groesse, vorne] of [['quer', { width: 1180, height: 745 }, ''], ['hochkant', { width: 820, height: 1180 }, 'bild_'], ['handy', { width: 390, height: 844 }, 'bild_']]) {
+  pruefe(`Fahre bis zu einer Farbe: Auf dem Übungsplatz ist jede Seite anders, ${name}`, async () => {
+    const s = await app('keins', groesse);
+    if (vorne) await neu(s, 'bilder');
+    // Mit Wörtern entscheidet die Farbe, mit Bildern geht es im Kreis.
+    const danach = vorne ? { type: 'bild_rechts' } : wenn('rot', drehe('links'), wenn('blau', drehe('rechts')));
+    await mitBloecken(s, { type: `${vorne}wiederhole`, fields: { MAL: 3 }, inputs: { DRIN: { block: { ...bis('farbe', vorne), next: { block: danach } } } } });
+    await schreibeMit(s);
+    await s.waitForTimeout(300);
+    await s.bild(`46-${name}-farbe-bloecke`);
+    await s.tap('#probefahrt');
+    await steht(s, '#platz');
+    await s.bild(`47-${name}-farbe-platz`);
+    await s.meldung('^Fertig');
+    await s.bild(`48-${name}-farbe-fertig`);
+    if (!vorne) assert.equal(await antworten(s), 'Ja Nein Ja Nein Ja', 'Rot, dann Blau, dann weiter draußen wieder Blau');
+    await s.ende();
+  });
+}
+
+pruefe('Fahre bis zu einer Farbe am Roboter und aus der Ferne, danach fragt „wenn“ nach der Farbe', async () => {
+  const kette = [bis('farbe'), wenn('rot', drehe('links'), drehe('rechts'))];
+  let s = await app();
+  await mitBloecken(s, ...kette);
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await s.evaluate(() => { R.findet = true; R.vorUndUnter = (was) => was === 'red'; });
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren');
+  assert.deepEqual(await s.evaluate(() => [R.befehle, R.gefragt]), [['cyberpi.fahre_bis("color",50,10)', 'mbot2.turn(-90,50)'], ['cyberpi.sieht("red",30)']]);
+  await s.evaluate(() => { R.findet = false; });
+  await s.tap('#los');
+  await s.meldung('^Keine Farbe gefunden');
+  await s.waitForFunction(() => !document.body.matches('.unterwegs'));
+  await s.tap('#laden');
+  await s.meldung('^Hochgeladen! Drück am Roboter A');
+  assert.match(await s.evaluate(() => R.dateien.main), /    fahre_bis\("color", tempo\)\n    if sieht\("red"\):/);
+  await s.ende();
+  s = await app('dumm');
+  await mitBloecken(s, ...kette);
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  // Nach 4 cm liegt Blau.
+  await s.evaluate(() => { R.unten = (code) => (R.befehle.length >= 2 && /blue|"red", "yellow", "green", "blue"/.test(code) ? 4 : 0); });
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren');
+  assert.deepEqual(await s.evaluate(() => R.befehle), ['mbot2.straight(2,50)', 'mbot2.straight(2,50)', 'mbot2.turn(90,50)']);
+  await s.ende();
+});
+
 pruefe('Wenn am Roboter: Er misst selbst, zählt das Klatschen, Stopp gilt auch beim Horchen', async () => {
   const s = await app();
   await mitBloecken(s, mehrmals(2, wenn('rot', drehe('rechts'), wenn('wand', drehe('links'), fahre(20)))), wenn('klatsch2', fahre(5), wenn('klatsch1', fahre(6), fahre(7))));
@@ -1508,7 +1558,7 @@ pruefe('Kacheln: Farbe, Ton, Zeichen und Ziel mit einem Tipp, groß genug, ein S
   for (const [art, bloecke] of [['woerter', bunt().slice(0, 1)], ['bilder', [...bunt('bild_').slice(0, 3), bis('linie', 'bild_')]]]) {
     if (art === 'bilder') await neu(s, 'bilder');
     await mitBloecken(s, ...bloecke);
-    const wahl = [['FARBE', 'lila', 'blau', 8], ['TON', 'laser', 'miau', 8], ['ZEICHEN', 'hand', 'klatsch2', 4], ['ZIEL', 'gelb', 'linie', 6]].slice(0, bloecke.length);
+    const wahl = [['FARBE', 'lila', 'blau', 8], ['TON', 'laser', 'miau', 8], ['ZEICHEN', 'hand', 'klatsch2', 4], ['ZIEL', 'farbe', 'linie', 7]].slice(0, bloecke.length);
     for (const [i, [name, neuer, alter, anzahl]] of wahl.entries()) {
       // Blockly sortiert zuletzt Angefasstes nach hinten, darum nach dem Block suchen.
       const f = s.locator(`${HAUPT}.${bloecke[i].type} > .blocklyEditableField`);

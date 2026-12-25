@@ -35,15 +35,20 @@ export const ZEICHEN = {
   joystick: { wort: 'Joystick', satz: 'der Joystick gedrückt wird', bitte: 'Drück den Joystick!', erst: 'Lass den Joystick erst los!' },
 };
 
-// Wohin „fahre bis“ führt. sieht: So heißt die Farbe beim Sensor unter dem Roboter.
-// Ohne sieht misst der Ultraschall vorne. papier und strich: so sieht das Ziel aus.
+const PAPIER = { rot: '#f4473a', gelb: '#ffd23f', gruen: '#2fb45a', blau: '#3f7bff' };
+export const BUNT = Object.keys(PAPIER); // Das alles gilt als „eine Farbe“, und danach kann „wenn“ fragen.
+
+// Wohin „fahre bis“ führt. sieht: So heißt die Farbe beim Sensor unter dem Roboter,
+// "color" ist unser eigenes Wort für eine aus BUNT. Ohne sieht misst der Ultraschall
+// vorne. papier und strich: so sieht das Ziel aus.
 export const ZIEL = {
   wand: { wort: 'Wand', satz: 'zur Wand', fehlt: 'Keine Wand' },
   linie: { wort: 'Linie', satz: 'zur Linie', fehlt: 'Keine Linie', sieht: 'black', papier: '#ffffff', strich: '#1b2130' },
-  rot: { wort: 'Rot', satz: 'Rot', fehlt: 'Kein Rot', sieht: 'red', papier: '#f4473a' },
-  gelb: { wort: 'Gelb', satz: 'Gelb', fehlt: 'Kein Gelb', sieht: 'yellow', papier: '#ffd23f' },
-  gruen: { wort: 'Grün', satz: 'Grün', fehlt: 'Kein Grün', sieht: 'green', papier: '#2fb45a' },
-  blau: { wort: 'Blau', satz: 'Blau', fehlt: 'Kein Blau', sieht: 'blue', papier: '#3f7bff' },
+  rot: { wort: 'Rot', satz: 'Rot', fehlt: 'Kein Rot', sieht: 'red', papier: PAPIER.rot },
+  gelb: { wort: 'Gelb', satz: 'Gelb', fehlt: 'Kein Gelb', sieht: 'yellow', papier: PAPIER.gelb },
+  gruen: { wort: 'Grün', satz: 'Grün', fehlt: 'Kein Grün', sieht: 'green', papier: PAPIER.gruen },
+  blau: { wort: 'Blau', satz: 'Blau', fehlt: 'Kein Blau', sieht: 'blue', papier: PAPIER.blau },
+  farbe: { wort: 'Farbe', satz: 'zu einer Farbe', fehlt: 'Keine Farbe', sieht: 'color', papier: Object.values(PAPIER) },
 };
 export const ABSTAND = 10; // cm bis zur Wand, wenn man nichts einstellt. Unter 5 cm sieht der Roboter sie nicht mehr.
 export const SUCHWEITE = 200; // cm: So weit fährt er höchstens, wenn nichts kommt.
@@ -193,6 +198,9 @@ export const LAUT = 45; // So viel lauter als die Ruhe im Raum ist ein Klatschen
 export const EINZELN = 900; // ms: Kommt danach kein zweites Klatschen, war es ein einzelnes.
 export const KNUEPPEL = 'any([cyberpi.controller.is_press(k) for k in ("up", "down", "left", "right", "middle")])';
 
+// Die Farben aus BUNT, wie der Sensor sie nennt
+export const BUNTE = `(${BUNT.map((z) => `"${ZIEL[z].sieht}"`).join(', ')})`;
+
 // Horcht, bis es mal-mal geklatscht hat, höchstens ms Millisekunden. Läuft auf dem
 // Roboter, denn ein Klatschen ist kürzer als eine Frage über Bluetooth. Erst klingen
 // die Motoren aus, dann misst er die Ruhe. Gibt [Klatscher, lautester Wert, Ruhe].
@@ -231,7 +239,7 @@ export const HORCHE = `def horche(mal, ms=None, ruhe=None):
 `;
 
 // Fährt los, bis die Wand nah genug ist ("wall") oder zwei der vier Sensoren unten die
-// Farbe sehen, aber nie weiter als SUCHWEITE. Läuft auf dem Roboter, denn über Bluetooth
+// Farbe sehen (bei "color" beide dieselbe, egal welche), aber nie weiter als SUCHWEITE. Läuft auf dem Roboter, denn über Bluetooth
 // käme das Anhalten zu spät. Steht er schon auf der Farbe, sucht er die nächste. Gibt
 // zurück, ob er etwas gefunden hat, oder None, wenn ein Sensor nicht antwortet.
 // Bewusst ohne Hilfsfunktionen: Der Farbsensor verträgt nur wenige Aufrufe ineinander.
@@ -253,6 +261,7 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}):
         if not wand:
             tempo = min(tempo, ${TEMPO.normal})
         nah = abstand + tempo * 0.034
+        farben = ${BUNTE} if ziel == "color" else (ziel,)
         lang = ${SUCHWEITE} * 1000 / (0.34 * tempo)
         frei = wand
         faehrt = False
@@ -262,11 +271,12 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}):
             if wand:
                 da = 0 < sensoren.ultrasonic2.get(1) < nah
             else:
-                zahl = 0
+                gesehen = []
                 for k in ("L2", "L1", "R1", "R2"):
-                    if sensoren.quad_rgb_sensor.get_color_sta(k, 1) == ziel:
-                        zahl += 1
-                da = zahl > 1
+                    gesehen.append(sensoren.quad_rgb_sensor.get_color_sta(k, 1))
+                da = False
+                for f in farben:
+                    da = da or gesehen.count(f) > 1
             if da:
                 daneben = 0
                 if frei:

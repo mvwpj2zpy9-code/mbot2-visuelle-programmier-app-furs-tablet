@@ -3,7 +3,7 @@
 
 import { BILDER } from './bilder.js';
 import { Gestoppt, schlafe } from './fahrt.js';
-import { LICHT, TON, ZIEL, SUCHWEITE, suchtempo, zieleIn } from './programm.js';
+import { BUNT, LICHT, TON, ZIEL, SUCHWEITE, suchtempo, zieleIn } from './programm.js';
 import { teppich, papier, mauer, roboter, massstab, sprechblase } from './teppich.js';
 
 const CM_PRO_S = 0.34; // je Umdrehung pro Minute
@@ -24,10 +24,21 @@ export class Platz {
   // Was das Programm sucht, steht auf dem Platz: Streifen als Vierecke um den Start, in
   // der Reihenfolge des Programms, und außen herum die Mauer. So ist in jeder Richtung
   // etwas zu finden. Bei den Maßen hält der Roboter mitten in einem Feld.
+  // streifen: { innen, breit, seiten: [oben, rechts, unten, links] }, von innen nach außen
   stelleAuf(programm) {
-    const ziele = zieleIn(programm);
-    this.streifen = ziele.filter((z) => ZIEL[z].sieht).map((ziel, i) => ({ ziel, innen: 48 + 20 * i, breit: ziel === 'linie' ? 3 : 6 }));
-    this.mauer = ziele.includes('wand') ? 60 + 20 * this.streifen.length : 0;
+    const ziele = zieleIn(programm), wand = ziele.includes('wand');
+    const rundum = (ziel, i) => ({ innen: 48 + 20 * i, breit: ziel === 'linie' ? 3 : 6, seiten: Array(4).fill(ziel) });
+    let zeigt = -1; // Bis zu diesem Streifen ist von Anfang an alles zu sehen, -1: bis zum letzten.
+    if (ziele.includes('farbe')) {
+      // Jede Seite eine andere Farbe, zuerst die aus dem Programm. Wer beim Abbiegen nach
+      // außen gerät, findet dort das nächste Viereck, mit den Farben um eins weiter.
+      const farben = [...new Set([...ziele.filter((z) => BUNT.includes(z)), ...BUNT])];
+      this.streifen = Array.from({ length: wand ? 2 : 4 }, (_, n) => ({ innen: 48 + 40 * n, breit: 6, seiten: [n, n + 1, n + 2, n + 1].map((i) => farben[i % 4]) }));
+      zeigt = 0;
+      if (ziele.includes('linie')) this.streifen.splice(zeigt = 1, 0, rundum('linie', 1));
+    } else this.streifen = ziele.filter((z) => ZIEL[z].sieht).map(rundum);
+    this.mauer = wand ? (this.streifen.at(-1)?.innen ?? 28) + 32 : 0;
+    this.rand = this.mauer ? this.mauer + 7 : this.streifen.length ? this.streifen.at(zeigt).innen + 17 : 0;
     this.zurueck();
   }
 
@@ -67,9 +78,16 @@ export class Platz {
   async sieht(ziel, abstand, signal) {
     await schlafe(400, signal);
     if (ziel === 'wand') return this.bisViereck(this.mauer) - BUG < abstand - 0.01;
-    const [dx, dy] = this.richtung(), { innen, breit } = this.streifen.find((s) => s.ziel === ziel);
-    const ab = Math.max(Math.abs(this.x + dx * UNTEN), Math.abs(this.y + dy * UNTEN));
-    return ab > innen - 0.5 && ab < innen + breit + 0.5;
+    return this.unten(0, 0.5) === ziel;
+  }
+
+  // Welche Farbe sieht der Sensor unten, wenn der Roboter weg cm weiter ist? spiel: So
+  // knapp daneben zählt noch.
+  unten(weg, spiel = 1e-6) {
+    const [dx, dy] = this.richtung(), x = this.x + dx * (UNTEN + weg), y = this.y + dy * (UNTEN + weg);
+    const ab = Math.max(Math.abs(x), Math.abs(y));
+    const seite = Math.abs(y) === ab ? (y < 0 ? 0 : 2) : x > 0 ? 1 : 3;
+    return this.streifen.find((s) => ab >= s.innen - spiel && ab <= s.innen + s.breit + spiel)?.seiten[seite];
   }
 
   richtung(sinn = 1) {
@@ -85,12 +103,10 @@ export class Platz {
   }
 
   bisStreifen(ziel) {
-    const { innen, breit } = this.streifen.find((s) => s.ziel === ziel);
-    const [dx, dy] = this.richtung();
     let frei = false;
     for (let weg = 0; weg <= SUCHWEITE; weg += 0.25) {
-      const ab = Math.max(Math.abs(this.x + dx * (UNTEN + weg)), Math.abs(this.y + dy * (UNTEN + weg)));
-      const darauf = ab >= innen - 1e-6 && ab <= innen + breit;
+      const farbe = this.unten(weg);
+      const darauf = ziel === 'farbe' ? BUNT.includes(farbe) : farbe === ziel;
       if (darauf && frei) return weg;
       frei ||= !darauf;
     }
@@ -138,8 +154,7 @@ export class Platz {
       x1 = Math.min(x1, x); x2 = Math.max(x2, x);
       y1 = Math.min(y1, y); y2 = Math.max(y2, y);
     }
-    // Was aufgestellt ist, sieht man von Anfang an ganz.
-    const rand = this.mauer ? this.mauer + 7 : this.streifen.length ? this.streifen.at(-1).innen + 17 : 0;
+    const { rand } = this;
     [x1, y1, x2, y2] = [Math.min(x1 - 20, -rand), Math.min(y1 - 20, -rand), Math.max(x2 + 20, rand), Math.max(y2 + 20, rand)];
     const ziel = { x: (x1 + x2) / 2, y: (y1 + y2) / 2, halb: Math.max(42, (x2 - x1) / 2, (y2 - y1) / 2) };
     const k = sofort ? 1 : 0.08;

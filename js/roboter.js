@@ -4,7 +4,7 @@ import {
   DIENST, SCHREIBEN, LESEN, LADE_MODUS, LIVE_MODUS, VORBEREITEN, NEUSTART,
   AUSWERTEN, AUSFUEHREN, SOFORT, skript, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, Leser,
 } from './protokoll.js';
-import { LICHT, TON, ZEICHEN, ZIEL, OB, SUCHWEITE, HAND, LAUT, EINZELN, KNUEPPEL, HORCHE, FAHRE_BIS, SIEHT, suchtempo, kommtVor } from './programm.js';
+import { BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, SUCHWEITE, HAND, LAUT, EINZELN, KNUEPPEL, HORCHE, FAHRE_BIS, SIEHT, suchtempo, kommtVor } from './programm.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -19,11 +19,12 @@ export class RoboterFehler extends Error {
   }
 }
 
-// Eine Messung aus der Ferne: wie viele der vier Sensoren unten die Farbe sehen oder,
-// ohne Farbe, wie viele Zentimeter vorne frei sind
-const messung = (farbe) => (farbe
-  ? `sum([cyberpi.quad_rgb_sensor.get_color_sta(k,1)=="${farbe}" for k in ("L2","L1","R1","R2")])`
-  : 'cyberpi.ultrasonic2.get(1)');
+// Eine Messung aus der Ferne: wie viele der vier Sensoren unten die Farbe sehen (bei
+// "color": dieselbe, egal welche) oder, ohne Farbe, wie viele Zentimeter vorne frei sind
+const UNTEN = 'cyberpi.quad_rgb_sensor.get_color_sta(k,1)', VIER = 'for k in ("L2","L1","R1","R2")]';
+const messung = (farbe) => (!farbe ? 'cyberpi.ultrasonic2.get(1)'
+  : farbe === 'color' ? `max(map([${UNTEN} ${VIER}.count,${BUNTE}))`
+    : `sum([${UNTEN}=="${farbe}" ${VIER})`);
 
 export class Roboter {
   // zustand: getrennt | verbinde | bereit | laedt
