@@ -6,7 +6,7 @@ import {
 } from './protokoll.js';
 import {
   AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, FREI, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
-  PIEPS, PIEPSWEITE, HORCHE, PIEPSE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, suchtempo, piepspause, kommtVor,
+  PIEPS, PIEPSWEITE, HORCHE, SIEHT, piepspause, kommtVor,
 } from './programm.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -35,10 +35,6 @@ const messung = (farbe) => (!farbe ? VORNE
 // Was der Roboter selbst können muss, weil Bluetooth dafür zu langsam ist, und für welche Schritte
 const LERNSTOFF = [
   ['horche', HORCHE, (s) => ZEICHEN[s.zeichen]?.mal || OB[s.ob]?.mal],
-  ['piepse', PIEPSE, (s) => s.tut === 'piepser'], // brauchen die beiden darunter
-  ['fahre_bis', FAHRE_BIS, (s) => s.tut === 'fahre_bis'],
-  ['drehe_bis', DREHE_BIS, (s) => s.tut === 'drehe_bis'],
-  ['folge', FOLGE, (s) => s.tut === 'folge'],
   ['sieht', SIEHT, (s) => ZIEL[s.ob]],
 ];
 
@@ -230,8 +226,10 @@ export class Roboter {
 
   // --- Live fahren ---------------------------------------------------------
 
-  // Jede Bewegung hat ein festes Ende. Reißt die Verbindung ab, bleibt der
-  // Roboter danach von selbst stehen.
+  // Live bewegen nur straight() und turn() die Räder: Der Roboter kennt vorher das Ende und
+  // hält von selbst an, auch wenn die Verbindung abreißt oder ein Sensor falsch misst.
+  // Einmal ließ die App ihn mit drive_speed() losfahren und das Ende selbst messen. Am echten
+  // Roboter fuhr er damit gegen die Wand. test/ablauf.js lässt das nicht mehr zu.
   fahre(cm, tempo) {
     const sekunden = Math.abs(cm) / (0.34 * tempo);
     return this.frage(`mbot2.straight(${cm},${tempo})`, 4000 + 2000 * sekunden);
@@ -245,15 +243,8 @@ export class Roboter {
   async fahreBis(ziel, tempo, abstand, signal, piept) {
     const { sieht } = ZIEL[ziel];
     this.klingt ||= Boolean(piept);
-    if (this.kann.fahre_bis && (!piept || this.kann.piepse)) {
-      const sekunden = SUCHWEITE / (0.34 * suchtempo(ziel, tempo, piept));
-      const gefunden = await this.frage(`${APP}["fahre_bis"]("${sieht ?? 'wall'}",${tempo},${abstand},cyberpi${piept ? ',True' : ''})`, 5000 + 1500 * sekunden);
-      if (typeof gefunden === 'boolean') return gefunden;
-      await this.verlerne('fahre_bis');
-    }
-    // Notlösung: über Bluetooth messen und dann ein Stück mit festem Ende fahren. Einfach
-    // losfahren darf die App nicht: Reißt die Verbindung ab, hielte den Roboter niemand mehr
-    // an. Wie weit die Wand weg ist, weiß er und fährt am Stück hin. Farben sucht er alle 2 cm.
+    // Im Stand messen und dann ein Stück fahren. Wie weit die Wand weg ist, weiß er und fährt
+    // am Stück hin. Farben sucht er alle 2 cm.
     let frei = !sieht;
     for (let weg = 0, stueck; ; weg += stueck) {
       if (weg && !sieht) await pause(200); // Der Abstand kommt etwas verzögert.
@@ -276,12 +267,7 @@ export class Roboter {
 
   // Dreht sich, bis vorne Platz ist. sinn: 1 nach rechts, -1 nach links
   async dreheBis(sinn, signal) {
-    if (this.kann.drehe_bis) {
-      const gefunden = await this.frage(`${APP}["drehe_bis"](${sinn},cyberpi)`, 12000);
-      if (typeof gefunden === 'boolean') return gefunden;
-      await this.verlerne('drehe_bis');
-    }
-    // Notlösung: in Schritten einmal herum, bis zwei Messungen hintereinander frei sind
+    // In Schritten einmal herum, bis zwei Messungen hintereinander frei sind
     for (let schritte = 0, offen = 1; ; schritte++) {
       if (schritte) await pause(200);
       if (signal.aborted) throw new RoboterFehler('gestoppt');
@@ -296,12 +282,7 @@ export class Roboter {
   // Folgt der Hand, bis sie weg ist.
   async folge(signal, piept) {
     this.klingt ||= Boolean(piept);
-    if (this.kann.folge && (!piept || this.kann.piepse)) {
-      const da = await this.frage(`${APP}["folge"](3000,cyberpi${piept ? ',True' : ''})`, FOLGEZEIT * 1000 + 8000);
-      if (typeof da === 'boolean') return;
-      await this.verlerne('folge');
-    }
-    // Notlösung: messen und in kleinen Stücken hinterher
+    // Messen und in kleinen Stücken hinterher
     const anfang = Date.now();
     for (let weg = 0; weg < 4 && Date.now() - anfang < FOLGEZEIT * 1000;) {
       if (signal.aborted) throw new RoboterFehler('gestoppt');
@@ -314,21 +295,17 @@ export class Roboter {
     }
   }
 
-  // Beim Einschalten piept er einmal: So hört man gleich, ob es geht. Wenn nicht, steht der
-  // Grund im Protokoll.
+  // Beim Einschalten piept er einmal: So hört man gleich, ob es geht.
   async schalte(an) {
     if (!an) return;
     this.klingt = true;
     await this.piepse(0);
-    if (!this.kann.piepse) return;
-    const grund = await this.miss(`${APP}.get("stumm")`);
-    this.protokolliere(grund ? `Piepser klappt nicht: ${grund}` : 'Piepser klappt');
   }
 
-  // Ein Piep aus der Ferne, mit denselben Pausen wie in PIEPSE
+  // Ein Piep, mit denselben Pausen wie PIEPSE im hochgeladenen Programm
   async piepse(cm, lang = false) {
     if (!lang && (cm > PIEPSWEITE || Date.now() - (this.piep ?? 0) < piepspause(cm))) return;
-    await this.nebenbei(this.kann.piepse ? `${APP}["piepse"](0${lang ? ',True' : ''})` : `cyberpi.audio.play_tone(${PIEPS.hoehe},${lang ? PIEPS.lang : PIEPS.kurz})`, this.zeiten.ton);
+    await this.nebenbei(`cyberpi.audio.play_tone(${PIEPS.hoehe},${lang ? PIEPS.lang : PIEPS.kurz})`, this.zeiten.ton);
     this.piep = Date.now();
   }
 
@@ -485,8 +462,6 @@ export class Roboter {
     for (const w of [...this.wartende]) w.scheitert('gestoppt');
     if (!this.kanal || this.zustand === 'laedt') return;
     await this.sende(skript('mbot2.EM_stop("ALL")', SOFORT, 0));
-    // Sonst sucht er mit stehenden Rädern weiter und nimmt so lange nichts Neues an.
-    if (this.kann.fahre_bis || this.kann.drehe_bis || this.kann.folge) await this.sende(skript(`${APP}.update(halt=1)`, SOFORT, 0));
     await this.sende(skript('mbot2.EM_stop("ALL")', 0x00, 0));
     if (this.klingt) await this.sende(skript('cyberpi.audio.stop()', SOFORT, 0));
     if (this.leuchtet) await this.sende(skript('cyberpi.led.on(0,0,0)', 0x00, 0));

@@ -308,8 +308,9 @@ export const HORCHE = `def horche(mal, ms=None, ruhe=None):
 // Farbe sehen (bei "color" beide dieselbe, egal welche), aber nie weiter als SUCHWEITE.
 // Läuft auf dem Roboter, denn über Bluetooth käme das Anhalten zu spät. Steht er schon auf
 // der Farbe, sucht er die nächste. piept: Unterwegs ruft er piepse() auf.
-// Gibt zurück, ob er etwas gefunden hat, oder None, wenn ein Sensor nicht antwortet. Live
-// kommen die Sensoren aus cyberpi, Stopp setzt "halt", und "fehler" sagt der App, was los war.
+// Gibt zurück, ob er etwas gefunden hat, oder None, wenn ein Sensor nicht antwortet.
+// Das hier, drehe_bis(), folge() und piepse() gibt es nur im hochgeladenen Programm, live misst
+// und fährt js/roboter.js. Darum bleiben sensoren, "halt" und "fehler" darin ungenutzt.
 // Bewusst ohne Hilfsfunktionen: Der Farbsensor verträgt nur wenige Aufrufe ineinander.
 export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}, sensoren=None, piept=False):
     import time
