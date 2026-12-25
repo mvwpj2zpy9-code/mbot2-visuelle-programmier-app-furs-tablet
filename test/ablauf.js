@@ -72,6 +72,8 @@ function falscherRoboter(art) {
       const horcht = code.match(/^cyberpi\.horche\((\d), (\d+), (None|\d+)\)$/);
       if (horcht) {
         R.horcht = (R.horcht ?? 0) + 1;
+        // R.plan: wie oft es klatscht, sobald er das nächste Mal neu zu horchen anfängt
+        if (horcht[3] === 'None' && R.plan?.length) R.klatscher = R.plan.shift();
         let zeit = 0; // hört wie der echte nur so lange zu und meldet sich sofort, wenn es reicht
         const hin = () => {
           const da = R.klatscher ?? 0;
@@ -1367,21 +1369,33 @@ const schreibeMit = (s) => s.evaluate(() => {
   }).observe(document.body, { childList: true, subtree: true });
 });
 const antworten = (s) => s.evaluate(() => window.antworten.join(' '));
+// Schild und Karte sind nur kurz zu sehen, auf einem langsamen Rechner kommt der Test zu spät.
+// Darum misst die Seite selbst, sobald alles da ist und das Erste in der Liste stillsteht.
+const misst = (s, ...auswahl) => s.waitForFunction((auswahl) => {
+  const lage = auswahl.map((was) => document.querySelector(was)?.getBoundingClientRect().toJSON());
+  const gleitet = document.getAnimations().some((a) => a.effect.getComputedTiming().endTime !== Infinity && a.playState === 'running');
+  const jetzt = JSON.stringify(lage[0]);
+  window.ruht = jetzt === window.zuvor && !gleitet ? (window.ruht ?? 0) + 1 : 0;
+  window.zuvor = jetzt;
+  return window.ruht >= 3 && lage.every((r) => r?.width) && lage;
+}, auswahl).then((h) => h.jsonValue());
+// Und sie tippt selbst: bei der ersten Karte plan[0]-mal, bei der zweiten plan[1]-mal …
+const tippt = (s, ...plan) => s.evaluate((plan) => {
+  const karte = document.getElementById('warten');
+  new MutationObserver(() => { if (!karte.hidden) for (let i = plan.shift() ?? 0; i > 0; i--) setTimeout(() => karte.click(), 200 * i); }).observe(karte, { attributeFilter: ['hidden'] });
+}, plan);
 
 for (const [name, groesse] of [['quer', { width: 1180, height: 745 }], ['hochkant', { width: 820, height: 1180 }], ['handy', { width: 390, height: 844 }]]) {
   pruefe(`Wenn … sonst: Er weicht der Mauer aus, am Block steht Ja oder Nein, ${name}`, async () => {
     const s = await app('keins', groesse);
     await mitBloecken(s, mehrmals(3, wenn('wand', drehe('rechts'), fahre(20))));
     await schreibeMit(s);
+    const ja = s.waitForSelector('.runde.ja').then(() => s.bild(`42-${name}-wenn-ja`));
     await s.tap('#probefahrt');
-    await steht(s, '#platz');
-    await s.waitForSelector('.runde.nein');
-    await s.bild(`41-${name}-wenn-nein`);
     // Das Schild steht neben dem Block, ganz im Bild und nicht unter Stopp.
-    const lage = await s.evaluate(() => Object.fromEntries([['schild', '.runde.nein'], ['stopp', '#stopp'], ['flaeche', '#bloecke']].map(([n, was]) => [n, document.querySelector(was).getBoundingClientRect().toJSON()])));
-    assert.ok(lage.schild.right <= lage.flaeche.right && lage.schild.left >= 0 && (lage.schild.right <= lage.stopp.left || lage.schild.bottom <= lage.stopp.top), JSON.stringify(lage));
-    await s.waitForSelector('.runde.ja');
-    await s.bild(`42-${name}-wenn-ja`);
+    const [schild, stopp, flaeche] = await misst(s, '.runde.nein', '#stopp', '#bloecke');
+    assert.ok(schild.right <= flaeche.right && schild.left >= 0 && (schild.right <= stopp.left || schild.bottom <= stopp.top), JSON.stringify([schild, stopp, flaeche]));
+    await ja;
     await s.meldung('^Fertig');
     assert.equal(await antworten(s), 'Nein Nein Ja');
     assert.equal(await s.locator('.runde').count(), 0);
@@ -1392,24 +1406,14 @@ for (const [name, groesse] of [['quer', { width: 1180, height: 745 }], ['hochkan
     const s = await app('keins', groesse);
     await mitBloecken(s, mehrmals(3, wenn('klatsch1', drehe('links'), wenn('klatsch2', drehe('rechts'), fahre(10)))));
     await schreibeMit(s);
+    await tippt(s, 0, 1, 2); // Erst nichts tun: Nach 3 Sekunden geht es von selbst weiter.
     await s.tap('#probefahrt');
-    await wartet(s, '1-mal oder 2-mal');
-    await steht(s, '#platz');
-    await s.bild(`43-${name}-wenn-klatscht`);
     // Karte: ganz im Bild, verdeckt weder den Roboter in der Mitte noch Stopp
-    const lage = await s.evaluate(() => Object.fromEntries(['warten', 'platz', 'stopp'].map((n) => [n, document.getElementById(n).getBoundingClientRect().toJSON()])));
-    assert.ok(lage.warten.top > lage.platz.top + lage.platz.height / 2 + 18 && lage.warten.right <= groesse.width && lage.warten.bottom <= groesse.height, JSON.stringify(lage));
-    assert.ok(lage.warten.left > lage.stopp.right || lage.warten.top > lage.stopp.bottom);
-    // Erst nichts tun: Nach 3 Sekunden geht es weiter. Dann sofort tippen, sobald die Karte da ist.
-    for (const mal of [1, 2]) {
-      await s.waitForFunction(() => document.getElementById('warten').hidden);
-      await s.waitForFunction((n) => {
-        const karte = document.getElementById('warten');
-        if (karte.hidden) return false;
-        for (let i = 0; i < n; i++) karte.click();
-        return true;
-      }, mal);
-    }
+    const [platz, karte, stopp] = await misst(s, '#platz', '#warten', '#stopp');
+    await s.bild(`43-${name}-wenn-klatscht`);
+    assert.ok(karte.top > platz.top + platz.height / 2 + 18 && karte.right <= groesse.width && karte.bottom <= groesse.height, JSON.stringify([platz, karte]));
+    assert.ok(karte.left > stopp.right || karte.top > stopp.bottom, JSON.stringify([karte, stopp]));
+    assert.match(await s.locator('#warten-text').textContent(), /1-mal oder 2-mal/);
     await s.meldung('^Fertig');
     assert.equal(await antworten(s), 'Nein Nein Ja Nein Ja');
     await s.ende();
@@ -1421,28 +1425,32 @@ pruefe('Wenn am Roboter: Er misst selbst, zählt das Klatschen, Stopp gilt auch 
   await mitBloecken(s, mehrmals(2, wenn('rot', drehe('rechts'), wenn('wand', drehe('links'), fahre(20)))), wenn('klatsch2', fahre(5), wenn('klatsch1', fahre(6), fahre(7))));
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
-  await s.evaluate(() => { let n = 0; R.vorUndUnter = (was, abstand) => [false, true, true][n++] ?? abstand === 0; });
+  await s.evaluate(() => { let n = 0; R.vorUndUnter = () => [false, true, true][n++] ?? false; R.plan = [1, 0]; });
   await s.tap('#los');
-  await wartet(s, '1-mal oder 2-mal');
+  await s.meldung('^Fertig gefahren');
   assert.deepEqual(await s.evaluate(() => [R.gefragt, R.befehle, R.beigebracht]), [
-    ['cyberpi.sieht("red",30)', 'cyberpi.sieht("wall",30)', 'cyberpi.sieht("red",30)'], ['mbot2.turn(-90,50)', 'mbot2.turn(90,50)'], 2]);
-  assert.ok(await s.isDisabled('#warten') && await s.isVisible('#pegel'));
+    ['cyberpi.sieht("red",30)', 'cyberpi.sieht("wall",30)', 'cyberpi.sieht("red",30)'], ['mbot2.turn(-90,50)', 'mbot2.turn(90,50)', 'mbot2.straight(6,50)'], 2]);
+  // Ohne Klatschen geht es nach gut 3 Sekunden mit „sonst“ weiter. In echt zählt kein Tipp.
+  await s.evaluate(() => { R.befehle = []; });
+  await s.tap('#los');
+  await s.waitForFunction(() => {
+    const karte = document.getElementById('warten');
+    return !karte.hidden && karte.disabled && !document.getElementById('pegel').hidden && /1-mal oder 2-mal/.test(karte.textContent);
+  });
   await s.bild('44-echt-wenn-klatscht');
-  await s.evaluate(() => { R.klatscher = 1; });
   await s.meldung('^Fertig gefahren');
-  assert.equal(await s.evaluate(() => R.befehle.at(-1)), 'mbot2.straight(6,50)');
-  // Ohne Klatschen geht es nach gut 3 Sekunden mit „sonst“ weiter.
+  assert.deepEqual(await s.evaluate(() => R.befehle), ['mbot2.straight(20,50)', 'mbot2.straight(20,50)', 'mbot2.straight(7,50)']);
+  await s.evaluate(() => { R.befehle = []; });
   await s.tap('#los');
-  await s.waitForFunction(() => R.befehle.at(-1) === 'mbot2.straight(7,50)', null, { timeout: 15000 });
-  await s.meldung('^Fertig gefahren');
-  await s.tap('#los');
-  await wartet(s, '1-mal oder 2-mal');
-  const bisher = await s.evaluate(() => R.befehle.length);
-  await s.tap('#stopp');
-  await s.meldung('^Angehalten', 1000);
+  await s.waitForFunction(() => {
+    if (document.getElementById('warten').hidden) return false;
+    document.getElementById('stopp').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true }));
+    return true;
+  });
+  await s.meldung('^Angehalten', 3000);
   assert.ok(!await s.isVisible('#warten') && await s.locator('.runde').count() === 0);
   await s.waitForTimeout(500);
-  assert.equal(await s.evaluate(() => R.befehle.length), bisher);
+  assert.equal(await s.evaluate(() => R.befehle.length), 2, 'nach Stopp fährt er nicht weiter');
   assert.ok(await s.evaluate(() => R.groesstes <= 20 && !R.falsch && R.beigebracht === 2));
   await s.ende();
 });
