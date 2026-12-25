@@ -310,7 +310,7 @@ input:focus { border-color: var(--tinte); outline: none; }
 #hilfe li { padding: 5px 0; }
 #hilfe-zu { background: var(--ampel); }
 summary { min-height: 44px; padding-top: 10px; cursor: pointer; color: var(--leise); }
-pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 12px; border-radius: 14px; background: var(--grund); font-size: 13px; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 12px; border-radius: 14px; background: var(--grund); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 
 /* --- iPad hochkant und Handy --- */
 @media (max-width: 900px) {

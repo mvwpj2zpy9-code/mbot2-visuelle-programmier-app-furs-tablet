@@ -100,11 +100,15 @@ Kein Build-Schritt. Einen neuen Block beschreibt man in `bloecke.js` und sagt in
 
 GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pruefen.yml`). Online geht `main` nur, wenn alles grün ist. Dafür muss in **Settings → Pages** als Source **GitHub Actions** stehen.
 
+## Wenn am Roboter etwas nicht klappt
+
+Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das Neueste steht oben. „fahre_bis gelernt“ heißt: Der Roboter sucht selbst und fährt durch. „klappt nur aus der Ferne“ oder „klappt nicht“ heißt: Die App misst für ihn, das ist langsamer.
+
 ## Noch nicht am echten Roboter geprüft
 
 - Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
 - Das Hochladen aus Bluefy heraus.
 - Licht, Töne, Hand, Joystick und Klatschen. Die Schwelle fürs Klatschen ist geschätzt. Live bringt die App dem Roboter das Horchen erst bei (`HORCHE` in `js/programm.js`). Klappt das nicht, fragt sie die Lautstärke über Bluetooth ab und kann kurze Klatscher verpassen.
-- **Fahre bis**: Bremsweg, Farbnamen des Sensors, ob er bei „eine Farbe“ am Rand des Papiers eine falsche sieht und ob Stopp die Suche mittendrin beendet. Die Suche läuft auf dem Roboter (`FAHRE_BIS` in `js/programm.js`), live bringt die App sie ihm erst bei. Klappt das nicht, fährt er in kleinen Stücken, und die App misst dazwischen.
+- **Fahre bis**: Bremsweg, Farbnamen des Sensors, ob er bei „eine Farbe“ am Rand des Papiers eine falsche sieht und ob Stopp die Suche mittendrin beendet. Die Suche läuft auf dem Roboter (`FAHRE_BIS` in `js/programm.js`), live bringt die App sie ihm erst bei. Klappt das nicht, misst die App aus der Ferne: Zur Wand fährt er dann in großen Stücken, zu Farben in Schritten von 2 cm. An der Wand hält er richtig an (geprüft), fuhr aber in Schritten, weil die Suche zu lang für einen einzigen Befehl war. Seitdem kommt sie in Stücken an. Ob er jetzt durchfährt, ist noch offen.
 - **Wenn … sonst**: ob der Roboter im Stand sicher misst (`SIEHT`) und ob er ein einzelnes von einem doppelten Klatschen unterscheidet (`EINZELN` in `js/programm.js`).
 - Ob Bluefy beim **Sichern** das Teilen-Menü zeigt.

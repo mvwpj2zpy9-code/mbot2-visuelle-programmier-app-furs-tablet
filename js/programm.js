@@ -239,24 +239,20 @@ export const HORCHE = `def horche(mal, ms=None, ruhe=None):
 `;
 
 // Fährt los, bis die Wand nah genug ist ("wall") oder zwei der vier Sensoren unten die
-// Farbe sehen (bei "color" beide dieselbe, egal welche), aber nie weiter als SUCHWEITE. Läuft auf dem Roboter, denn über Bluetooth
-// käme das Anhalten zu spät. Steht er schon auf der Farbe, sucht er die nächste. Gibt
-// zurück, ob er etwas gefunden hat, oder None, wenn ein Sensor nicht antwortet.
+// Farbe sehen (bei "color" beide dieselbe, egal welche), aber nie weiter als SUCHWEITE.
+// Läuft auf dem Roboter, denn über Bluetooth käme das Anhalten zu spät. Steht er schon auf
+// der Farbe, sucht er die nächste. Gibt zurück, ob er etwas gefunden hat, oder None, wenn
+// ein Sensor nicht antwortet. Live kommen die Sensoren aus cyberpi, Stopp setzt "halt",
+// und "fehler" sagt der App, was los war.
 // Bewusst ohne Hilfsfunktionen: Der Farbsensor verträgt nur wenige Aufrufe ineinander.
-export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}):
+export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}, sensoren=None):
     import time
-    import cyberpi
     import mbot2
     gefunden = False
+    globals().pop("halt", None)
     try:
-        try:
+        if sensoren is None:
             import mbuild as sensoren
-        except ImportError:
-            sensoren = cyberpi
-        try:
-            cyberpi.halt = False
-        except Exception:
-            pass
         wand = ziel == "wall"
         if not wand:
             tempo = min(tempo, ${TEMPO.normal})
@@ -267,7 +263,7 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}):
         faehrt = False
         treffer = daneben = 0
         anfang = time.ticks_ms()
-        while time.ticks_diff(time.ticks_ms(), anfang) < lang and not getattr(cyberpi, "halt", False):
+        while time.ticks_diff(time.ticks_ms(), anfang) < lang and "halt" not in globals():
             if wand:
                 da = 0 < sensoren.ultrasonic2.get(1) < nah
             else:
@@ -293,8 +289,9 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}):
                 mbot2.drive_speed(tempo, -tempo)
                 faehrt = True
             time.sleep(0.005)
-    except Exception:
+    except Exception as e:
         gefunden = None
+        globals()["fehler"] = repr(e)
     mbot2.EM_stop("ALL")
     time.sleep(0.2)
     return gefunden
@@ -302,15 +299,12 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}):
 
 // Sieht er das gerade? Im Stand gemessen: Kurz warten, bis die Sensoren nachgekommen sind,
 // dann müssen zwei von drei Messungen stimmen. None, wenn ein Sensor nicht antwortet.
-export const SIEHT = `def sieht(was, abstand=${WAND_NAH}):
+export const SIEHT = `def sieht(was, abstand=${WAND_NAH}, sensoren=None):
     import time
-    import cyberpi
     treffer = 0
     try:
-        try:
+        if sensoren is None:
             import mbuild as sensoren
-        except ImportError:
-            sensoren = cyberpi
         time.sleep(0.2)
         for i in range(3):
             if was == "wall":
@@ -324,7 +318,8 @@ export const SIEHT = `def sieht(was, abstand=${WAND_NAH}):
             if da:
                 treffer += 1
             time.sleep(0.05)
-    except Exception:
+    except Exception as e:
+        globals()["fehler"] = repr(e)
         return None
     return treffer > 1
 `;

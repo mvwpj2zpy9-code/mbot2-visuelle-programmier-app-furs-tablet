@@ -71,11 +71,16 @@ const HILFE = {
   ]],
 };
 
+// Das Neueste oben, damit es auf ein Bildschirmfoto passt
+function zeigeProtokoll() {
+  for (const e of document.querySelectorAll('pre')) e.textContent = [...protokoll].reverse().join('\n') || 'Noch keine Einträge';
+}
+
 function hilf(grund) {
   const [titel, schritte] = HILFE[grund] ?? HILFE.getrennt;
   $('hilfe-titel').textContent = titel;
   $('hilfe-schritte').replaceChildren(...schritte.map((s) => element('li', s)));
-  $('protokoll').textContent = protokoll.join('\n') || 'Noch keine Einträge';
+  zeigeProtokoll();
   $('hilfe').showModal();
 }
 
@@ -218,7 +223,8 @@ async function starte(echt) {
   melde(wo, { still: true });
   const { signal } = abbruch;
   try {
-    await echt?.bereite(programm);
+    await echt?.bereite(programm, () => melde('Der Roboter übt noch kurz …', { bleibt: true }));
+    melde(wo, { still: true });
     await fahreProgramm(programm, {
       platz,
       roboter: echt,
@@ -490,7 +496,7 @@ $('zurueck').addEventListener('click', () => flaeche.undo(false));
 $('vor').addEventListener('click', () => flaeche.undo(true));
 $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
 $('laden').addEventListener('click', ladeAufRoboter);
-$('zustand').addEventListener('click', () => { klappeAuf($('karte'), $('zustand')); leseAkku(); });
+$('zustand').addEventListener('click', () => { zeigeProtokoll(); klappeAuf($('karte'), $('zustand')); leseAkku(); });
 for (const id of ['karte', 'programmkarte', 'neukarte']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
 $('trennen').addEventListener('click', trenne);
 $('neu').addEventListener('click', () => klappeAuf($('neukarte'), $('neu')));

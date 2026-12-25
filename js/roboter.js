@@ -2,11 +2,13 @@
 
 import {
   DIENST, SCHREIBEN, LESEN, LADE_MODUS, LIVE_MODUS, VORBEREITEN, NEUSTART,
-  AUSWERTEN, AUSFUEHREN, SOFORT, skript, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, Leser,
+  AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, Leser,
 } from './protokoll.js';
 import { BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, SUCHWEITE, HAND, LAUT, EINZELN, KNUEPPEL, HORCHE, FAHRE_BIS, SIEHT, suchtempo, kommtVor } from './programm.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+const FERN = 60; // cm: So weit fährt er höchstens, bis die App wieder nach der Wand schaut.
 
 // 20 Bytes passen immer in ein Bluetooth-Paket.
 const STUECK = 20;
@@ -196,17 +198,20 @@ export class Roboter {
   }
 
   // Lässt den Roboter etwas ausrechnen oder tun und wartet, bis er fertig ist.
-  async frage(ausdruck, ms = 3000) {
+  async frage(ausdruck, ms = 3000, art = AUSWERTEN) {
     this.nr = (this.nr % 0xfffe) + 1;
     const { nr } = this;
     const warten = this.warteAuf((b) => antwort.istSkript(b) && antwort.nr(b) === nr, ms);
     try {
-      await this.sende(skript(ausdruck, AUSWERTEN, nr));
+      await this.sende(skript(ausdruck, art, nr));
     } catch (fehler) {
       warten.scheitert('getrennt');
       throw fehler;
     }
-    return antwort.wert(await warten.versprechen);
+    const b = await warten.versprechen, fehler = antwort.fehler(b);
+    if (!fehler) return antwort.wert(b);
+    this.protokolliere(`${fehler}: ${ausdruck.slice(0, 60)}`);
+    throw new RoboterFehler('keine-antwort');
   }
 
   // --- Live fahren ---------------------------------------------------------
@@ -227,22 +232,23 @@ export class Roboter {
     const { sieht } = ZIEL[ziel];
     if (this.kann.fahre_bis) {
       const sekunden = SUCHWEITE / (0.34 * suchtempo(ziel, tempo));
-      const gefunden = await this.frage(`cyberpi.fahre_bis("${sieht ?? 'wall'}",${tempo},${abstand})`, 5000 + 1500 * sekunden);
+      const gefunden = await this.frage(`${APP}["fahre_bis"]("${sieht ?? 'wall'}",${tempo},${abstand},cyberpi)`, 5000 + 1500 * sekunden);
       if (typeof gefunden === 'boolean') return gefunden;
-      this.kann.fahre_bis = false;
-      this.protokolliere('fahre_bis: Ein Sensor antwortet nicht');
+      await this.verlerne('fahre_bis');
     }
-    // Notlösung: kleine Stücke fahren und dazwischen über Bluetooth messen. Einfach losfahren
-    // darf die App nicht: Reißt die Verbindung ab, hielte den Roboter niemand mehr an.
-    const stueck = sieht ? 2 : 5;
+    // Notlösung: über Bluetooth messen und dann ein Stück mit festem Ende fahren. Einfach
+    // losfahren darf die App nicht: Reißt die Verbindung ab, hielte den Roboter niemand mehr
+    // an. Wie weit die Wand weg ist, weiß er und fährt am Stück hin. Farben sucht er alle 2 cm.
     let frei = !sieht;
-    for (let weg = 0; ; weg += stueck) {
+    for (let weg = 0, stueck; ; weg += stueck) {
+      if (weg && !sieht) await pause(200); // Der Abstand kommt etwas verzögert.
       if (signal.aborted) throw new RoboterFehler('gestoppt');
       const x = await this.miss(messung(sieht));
-      const da = sieht ? x > 1 : x > 0 && x < abstand + stueck / 2;
+      const da = sieht ? x > 1 : x > 0 && x < abstand + 2;
       if (da && frei) return true;
       frei ||= !da;
       if (weg >= SUCHWEITE) return false;
+      stueck = sieht ? 2 : Math.min(FERN, SUCHWEITE - weg, x > 0 ? Math.round(x - abstand) : FERN);
       await this.fahre(stueck, tempo);
     }
   }
@@ -251,10 +257,9 @@ export class Roboter {
   async sieht(ziel, abstand) {
     const { sieht } = ZIEL[ziel];
     if (this.kann.sieht) {
-      const da = await this.miss(`cyberpi.sieht("${sieht ?? 'wall'}",${abstand})`);
+      const da = await this.miss(`${APP}["sieht"]("${sieht ?? 'wall'}",${abstand},cyberpi)`);
       if (typeof da === 'boolean') return da;
-      this.kann.sieht = false;
-      this.protokolliere('sieht: Ein Sensor antwortet nicht');
+      await this.verlerne('sieht');
     }
     await pause(200); // Der Abstand kommt etwas verzögert.
     const x = await this.miss(messung(sieht));
@@ -274,8 +279,8 @@ export class Roboter {
   }
 
   // Bleibt Licht oder Ton aus, geht die Fahrt trotzdem weiter.
-  async nebenbei(ausdruck, ms) {
-    try { await this.frage(ausdruck, ms); } catch (fehler) {
+  async nebenbei(ausdruck, ms, art) {
+    try { await this.frage(ausdruck, ms, art); } catch (fehler) {
       if (fehler.grund !== 'keine-antwort') throw fehler;
       await this.wecke(ausdruck);
     }
@@ -292,11 +297,15 @@ export class Roboter {
 
   // Vor der Fahrt: Licht vom letzten Mal aus. Und was er dafür können muss, lernt er
   // jetzt. Mitten in der Fahrt würde er zum Beispiel das erste Klatschen verpassen.
-  async bereite(programm) {
+  async bereite(programm, beiLernen = () => {}) {
     if (this.leuchtet) await this.licht('aus');
-    if (kommtVor(programm, (s) => ZEICHEN[s.zeichen]?.mal || OB[s.ob]?.mal)) await this.lerne('horche', HORCHE);
-    if (kommtVor(programm, (s) => s.tut === 'fahre_bis')) await this.lerne('fahre_bis', FAHRE_BIS);
-    if (kommtVor(programm, (s) => ZIEL[s.ob])) await this.lerne('sieht', SIEHT);
+    const neu = [
+      ['horche', HORCHE, (s) => ZEICHEN[s.zeichen]?.mal || OB[s.ob]?.mal],
+      ['fahre_bis', FAHRE_BIS, (s) => s.tut === 'fahre_bis'],
+      ['sieht', SIEHT, (s) => ZIEL[s.ob]],
+    ].filter(([name, , braucht]) => !(name in this.kann) && kommtVor(programm, braucht));
+    if (neu.length) beiLernen();
+    for (const [name, code] of neu) await this.lerne(name, code);
   }
 
   licht(farbe) {
@@ -337,14 +346,26 @@ export class Roboter {
 
   // Bringt dem Roboter einmal je Verbindung eine Funktion bei, die er dann selbst ausführt.
   async lerne(name, code) {
-    if (name in this.kann) return;
-    this.nr = (this.nr % 0xfffe) + 1;
-    const { nr } = this;
-    const warten = this.warteAuf((b) => antwort.istSkript(b) && antwort.nr(b) === nr, this.zeiten.antwort);
-    await this.sende(skript(`${code}try:\n    import cyberpi\n    cyberpi.${name} = ${name}\nexcept Exception:\n    pass\n`, AUSFUEHREN, nr));
-    await warten.versprechen.catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
-    this.kann[name] = Boolean(await this.miss(`hasattr(cyberpi, "${name}")`));
-    if (!this.kann[name]) this.protokolliere(`${name} klappt nur aus der Ferne`);
+    const { stuecke, baue } = lehre(code), anfang = Date.now();
+    try {
+      for (const stueck of stuecke) await this.miss(stueck);
+      // Nicht jede Firmware kennt beide Arten.
+      for (const art of [AUSFUEHREN, AUSWERTEN]) {
+        await this.nebenbei(baue, this.zeiten.antwort, art);
+        this.kann[name] = await this.miss(`"${name}" in ${APP}`) === true;
+        if (this.kann[name]) break;
+      }
+    } catch (fehler) {
+      if (fehler.grund !== 'keine-antwort') throw fehler;
+      await this.wecke(name);
+      this.kann = { horche: false, fahre_bis: false, sieht: false, ...this.kann }; // Die anderen kämen auch nicht an.
+    }
+    this.protokolliere(this.kann[name] ? `${name} gelernt in ${Date.now() - anfang} ms` : `${name} klappt nur aus der Ferne`);
+  }
+
+  async verlerne(name) {
+    this.kann[name] = false;
+    this.protokolliere(`${name} klappt nicht: ${await this.miss(`${APP}.get("fehler")`)}`);
   }
 
   // Gibt zurück, wie oft es geklatscht hat. mal = 0: zählt bis zwei. Nach ms ohne
@@ -358,7 +379,7 @@ export class Roboter {
       if (!zahl && rest <= 0) return 0;
       if (this.kann.horche) {
         const fenster = Math.min(1200, rest);
-        const [gehoert, hoch, still] = await this.miss(`cyberpi.horche(${mal}, ${fenster}, ${ruhe ?? 'None'})`, fenster + 5000);
+        const [gehoert, hoch, still] = await this.miss(`${APP}["horche"](${mal}, ${fenster}, ${ruhe ?? 'None'})`, fenster + 5000);
         ruhe = still;
         const genug = gehoert >= (mal || 1);
         beiWert(genug ? 1 : Math.min(0.95, Math.max(0, (hoch - ruhe) / LAUT)));
@@ -385,7 +406,7 @@ export class Roboter {
     if (!this.kanal || this.zustand === 'laedt') return;
     await this.sende(skript('mbot2.EM_stop("ALL")', SOFORT, 0));
     // Sonst sucht er mit stehenden Rädern weiter und nimmt so lange nichts Neues an.
-    if (this.kann.fahre_bis) await this.sende(skript('setattr(cyberpi,"halt",True)', SOFORT, 0));
+    if (this.kann.fahre_bis) await this.sende(skript(`${APP}.update(halt=1)`, SOFORT, 0));
     await this.sende(skript('mbot2.EM_stop("ALL")', 0x00, 0));
     if (this.klingt) await this.sende(skript('cyberpi.audio.stop()', SOFORT, 0));
     if (this.leuchtet) await this.sende(skript('cyberpi.led.on(0,0,0)', 0x00, 0));

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import * as P from '../js/protokoll.js';
+import { APP, MAX_SKRIPT, lehre, skript } from '../js/protokoll.js';
 import { BUNT, programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, HORCHE, FAHRE_BIS, SIEHT, LICHT, TON, ZEICHEN, ZIEL, OB } from '../js/programm.js';
 import { Platz } from '../js/platz.js';
 import { fahreProgramm, Gestoppt } from '../js/fahrt.js';
@@ -151,7 +152,8 @@ test('Klatschen: einmal, zweimal, Nachhall, Reden, Motoren, zu langsam', () => {
 // Lässt den Roboter auf einer geraden Strecke suchen. mauer: so weit steht sie vorne.
 // streifen: [von, bis, Farbe, wie viele der vier Sensoren sie sehen]. halt: wann Stopp kommt.
 // Räder und Sensoren reagieren mit etwas Verzug. Gibt [gefunden, gefahren, Motorbefehle].
-function suche(ziel, tempo, { mauer = 999, streifen = [], abstand = 10, halt = null, kaputt = false } = {}) {
+// live: Die App bringt ihm die Suche erst bei, Befehl für Befehl, wie über Bluetooth.
+function suche(ziel, tempo, { mauer = 999, streifen = [], abstand = 10, halt = null, kaputt = false, live = false } = {}) {
   const code = `
 import sys, types, json
 w = json.loads(sys.argv[1])
@@ -164,7 +166,7 @@ def schlafe(s):
         ort += 0.34 * tempo / 1000
         frueher.append(ort)
         if uhr == w["halt"]:
-            cy.halt = True
+            eval(w["stopp"])
             stopp("ALL")
 def fahre(l, r):
     global tempo
@@ -192,9 +194,19 @@ cy = types.ModuleType("cyberpi")
 mb = types.ModuleType("mbot2"); mb.drive_speed = fahre; mb.EM_stop = stopp
 bu = types.ModuleType("mbuild"); bu.ultrasonic2 = types.SimpleNamespace(get=weite); bu.quad_rgb_sensor = types.SimpleNamespace(get_color_sta=farbe)
 sys.modules.update(time=ti, cyberpi=cy, mbot2=mb, mbuild=bu)
-exec(sys.stdin.read())
-print(json.dumps([fahre_bis("${ziel}", ${tempo}, ${abstand}), ort, motor]))`;
-  return JSON.parse(execFileSync('python3', ['-I', '-c', code, JSON.stringify({ mauer, streifen, halt, kaputt })], { input: FAHRE_BIS }));
+if w["live"]:
+    cy.ultrasonic2, cy.quad_rgb_sensor = bu.ultrasonic2, bu.quad_rgb_sensor
+    sys.modules["mbuild"] = None
+    welt = {"cyberpi": cy}
+    for befehl in w["live"]: eval(befehl, welt)
+    da = eval('__import__("sys").modules["app"]["fahre_bis"]("${ziel}",${tempo},${abstand},cyberpi)', welt)
+else:
+    exec(sys.stdin.read())
+    da = fahre_bis("${ziel}", ${tempo}, ${abstand})
+print(json.dumps([da, ort, motor] + ([sys.modules["app"].get("fehler")] if w["live"] and da is None else [])))`;
+  const { stuecke, baue } = lehre(FAHRE_BIS);
+  const stopp = live ? `${APP}.update(halt=1)` : 'globals().update(halt=1)';
+  return JSON.parse(execFileSync('python3', ['-I', '-c', code, JSON.stringify({ mauer, streifen, halt, kaputt, stopp, live: live && [...stuecke, baue] })], { input: FAHRE_BIS }));
 }
 const nahe = (ist, soll, wieviel) => assert.ok(Math.abs(ist - soll) <= wieviel, `${ist} statt ${soll}`);
 
@@ -249,6 +261,23 @@ test('Fahre bis: Stopp beendet die Suche, ein Sensorfehler lässt ihn stehen', (
   assert.deepEqual(suche('black', 50, { kaputt: true }), [null, 0, ['stopp']]);
 });
 
+test('Beibringen: Jeder Befehl ist kurz genug für den Roboter, danach sucht er live wie im hochgeladenen Programm', () => {
+  for (const code of [HORCHE, FAHRE_BIS, SIEHT]) {
+    const { stuecke, baue } = lehre(code);
+    for (const befehl of [...stuecke, baue]) assert.ok(Buffer.byteLength(befehl) <= MAX_SKRIPT, befehl);
+    assert.ok(stuecke.length <= 10, `${stuecke.length} Stücke`);
+  }
+  assert.throws(() => skript('x'.repeat(MAX_SKRIPT + 1)), /Zu lang/); // sonst verschwände er spurlos
+  assert.equal(skript('x'.repeat(MAX_SKRIPT)).length, MAX_SKRIPT + 12);
+  assert.deepEqual(suche('wall', 50, { mauer: 100, live: true }), suche('wall', 50, { mauer: 100 }));
+  const bunt = { streifen: [[-1, 4, 'red', 4], [40, 45, 'blue', 4]] };
+  assert.deepEqual(suche('color', 50, { ...bunt, live: true }), suche('color', 50, bunt));
+  assert.deepEqual(suche('wall', 50, { halt: 1000, live: true }), suche('wall', 50, { halt: 1000 }));
+  const [da, weg, , fehler] = suche('black', 50, { kaputt: true, live: true });
+  assert.deepEqual([da, weg], [null, 0]);
+  assert.match(fehler, /maximum recursion depth/); // steht dann im Protokoll
+});
+
 test('Fahre bis im Programm: mit Wörtern und Bildern dasselbe, nur was man braucht', () => {
   const kette = (vorne, abstand) => programmAus(stand(b(`${vorne}fahre_bis`, { ZIEL: 'wand', ...abstand }, null, b(`${vorne}fahre_bis`, { ZIEL: 'linie', ...abstand }, null, b(`${vorne}fahre_bis`, { ZIEL: 'rot', ...abstand })))));
   for (const p of [kette('', { ABSTAND: 10 }), kette('bild_')]) {
@@ -260,7 +289,6 @@ test('Fahre bis im Programm: mit Wörtern und Bildern dasselbe, nur was man brau
   assert.match(pythonAus(kette('', { ABSTAND: 35 })), /fahre_bis\("wall", tempo, 35\)/);
   assert.doesNotMatch(pythonAus(programmAus(quadrat)), /fahre_bis/);
   assert.deepEqual(zieleIn(programmAus(stand(b('immer', {}, b('bild_fahre_bis', { ZIEL: 'rot' }, null, b('wiederhole', { MAL: 2 }, b('bild_fahre_bis', { ZIEL: 'wand' }), b('bild_fahre_bis', { ZIEL: 'rot' }))))))), ['rot', 'wand']);
-  assert.ok(Buffer.byteLength(FAHRE_BIS) < 3800, 'passt live in ein Paket');
 });
 
 test('Fahre bis zu einer Farbe im Programm: mit Wörtern und Bildern dasselbe', () => {
@@ -365,7 +393,7 @@ ti = types.ModuleType("time"); ti.sleep = lambda s: None
 cy = types.ModuleType("cyberpi"); cy.ultrasonic2 = types.SimpleNamespace(get=lies); cy.quad_rgb_sensor = types.SimpleNamespace(get_color_sta=lies)
 sys.modules.update(time=ti, cyberpi=cy, mbuild=None)
 exec(sys.stdin.read())
-print(json.dumps(sieht("${was}", ${abstand})))`, JSON.stringify(werte)], { input: SIEHT }));
+print(json.dumps(sieht("${was}", ${abstand}, cy)))`, JSON.stringify(werte)], { input: SIEHT }));
   assert.equal(sieht('wall', [12, 300, 14]), true);
   assert.equal(sieht('wall', [12, 300, 300]), false);
   assert.equal(sieht('wall', [30, 30, 30]), false);

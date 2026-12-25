@@ -18,6 +18,10 @@ export const AUSWERTEN = 0x01; // Ausdruck rechnen, Antwort {"ret": Wert}
 export const SOFORT = 0x03; // an der Warteschlange vorbei
 export const AUSFUEHREN = 0x04; // Python-Code ausführen
 
+// Längere Befehle verschluckt der Roboter, ohne etwas zu sagen. An echten gemessen:
+// 242 Bytes kommen an, 270 nicht mehr (README von jcacc/mbot).
+export const MAX_SKRIPT = 240;
+
 const text = new TextEncoder();
 const u16 = (n) => [n & 0xff, (n >> 8) & 0xff];
 const u32 = (n) => [n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, (n >>> 24) & 0xff];
@@ -33,6 +37,7 @@ export const LIVE_MODUS = rahmen([0x0d, 0x00, 0x01]);
 
 export function skript(code, art = AUSFUEHREN, nr = 0) {
   const bytes = text.encode(code);
+  if (bytes.length > MAX_SKRIPT) throw new Error(`Zu lang für den Roboter: ${code.slice(0, 60)}`);
   return rahmen([0x28, art, ...u16(nr), ...u16(bytes.length), ...bytes]);
 }
 
@@ -42,6 +47,26 @@ export const VORBEREITEN = [
   skript('try:\n    config.write_config("repl_enable", False)\nexcept:\n    pass'),
 ];
 export const NEUSTART = skript('import machine\nmachine.reset()');
+
+// Hier liegen auf dem Roboter die Funktionen, die ihm die App beibringt.
+export const APP = '__import__("sys").modules["app"]';
+
+// Eine Funktion ist zu lang für einen Befehl. Darum kommt ihr Text in Stücken an und wird
+// erst auf dem Roboter ausgeführt. Jedes Stück hat eine Nummer: Doppelt geschickt schadet nicht.
+export function lehre(code) {
+  const kurz = code.replace(/^( {4})+/gm, (rand) => ' '.repeat(rand.length / 4));
+  const stueck = (i, teil) => `${APP}["neu"].update({${i}:${JSON.stringify(teil)}})`;
+  const stuecke = [];
+  for (let ab = 0, bis; ab < kurz.length; ab = bis) {
+    bis = Math.min(kurz.length, ab + MAX_SKRIPT);
+    while (stueck(stuecke.length, kurz.slice(ab, bis)).length > MAX_SKRIPT) bis--;
+    stuecke.push(stueck(stuecke.length, kurz.slice(ab, bis)));
+  }
+  return {
+    stuecke: ['__import__("sys").modules.setdefault("app",{}).update(neu={})', ...stuecke],
+    baue: `exec("".join([${APP}["neu"][i] for i in range(${stuecke.length})]),${APP})`,
+  };
+}
 
 export function pruefsumme(daten) {
   let x = 0;
@@ -85,6 +110,8 @@ export const antwort = {
   istDatei: (b) => b[0] === 0x01 && b[1] === 0x00 && b[2] === 0x5e,
   istBereit: (b) => b[0] === 0x08,
   nr: (b) => b[2] | (b[3] << 8),
+  // {"err": "TypeError"}: Der Befehl kam an, ging aber schief.
+  fehler: (b) => /^\{['"]err['"]: *['"]?(.*?)['"]?\}$/.exec(new TextDecoder().decode(b.slice(6)))?.[1],
   // {"ret": ...} kommt mal als JSON, mal in Python-Schreibweise.
   wert(b) {
     const roh = new TextDecoder().decode(b.slice(6, 6 + (b[4] | (b[5] << 8))));
