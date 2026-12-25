@@ -1086,8 +1086,9 @@ pruefe('Beim Bauen kommt die Stelle ins Bild, an der man baut', async () => {
   await s.mouse.down();
   await s.mouse.move(420, 715, { steps: 10 });
   await s.mouse.up();
-  await s.waitForTimeout(400);
-  const w = await ort(s, 'warte');
+  // Erst wenn nichts mehr gleitet, auf einem langsamen Rechner dauert das länger.
+  let w = null, vorher;
+  do { vorher = w; await s.waitForTimeout(300); w = await ort(s, 'warte'); } while (vorher?.y !== w.y);
   assert.ok(w.y + w.height <= 745 - 70, `Platz darunter: ${w.y + w.height}`);
   assert.ok(w.y >= 64);
   await s.ende();
