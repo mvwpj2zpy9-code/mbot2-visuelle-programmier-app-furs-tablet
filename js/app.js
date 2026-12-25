@@ -1,6 +1,6 @@
 // Verbindet alles: Blöcke, Übungsplatz, Roboter und gespeicherte Programme.
 
-import { richteEin, lade, speichere, hebeHervor, sperre, zeigeStart, zoome, BEISPIEL, LEER } from './bloecke.js';
+import { richteEin, lade, speichere, hebeHervor, zeigeRunden, sperre, BEISPIEL, LEER } from './bloecke.js';
 import { programmAus, pythonAus, kurzfassung, faehrt } from './programm.js';
 import { fahreProgramm, Gestoppt } from './fahrt.js';
 import { Platz } from './platz.js';
@@ -40,7 +40,7 @@ function melde(text, fehler = false) {
 // Was als Nächstes zu tun ist, wenn gerade nichts passiert.
 const bereit = () => melde(roboter.verbunden
   ? '„Probefahrt“ fährt hier auf dem Bildschirm. „Roboter los!“ fährt in echt.'
-  : 'Tipp auf „Probefahrt“. Dann fährt der Roboter hier auf dem Übungsplatz.');
+  : 'Tipp auf „Probefahrt“. Dann siehst du hier, wie der Roboter fährt.');
 
 const HILFE = {
   'kein-bluetooth': ['Dieser Browser kann kein Bluetooth', [
@@ -93,8 +93,25 @@ function zeigeZustand() {
   $('probefahrt').disabled = Boolean(abbruch) || z === 'verbinde' || z === 'laedt';
   $('los').disabled = $('laden').disabled = z !== 'bereit' || Boolean(abbruch);
   $('ortsschild').disabled = Boolean(abbruch) || z === 'laedt';
-  $('zurueck').disabled = $('vor').disabled = Boolean(abbruch);
+  $('zurueck').disabled = $('vor').disabled = $('platz-zu').hidden = Boolean(abbruch);
   sperre(flaeche, Boolean(abbruch));
+}
+
+// --- Übungsplatz -----------------------------------------------------------
+
+// Nur zu sehen, wenn man ihn braucht: Sonst gehört der Platz den Blöcken.
+function zeigePlatz(offen) {
+  if ($('uebungsplatz').hidden !== offen) return;
+  $('uebungsplatz').hidden = !offen;
+  flaeche.ansicht.fensterNeu();
+}
+
+// Wer weiterbaut, ist mit der Probefahrt fertig. Offene Zahlentasten würden
+// dabei zugehen, darum erst danach.
+function raeumePlatz() {
+  if (abbruch || $('uebungsplatz').hidden) return;
+  if (globalThis.Blockly.DropDownDiv.isVisible()) setTimeout(raeumePlatz, 250);
+  else zeigePlatz(false);
 }
 
 // --- Fahren ----------------------------------------------------------------
@@ -116,6 +133,8 @@ async function starte(echt) {
   const wo = echt ? 'Der Roboter fährt.' : 'Probefahrt auf dem Übungsplatz.';
   abbruch = new AbortController();
   zeigeZustand();
+  zeigePlatz(!echt);
+  flaeche.ansicht.uebersicht();
   platz.zurueck();
   melde(wo);
   try {
@@ -125,6 +144,7 @@ async function starte(echt) {
       signal: abbruch.signal,
       beiSchritt: (id) => hebeHervor(flaeche, id),
       beiRunde(runden) {
+        zeigeRunden(flaeche, runden);
         if (Date.now() < hinweisBis) return;
         melde([wo, ...runden.map((r, i) =>
           `${i ? 'Schleife darin: ' : ''}Runde ${r.runde}${r.von ? ` von ${r.von}` : ''}.`)].join(' '));
@@ -145,6 +165,8 @@ async function starte(echt) {
   } finally {
     abbruch = null;
     hebeHervor(flaeche);
+    zeigeRunden(flaeche);
+    flaeche.ansicht.zurueck();
     zeigeZustand();
   }
 }
@@ -264,9 +286,8 @@ $('stopp').addEventListener('pointerdown', stoppe); // beim Berühren, nicht ers
 $('stopp').addEventListener('click', stoppe);
 $('verbinden').addEventListener('click', verbinde);
 $('laden').addEventListener('click', ladeAufRoboter);
-$('groesser').addEventListener('click', () => zoome(flaeche, 1));
-$('kleiner').addEventListener('click', () => zoome(flaeche, -1));
-$('zum-start').addEventListener('click', () => zeigeStart(flaeche));
+$('platz-zu').addEventListener('click', () => zeigePlatz(false));
+$('zum-start').addEventListener('click', () => flaeche.ansicht.zeigeStart());
 // Die Blöcke sind während der Fahrt gesperrt: Der Tipp landet dann hier.
 $('bloecke').addEventListener('pointerdown', (e) => {
   if (abbruch && !e.target.closest('#ansicht')) {
@@ -294,6 +315,7 @@ flaeche.addChangeListener((e) => {
   if (e.isUiEvent || e.type === globalThis.Blockly.Events.FINISHED_LOADING || flaeche.isDragging()) return;
   // Wer umbaut, hat die Fehlermeldung gelesen.
   if ($('meldung').classList.contains('fehler')) bereit();
+  raeumePlatz();
   merke();
 });
 

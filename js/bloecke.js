@@ -1,12 +1,14 @@
 // Die Blöcke, die Kinder sehen. Neuer Block? Hier beschreiben, unten in KASTEN
 // eintragen, in programm.js sagen, was er tut.
 
+import { Ansicht, kopfzeile } from './ansicht.js';
+
 const { Blockly } = globalThis;
 
 const FARBEN = { start: '#008351', fahren: '#005b8c', warten: '#6b4c9a', schleifen: '#b8420f' };
 
 // Alles, was man antippt, ist bei normaler Größe mindestens 44 Punkte groß.
-const MASSSTAB = 0.92;
+const MASSSTAB = innerWidth < 600 ? 0.6 : 0.92;
 const FELD = 48; // 48 × 0,92 = 44
 
 class Masse extends Blockly.zelos.ConstantProvider {
@@ -182,6 +184,11 @@ export const BEISPIEL = stand({
   },
 });
 
+// Die Blockauswahl links bleibt gleich groß, egal wie weit man gezoomt hat.
+class Auswahl extends Blockly.VerticalFlyout {
+  getFlyoutScale() { return MASSSTAB; }
+}
+
 export function richteEin(element) {
   Blockly.Scrollbar.scrollbarThickness = 9;
   const flaeche = Blockly.inject(element, {
@@ -191,7 +198,9 @@ export function richteEin(element) {
     sounds: false,
     trashcan: true,
     move: { scrollbars: true, drag: true, wheel: true },
-    zoom: { controls: false, pinch: true, startScale: innerWidth < 600 ? 0.6 : MASSSTAB, minScale: 0.5, maxScale: 1.6 },
+    // Zwei Finger übernimmt die Ansicht.
+    zoom: { controls: false, pinch: false, startScale: MASSSTAB, minScale: 0.45, maxScale: 1.6 },
+    plugins: { flyoutsVerticalToolbox: Auswahl },
     theme: Blockly.Theme.defineTheme('fahrschule', {
       base: Blockly.Themes.Zelos,
       fontStyle: { family: 'Barlow, sans-serif', weight: '700', size: 13 },
@@ -205,20 +214,45 @@ export function richteEin(element) {
   });
   // Blöcke, die nicht am Start hängen, werden blass: Sie laufen nicht mit.
   flaeche.addChangeListener(Blockly.Events.disableOrphans);
+  flaeche.ansicht = new Ansicht(flaeche, element, { normal: MASSSTAB, klein: MASSSTAB * 0.65 });
   return flaeche;
 }
 
 export function lade(flaeche, neuerStand) {
   Blockly.serialization.workspaces.load(neuerStand, flaeche, { recordUndo: false });
   flaeche.clearUndo();
-  zeigeStart(flaeche);
+  flaeche.ansicht.zeigeStart(true);
 }
 
 // Zeigt, welcher Block gerade läuft, und holt ihn ins Bild. Ohne id: keiner.
 export function hebeHervor(flaeche, id = null) {
   for (const b of flaeche.getAllBlocks()) b.getSvgRoot().classList.toggle('laeuft', b.id === id);
-  const dran = id && flaeche.getBlockById(id);
-  if (dran) flaeche.scrollBoundsIntoView(dran.getBoundingRectangleWithoutChildren(), 40);
+  flaeche.ansicht.folge(id && flaeche.getBlockById(id));
+}
+
+// Hängt an jede laufende Schleife ein Schild mit ihrer Runde, rechts neben
+// ihre erste Zeile: Dort liegt nie ein anderer Block. Leere Liste: keins.
+export function zeigeRunden(flaeche, runden = []) {
+  const svg = (name, werte, eltern) => Blockly.utils.dom.createSvgElement(name, werte, eltern);
+  const alt = new Map();
+  for (const schild of flaeche.getParentSvg().querySelectorAll('.runde')) {
+    alt.set(schild.dataset.block, schild.textContent);
+    schild.remove();
+  }
+  const schmal = flaeche.getInjectionDiv().clientWidth < 450;
+  for (const { id, runde, von } of runden) {
+    const block = flaeche.getBlockById(id);
+    if (!block) continue;
+    const { rechts, mitte } = kopfzeile(block);
+    const schild = svg('g', { class: 'runde', transform: `translate(${rechts + 10}, ${mitte})` }, block.getSvgRoot());
+    schild.dataset.block = id;
+    const innen = svg('g', {}, schild);
+    const tafel = svg('rect', { y: -21, height: 42, rx: 8 }, innen);
+    const text = svg('text', { x: 14, y: 7 }, innen);
+    text.textContent = schmal ? `${runde}${von ? `/${von}` : ''}` : `Runde ${runde}${von ? ` von ${von}` : ''}`;
+    tafel.setAttribute('width', text.getComputedTextLength() + 28);
+    if (alt.get(id) !== text.textContent) innen.classList.add('neu');
+  }
 }
 
 // Während der Fahrt lässt sich nichts umbauen.
@@ -226,12 +260,5 @@ export function sperre(flaeche, zu) {
   if (zu) { flaeche.cancelCurrentGesture(); Blockly.hideChaff(); }
   flaeche.getInjectionDiv().inert = zu;
 }
-
-export function zeigeStart(flaeche) {
-  const { x, y } = flaeche.getBlocksByType('start')[0].getRelativeToSurfaceXY();
-  flaeche.scroll(36 - x * flaeche.scale, 60 - y * flaeche.scale);
-}
-
-export function zoome(flaeche, richtung) { flaeche.zoomCenter(richtung); }
 
 export const speichere = (flaeche) => Blockly.serialization.workspaces.save(flaeche);

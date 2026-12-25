@@ -8,13 +8,16 @@ Block-Programmierung für den Makeblock mBot2 auf dem iPad. Erste Version: fahre
 2. Roboter einschalten, andere Roboter-Apps schließen, **Verbinden**.
 3. **Roboter los!** fährt live, **Probefahrt** nur auf dem Bildschirm. **Auf den Roboter laden** überträgt das Programm; danach startet es am Roboter mit A und hält mit B.
 
-Ohne Roboter geht nur die Probefahrt auf dem Übungsplatz am Bildschirm.
+Ohne Roboter geht nur die Probefahrt. Der Übungsplatz erscheint dafür von selbst und verschwindet beim Weiterbauen.
+
+Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Zwei Finger verschieben und zoomen die Blöcke.
 
 ## Aufbau
 
 | Datei | Inhalt |
 |---|---|
 | `js/bloecke.js` | die Blöcke und der Editor |
+| `js/ansicht.js` | Ausschnitt und Größe der Blöcke, Zwei-Finger-Bedienung |
 | `js/programm.js` | Blöcke → Schritte → Python für den Roboter |
 | `js/fahrt.js` | führt die Schritte live aus |
 | `js/platz.js` | der gezeichnete Übungsplatz |

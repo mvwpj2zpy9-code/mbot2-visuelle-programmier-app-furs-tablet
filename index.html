@@ -24,26 +24,24 @@
 <main>
   <div id="bloecke">
     <div id="ansicht">
-      <button id="groesser" type="button" aria-label="Blöcke größer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-      <button id="kleiner" type="button" aria-label="Blöcke kleiner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
       <button id="zum-start" type="button" aria-label="Zum Anfang des Programms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V9m-5 5 5-5 5 5"/></svg></button>
     </div>
   </div>
 
-  <section id="fahrt" aria-label="Fahrt">
-    <canvas id="platz" role="img" aria-label="Übungsplatz: Der Roboter von oben zeichnet seine Spur"></canvas>
-    <div id="steuerung">
-      <p id="meldung" role="status">Tipp auf „Probefahrt“. Dann fährt der Roboter hier auf dem Übungsplatz.</p>
+  <section id="uebungsplatz" aria-label="Übungsplatz" hidden>
+    <canvas id="platz" role="img" aria-label="Der Roboter von oben zeichnet seine Spur"></canvas>
+    <button id="platz-zu" type="button" aria-label="Übungsplatz schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </section>
+
+  <section id="steuerung" aria-label="Fahrt">
+    <div id="ansage">
+      <p id="meldung" role="status">Tipp auf „Probefahrt“. Dann siehst du hier, wie der Roboter fährt.</p>
       <progress id="fortschritt" max="1" value="0" hidden></progress>
-      <div id="knoepfe">
-        <div id="fahrknoepfe">
-          <button id="probefahrt" type="button">Probefahrt</button>
-          <button id="los" type="button" disabled>Roboter los!</button>
-        </div>
-        <button id="stopp" type="button"><span>Stopp</span></button>
-      </div>
-      <button id="laden" type="button" disabled>Auf den Roboter laden</button>
     </div>
+    <button id="probefahrt" type="button">Probefahrt</button>
+    <button id="los" type="button" disabled>Roboter los!</button>
+    <button id="laden" type="button" disabled>Auf den Roboter laden</button>
+    <button id="stopp" type="button"><span>Stopp</span></button>
   </section>
 </main>
 

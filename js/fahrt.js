@@ -14,8 +14,8 @@ export function schlafe(ms, signal) {
   });
 }
 
-// beiSchritt(id): dieser Block ist dran. beiRunde([{runde, von}]): von außen
-// nach innen, in welcher Runde jede Schleife gerade ist.
+// beiSchritt(id): dieser Block ist dran. beiRunde([{id, runde, von}]): von außen
+// nach innen, in welcher Runde jede Schleife gerade ist. von ist null bei „für immer“.
 export async function fahreProgramm(programm, { platz, roboter, signal, beiSchritt = () => {}, beiRunde = () => {} }) {
   let tempo = TEMPO.normal;
   const runden = [];
@@ -23,7 +23,7 @@ export async function fahreProgramm(programm, { platz, roboter, signal, beiSchri
   const bewege = (amBildschirm, echt) => Promise.all([amBildschirm, echt]);
 
   async function schleife(schritt) {
-    const stand = { runde: 0, von: schritt.mal ?? null };
+    const stand = { id: schritt.id, runde: 0, von: schritt.mal ?? null };
     runden.push(stand);
     while (stand.von === null || stand.runde < stand.von) {
       stand.runde++;
