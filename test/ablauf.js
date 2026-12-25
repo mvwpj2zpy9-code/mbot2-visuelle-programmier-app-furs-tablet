@@ -94,6 +94,7 @@ function falscherRoboter(art) {
 async function app(art = 'gut', groesse = { width: 1180, height: 820 }) {
   const umgebung = await browser.newContext({ viewport: groesse, hasTouch: true, deviceScaleFactor: 2, locale: 'de-DE' });
   const seite = await umgebung.newPage();
+  seite.setDefaultTimeout(10000); // Hängt etwas, soll es schnell auffallen.
   seite.fehler = [];
   seite.on('pageerror', (e) => seite.fehler.push(e.message));
   seite.on('console', (m) => { if (['error', 'warning'].includes(m.type())) seite.fehler.push(m.text()); });
@@ -121,10 +122,10 @@ const arbeite = async () => {
 pruefe('Probefahrt ohne Roboter: Quadrat endet am Start, Runden werden gezählt', async () => {
   const s = await app('keins');
   await s.bild('1-start');
-  await s.tap('#start');
+  await s.tap('#probefahrt');
   await s.meldung('Runde 3 von 4');
   await s.bild('2-fahrt');
-  assert.ok(await s.isDisabled('#start'));
+  assert.ok(await s.isDisabled('#probefahrt'));
   await s.meldung('^Fertig');
   await s.bild('3-fertig');
   await s.ende();
@@ -136,7 +137,7 @@ pruefe('Verbinden und live fahren: jeder Befehl wartet auf den vorigen', async (
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
   await s.waitForFunction(() => /87 %/.test(document.getElementById('zustand').textContent));
-  await s.tap('#start');
+  await s.tap('#los');
   await s.meldung('^Fertig gefahren');
   assert.deepEqual(await s.evaluate(() => R.befehle), Array(4).fill(['mbot2.straight(30,50)', 'mbot2.turn(90,50)']).flat());
   assert.ok(await s.evaluate(() => R.groesstes <= 20 && !R.falsch));
@@ -147,7 +148,7 @@ pruefe('Stopp hält sofort an und es geht danach weiter', async () => {
   const s = await app();
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
-  await s.tap('#start');
+  await s.tap('#los');
   await s.meldung('Runde 1');
   await s.waitForTimeout(300);
   await s.tap('#stopp');
@@ -156,7 +157,7 @@ pruefe('Stopp hält sofort an und es geht danach weiter', async () => {
   const vorher = await s.evaluate(() => R.befehle.length);
   await s.waitForTimeout(1500);
   assert.equal(await s.evaluate(() => R.befehle.length), vorher);
-  await s.tap('#start');
+  await s.tap('#los');
   await s.meldung('^Fertig gefahren');
   await s.ende();
 });
@@ -190,7 +191,7 @@ for (const [art, titel] of [['keins', 'kein Bluetooth'], ['weg', 'antwortet nich
     assert.match(await s.textContent('#hilfe-titel'), new RegExp(titel));
     if (art === 'stumm') await s.bild('5-hilfe');
     await s.tap('#hilfe-zu');
-    assert.ok(!(await s.isDisabled('#start')) && !(await s.isDisabled('#verbinden')));
+    assert.ok(!(await s.isDisabled('#probefahrt')) && !(await s.isDisabled('#verbinden')));
     await s.ende();
   });
 }
@@ -199,7 +200,7 @@ pruefe('Abriss während der Fahrt', async () => {
   const s = await app('reisst');
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
-  await s.tap('#start');
+  await s.tap('#los');
   await s.waitForSelector('#hilfe[open]');
   assert.match(await s.textContent('#hilfe-titel'), /abgerissen/);
   await s.tap('#hilfe-zu');
@@ -216,13 +217,13 @@ pruefe('Auswahl abgebrochen ist kein Fehler', async () => {
 
 pruefe('Block ziehen, Zahl tippen, Version zurückholen, Neuladen behält alles', async () => {
   const s = await app();
-  await s.tap('#start');
+  await s.tap('#probefahrt');
   await s.meldung('Runde 1');
   await s.tap('#stopp');
   await s.meldung('^Angehalten');
   // "warte" aus dem Kasten unter die Schleife ziehen
   const kasten = await s.locator('.blocklyFlyout .blocklyDraggable').filter({ hasText: 'warte' }).boundingBox();
-  const schleife = await s.locator('.blocklyBlockCanvas > .blocklyDraggable').filter({ hasText: 'wenn Start' }).last().boundingBox();
+  const schleife = await s.locator('.blocklyBlockCanvas > .blocklyDraggable').filter({ hasText: 'beim Start' }).last().boundingBox();
   await s.mouse.move(kasten.x + 14, kasten.y + kasten.height / 2);
   await s.mouse.down();
   await s.mouse.move(schleife.x + 60, schleife.y + schleife.height, { steps: 12 });
@@ -241,7 +242,7 @@ pruefe('Block ziehen, Zahl tippen, Version zurückholen, Neuladen behält alles'
   await s.locator('.tasten button', { hasText: /^1$/ }).first().tap();
   await s.locator('.tasten button', { hasText: /^2$/ }).last().tap();
   await s.locator('.tasten .ok').tap();
-  await s.tap('#start');
+  await s.tap('#probefahrt');
   await s.meldung('Runde 1 von 12');
   await s.tap('#stopp');
   await s.meldung('^Angehalten');
@@ -252,7 +253,7 @@ pruefe('Block ziehen, Zahl tippen, Version zurückholen, Neuladen behält alles'
   await s.bild('7-programme');
   assert.notEqual(await s.evaluate(() => getComputedStyle(document.getElementById('programme-zu')).color), 'rgb(255, 255, 255)');
   await s.locator('#versionen button').last().tap();
-  await s.tap('#start');
+  await s.tap('#probefahrt');
   await s.meldung('Runde 1 von 4');
   await s.tap('#stopp');
   await s.ende();
@@ -263,7 +264,7 @@ pruefe('Leeres Programm sagt, was fehlt; loser Block zählt nicht', async () => 
   await s.tap('#ortsschild');
   await s.tap('#neu');
   await s.tap('#programme-zu');
-  await s.tap('#start');
+  await s.tap('#probefahrt');
   await s.meldung('Es fehlt noch ein Block');
   await s.ende();
 });
@@ -271,14 +272,106 @@ pruefe('Leeres Programm sagt, was fehlt; loser Block zählt nicht', async () => 
 pruefe('Hochkant und Handy: nichts ragt hinaus', async () => {
   for (const [name, groesse] of [['8-hochkant', { width: 820, height: 1180 }], ['9-handy', { width: 390, height: 844 }], ['10-klein-quer', { width: 1024, height: 700 }]]) {
     const s = await app('gut', groesse);
-    const raus = await s.evaluate(() => ['#start', '#stopp', '#laden', '#verbinden', '#ortsschild', '#platz'].filter((q) => {
+    const raus = await s.evaluate(() => ['#probefahrt', '#los', '#stopp', '#laden', '#verbinden', '#zustand i', '#ortsschild', '#platz', '#ansicht'].filter((q) => {
       const r = document.querySelector(q).getBoundingClientRect();
-      return r.left < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.width < 40;
+      return r.left < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.width < 12;
     }));
     assert.deepEqual(raus, [], name);
     await s.bild(name);
+    assert.equal(await s.isVisible('#groesser'), groesse.width > 600, 'Plus und Minus nur, wo Platz ist');
     await s.ende();
   }
+});
+
+pruefe('Tippflächen: jedes Feld und jeder Knopf mindestens 44 Punkte', async () => {
+  const s = await app();
+  const klein = await s.evaluate(() => [...document.querySelectorAll('.blocklyEditableField, button')].map((e) => {
+    const r = e.getBoundingClientRect();
+    return [e.id || e.textContent, r.width, r.height];
+  }).filter(([, b, h]) => b && (b < 43.9 || h < 43.9)));
+  assert.deepEqual(klein, []);
+  // Papierkorb: Kontrast zum weißen Grund mindestens 3 (Grafik #888, abgedunkelt)
+  const korb = await s.evaluate(() => {
+    const e = document.querySelector('.blocklyTrash');
+    return { deck: Number(getComputedStyle(e.querySelector('image')).opacity), hell: Number(/brightness\(([\d.]+)\)/.exec(getComputedStyle(e).filter)[1]) };
+  });
+  const c = ((0x88 / 255 * korb.hell + 0.055) / 1.055) ** 2.4;
+  assert.equal(korb.deck, 1);
+  assert.ok(1.05 / (c + 0.05) >= 3);
+  await s.locator('.blocklyBlockCanvas .blocklyDropdownField').filter({ hasText: 'rechts' }).last().tap();
+  await s.waitForSelector('.blocklyDropDownDiv .blocklyMenuItem');
+  await s.waitForTimeout(300);
+  await s.bild('11-auswahl');
+  for (const h of await s.evaluate(() => [...document.querySelectorAll('.blocklyDropDownDiv .blocklyMenuItem')].map((e) => e.getBoundingClientRect().height))) assert.ok(h >= 44);
+  await s.locator('.blocklyDropDownDiv .blocklyMenuItem', { hasText: 'links' }).tap();
+  await s.waitForFunction(() => /"links"/.test(localStorage['roboter-fahrschule.v1']));
+  await s.ende();
+});
+
+pruefe('Probefahrt lässt den verbundenen Roboter stehen, ohne Roboter ist „Roboter los!“ aus', async () => {
+  const s = await app();
+  assert.ok(await s.isDisabled('#los'));
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await s.tap('#probefahrt');
+  await s.meldung('^Fertig! Stell den Roboter');
+  assert.deepEqual(await s.evaluate(() => R.befehle), []);
+  await s.ende();
+});
+
+pruefe('Während der Fahrt gesperrt, langes Programm scrollt mit', async () => {
+  const s = await app('gut', { width: 1180, height: 745 });
+  await s.evaluate(() => {
+    const block = (n) => ({ type: 'fahre', fields: { WOHIN: 'vor', CM: 4 }, ...(n && { next: { block: block(n - 1) } }) });
+    const d = JSON.parse(localStorage['roboter-fahrschule.v1']);
+    d.programme[0].stand = { blocks: { languageVersion: 0, blocks: [{ type: 'start', id: 'start', x: 40, y: 48, next: { block: block(19) } }] } };
+    window.neu = JSON.stringify(d);
+  });
+  await s.addInitScript((d) => { localStorage['roboter-fahrschule.v1'] = d; }, await s.evaluate(() => window.neu));
+  await s.reload();
+  await s.waitForSelector('.blocklyDraggable');
+  await s.tap('#probefahrt');
+  await s.waitForSelector('.laeuft');
+  const vorher = await s.evaluate(() => localStorage['roboter-fahrschule.v1'].length);
+  const b = await s.locator('.blocklySvg > .blocklyWorkspace > .blocklyBlockCanvas .blocklyDraggable').nth(3).boundingBox();
+  await s.mouse.move(b.x + 10, b.y + 20);
+  await s.mouse.down();
+  await s.mouse.move(b.x + 200, b.y + 150, { steps: 5 });
+  await s.mouse.up();
+  await s.meldung('^Erst „Stopp“ drücken', 500);
+  await s.bild('12-gesperrt');
+  let gesehen = 0;
+  while (!(await s.textContent('#meldung')).startsWith('Fertig')) {
+    const lage = await s.evaluate(() => {
+      const r = document.querySelector('.laeuft > .blocklyPath')?.getBoundingClientRect();
+      return r && [r.top, r.bottom];
+    });
+    if (lage) { gesehen++; assert.ok(lage[0] >= 74 && lage[1] <= 746, `Block im Bild: ${lage}`); }
+    await s.waitForTimeout(80);
+  }
+  assert.ok(gesehen > 30);
+  assert.equal(await s.evaluate(() => localStorage['roboter-fahrschule.v1'].length), vorher);
+  assert.equal(await s.evaluate(() => document.querySelector('.injectionDiv').inert), false);
+  await s.bild('13-gescrollt');
+  await s.tap('#zum-start');
+  await s.ende();
+});
+
+pruefe('Fehlermeldung verschwindet, sobald man weiterbaut', async () => {
+  const s = await app();
+  await s.tap('#ortsschild');
+  await s.tap('#neu');
+  await s.tap('#programme-zu');
+  await s.tap('#probefahrt');
+  await s.waitForSelector('#meldung.fehler');
+  await s.bild('14-leer');
+  const k = await s.locator('.blocklyFlyout .blocklyDraggable').first().boundingBox();
+  await s.mouse.move(k.x + 10, k.y + 20);
+  await s.mouse.down();
+  await s.mouse.move(k.x + 420, k.y + 260, { steps: 10 });
+  await s.mouse.up();
+  await s.waitForSelector('#meldung:not(.fehler)');
+  await s.ende();
 });
 
 await Promise.all([1, 2, 3, 4].map(arbeite));

@@ -5,6 +5,28 @@ const { Blockly } = globalThis;
 
 const FARBEN = { start: '#008351', fahren: '#005b8c', warten: '#6b4c9a', schleifen: '#b8420f' };
 
+// Alles, was man antippt, ist bei normaler Größe mindestens 44 Punkte groß.
+const MASSSTAB = 0.92;
+const FELD = 48; // 48 × 0,92 = 44
+
+class Masse extends Blockly.zelos.ConstantProvider {
+  constructor() {
+    super();
+    this.FIELD_BORDER_RECT_X_PADDING = 12;
+    this.FIELD_DROPDOWN_SVG_ARROW_PADDING = 10;
+  }
+
+  setFontConstants_(theme) {
+    super.setFontConstants_(theme);
+    this.FIELD_BORDER_RECT_HEIGHT = FELD;
+    this.FIELD_DROPDOWN_BORDER_RECT_HEIGHT = FELD;
+  }
+}
+
+Blockly.blockRendering.register('fahrschule', class extends Blockly.zelos.Renderer {
+  makeConstants_() { return new Masse(); }
+});
+
 // Ein Zahlenfeld mit großen Tasten statt der iPad-Tastatur, die den halben
 // Bildschirm verdecken würde.
 class Zahlenfeld extends Blockly.FieldNumber {
@@ -15,6 +37,16 @@ class Zahlenfeld extends Blockly.FieldNumber {
   }
 
   getText_() { return String(this.getValue()).replace('.', ','); }
+
+  // Auch eine einzelne Ziffer bekommt ein Feld, das man gut trifft.
+  updateSize_(rand) {
+    super.updateSize_(rand);
+    if (this.size_.width >= FELD) return;
+    const text = this.textElement_.getComputedTextLength();
+    this.size_ = new Blockly.utils.Size(FELD, this.size_.height);
+    this.textElement_.setAttribute('x', String((FELD - text) / 2));
+    this.positionBorderRect_();
+  }
 
   showEditor_() {
     const feld = this;
@@ -79,7 +111,7 @@ function block(name, farbe, baue, { hut = false, ende = false } = {}) {
 }
 
 block('start', FARBEN.start, (b) => {
-  b.appendDummyInput().appendField('wenn Start gedrückt');
+  b.appendDummyInput().appendField('beim Start');
   b.setDeletable(false);
 }, { hut: true });
 
@@ -90,7 +122,7 @@ block('fahre', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField('cm'));
 
 block('drehe', FARBEN.fahren, (b) => b.appendDummyInput()
-  .appendField('drehe nach')
+  .appendField('drehe')
   .appendField(auswahl(['rechts', 'rechts'], ['links', 'links']), 'WOHIN')
   .appendField(new Zahlenfeld(90, { min: 1, max: 360, schnell: [45, 90, 180] }), 'GRAD')
   .appendField('Grad'));
@@ -154,12 +186,12 @@ export function richteEin(element) {
   Blockly.Scrollbar.scrollbarThickness = 9;
   const flaeche = Blockly.inject(element, {
     toolbox: KASTEN,
-    renderer: 'zelos',
+    renderer: 'fahrschule',
     media: 'vendor/blockly/media/',
     sounds: false,
     trashcan: true,
     move: { scrollbars: true, drag: true, wheel: true },
-    zoom: { controls: true, pinch: true, startScale: innerWidth < 600 ? 0.55 : 0.85, minScale: 0.5, maxScale: 1.6 },
+    zoom: { controls: false, pinch: true, startScale: innerWidth < 600 ? 0.6 : MASSSTAB, minScale: 0.5, maxScale: 1.6 },
     theme: Blockly.Theme.defineTheme('fahrschule', {
       base: Blockly.Themes.Zelos,
       fontStyle: { family: 'Barlow, sans-serif', weight: '700', size: 13 },
@@ -179,19 +211,27 @@ export function richteEin(element) {
 export function lade(flaeche, neuerStand) {
   Blockly.serialization.workspaces.load(neuerStand, flaeche, { recordUndo: false });
   flaeche.clearUndo();
-  flaeche.scrollCenter();
-  // Start oben links zeigen, nicht irgendwo in der Mitte.
-  const start = flaeche.getBlocksByType('start')[0];
-  if (start) {
-    const { x, y } = start.getRelativeToSurfaceXY();
-    const m = flaeche.getMetrics();
-    flaeche.scroll(-x * flaeche.scale + 36, -y * flaeche.scale + Math.min(60, m.viewHeight / 6));
-  }
+  zeigeStart(flaeche);
 }
 
-// Zeigt, welcher Block gerade läuft. Ohne id: keiner.
+// Zeigt, welcher Block gerade läuft, und holt ihn ins Bild. Ohne id: keiner.
 export function hebeHervor(flaeche, id = null) {
   for (const b of flaeche.getAllBlocks()) b.getSvgRoot().classList.toggle('laeuft', b.id === id);
+  const dran = id && flaeche.getBlockById(id);
+  if (dran) flaeche.scrollBoundsIntoView(dran.getBoundingRectangleWithoutChildren(), 40);
 }
+
+// Während der Fahrt lässt sich nichts umbauen.
+export function sperre(flaeche, zu) {
+  if (zu) { flaeche.cancelCurrentGesture(); Blockly.hideChaff(); }
+  flaeche.getInjectionDiv().inert = zu;
+}
+
+export function zeigeStart(flaeche) {
+  const { x, y } = flaeche.getBlocksByType('start')[0].getRelativeToSurfaceXY();
+  flaeche.scroll(36 - x * flaeche.scale, 60 - y * flaeche.scale);
+}
+
+export function zoome(flaeche, richtung) { flaeche.zoomCenter(richtung); }
 
 export const speichere = (flaeche) => Blockly.serialization.workspaces.save(flaeche);

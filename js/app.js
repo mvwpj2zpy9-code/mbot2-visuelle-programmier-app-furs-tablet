@@ -1,6 +1,6 @@
 // Verbindet alles: Blöcke, Übungsplatz, Roboter und gespeicherte Programme.
 
-import { richteEin, lade, speichere, hebeHervor, BEISPIEL, LEER } from './bloecke.js';
+import { richteEin, lade, speichere, hebeHervor, sperre, zeigeStart, zoome, BEISPIEL, LEER } from './bloecke.js';
 import { programmAus, pythonAus, kurzfassung, faehrt } from './programm.js';
 import { fahreProgramm, Gestoppt } from './fahrt.js';
 import { Platz } from './platz.js';
@@ -28,6 +28,7 @@ const roboter = new Roboter({
 });
 
 let abbruch = null; // läuft gerade eine Fahrt?
+let hinweisBis = 0; // so lange bleibt ein Hinweis stehen
 
 // --- Meldungen -------------------------------------------------------------
 
@@ -35,6 +36,11 @@ function melde(text, fehler = false) {
   $('meldung').textContent = text;
   $('meldung').classList.toggle('fehler', fehler);
 }
+
+// Was als Nächstes zu tun ist, wenn gerade nichts passiert.
+const bereit = () => melde(roboter.verbunden
+  ? '„Probefahrt“ fährt hier auf dem Bildschirm. „Roboter los!“ fährt in echt.'
+  : 'Tipp auf „Probefahrt“. Dann fährt der Roboter hier auf dem Übungsplatz.');
 
 const HILFE = {
   'kein-bluetooth': ['Dieser Browser kann kein Bluetooth', [
@@ -75,17 +81,20 @@ function element(art, text, klasse = '') {
 
 function zeigeZustand() {
   const z = roboter.zustand;
-  $('zustand').textContent = {
-    getrennt: 'Kein Roboter verbunden',
-    verbinde: 'Suche den Roboter …',
-    bereit: roboter.akkuStand ? `Roboter verbunden, Akku ${roboter.akkuStand} %` : 'Roboter verbunden',
-    laedt: 'Programm wird geladen',
+  $('zustand').dataset.zustand = z;
+  $('zustand-text').textContent = {
+    getrennt: 'Kein Roboter',
+    verbinde: 'Suche Roboter …',
+    bereit: roboter.akkuStand ? `Roboter da, Akku ${roboter.akkuStand} %` : 'Roboter da',
+    laedt: 'Wird geladen …',
   }[z];
   $('verbinden').textContent = z === 'bereit' ? 'Trennen' : 'Verbinden';
   $('verbinden').disabled = z === 'verbinde' || z === 'laedt' || Boolean(abbruch);
-  $('start').disabled = Boolean(abbruch) || z === 'verbinde' || z === 'laedt';
-  $('laden').disabled = z !== 'bereit' || Boolean(abbruch);
+  $('probefahrt').disabled = Boolean(abbruch) || z === 'verbinde' || z === 'laedt';
+  $('los').disabled = $('laden').disabled = z !== 'bereit' || Boolean(abbruch);
   $('ortsschild').disabled = Boolean(abbruch) || z === 'laedt';
+  $('zurueck').disabled = $('vor').disabled = Boolean(abbruch);
+  sperre(flaeche, Boolean(abbruch));
 }
 
 // --- Fahren ----------------------------------------------------------------
@@ -93,17 +102,17 @@ function zeigeZustand() {
 function programmZumFahren() {
   const programm = programmAus(speichere(flaeche));
   if (faehrt(programm)) return programm;
-  melde('Es fehlt noch ein Block zum Fahren. Zieh ihn von links unter „wenn Start gedrückt“.', true);
+  melde('Es fehlt noch ein Block zum Fahren. Zieh ihn von links unter „beim Start“.', true);
   return null;
 }
 
-async function starte() {
+// echt: null für die Probefahrt am Bildschirm, sonst der verbundene Roboter
+async function starte(echt) {
   if (abbruch) return;
   const programm = programmZumFahren();
   if (!programm) return;
   merke();
   speicher.version('gestartet');
-  const echt = roboter.verbunden ? roboter : null;
   const wo = echt ? 'Der Roboter fährt.' : 'Probefahrt auf dem Übungsplatz.';
   abbruch = new AbortController();
   zeigeZustand();
@@ -115,10 +124,15 @@ async function starte() {
       roboter: echt,
       signal: abbruch.signal,
       beiSchritt: (id) => hebeHervor(flaeche, id),
-      beiRunde: (runden) => melde([wo, ...runden.map((r, i) =>
-        `${i ? 'Schleife darin: ' : ''}Runde ${r.runde}${r.von ? ` von ${r.von}` : ''}.`)].join(' ')),
+      beiRunde(runden) {
+        if (Date.now() < hinweisBis) return;
+        melde([wo, ...runden.map((r, i) =>
+          `${i ? 'Schleife darin: ' : ''}Runde ${r.runde}${r.von ? ` von ${r.von}` : ''}.`)].join(' '));
+      },
     });
-    melde(echt ? 'Fertig gefahren!' : 'Fertig! Zum echten Fahren tippst du oben auf „Verbinden“.');
+    if (echt) melde('Fertig gefahren!');
+    else if (roboter.verbunden) melde('Fertig! Stell den Roboter auf den Boden und tipp auf „Roboter los!“.');
+    else melde('Fertig! Zum echten Fahren tippst du oben auf „Verbinden“.');
   } catch (fehler) {
     if (fehler instanceof Gestoppt || fehler.grund === 'gestoppt') {
       melde('Angehalten.');
@@ -147,12 +161,12 @@ async function verbinde() {
   if (roboter.verbunden) {
     await roboter.stoppe().catch(() => {});
     roboter.schliesse();
-    melde('Getrennt. Start fährt jetzt nur auf dem Übungsplatz.');
+    melde('Getrennt. Die Probefahrt geht weiter.');
     return;
   }
   try {
     await roboter.verbinde();
-    melde('Verbunden! Stell den Roboter auf den Boden und drück Start.');
+    melde('Verbunden! Stell den Roboter auf den Boden. „Roboter los!“ fährt in echt.');
     roboter.akkuStand = await roboter.akku().then((n) => Math.round(n) || null, () => null);
     zeigeZustand();
   } catch (fehler) {
@@ -244,11 +258,22 @@ function zeigeListe() {
 
 // --- Knöpfe ----------------------------------------------------------------
 
-$('start').addEventListener('click', starte);
+$('probefahrt').addEventListener('click', () => starte(null));
+$('los').addEventListener('click', () => { if (roboter.verbunden) starte(roboter); });
 $('stopp').addEventListener('pointerdown', stoppe); // beim Berühren, nicht erst beim Loslassen
 $('stopp').addEventListener('click', stoppe);
 $('verbinden').addEventListener('click', verbinde);
 $('laden').addEventListener('click', ladeAufRoboter);
+$('groesser').addEventListener('click', () => zoome(flaeche, 1));
+$('kleiner').addEventListener('click', () => zoome(flaeche, -1));
+$('zum-start').addEventListener('click', () => zeigeStart(flaeche));
+// Die Blöcke sind während der Fahrt gesperrt: Der Tipp landet dann hier.
+$('bloecke').addEventListener('pointerdown', (e) => {
+  if (abbruch && !e.target.closest('#ansicht')) {
+    hinweisBis = Date.now() + 2500;
+    melde('Erst „Stopp“ drücken, dann kannst du umbauen.');
+  }
+});
 $('zurueck').addEventListener('click', () => flaeche.undo(false));
 $('vor').addEventListener('click', () => flaeche.undo(true));
 $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
@@ -267,6 +292,8 @@ $('neu').addEventListener('click', () => {
 
 flaeche.addChangeListener((e) => {
   if (e.isUiEvent || e.type === globalThis.Blockly.Events.FINISHED_LOADING || flaeche.isDragging()) return;
+  // Wer umbaut, hat die Fehlermeldung gelesen.
+  if ($('meldung').classList.contains('fehler')) bereit();
   merke();
 });
 

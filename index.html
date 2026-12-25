@@ -12,25 +12,34 @@
 <header>
   <button id="ortsschild" type="button" aria-haspopup="dialog" title="Programme und frühere Versionen"><span id="name">Quadrat</span></button>
   <div class="gruppe">
-    <button id="zurueck" type="button" class="leise">Rückgängig</button>
-    <button id="vor" type="button" class="leise">Wiederherstellen</button>
+    <button id="zurueck" type="button" class="leise" aria-label="Rückgängig"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg><span>Rückgängig</span></button>
+    <button id="vor" type="button" class="leise" aria-label="Wiederherstellen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg><span>Wiederherstellen</span></button>
   </div>
   <div class="gruppe rechts">
-    <span id="zustand">Kein Roboter verbunden</span>
+    <span id="zustand" role="status"><i></i><span id="zustand-text">Kein Roboter</span></span>
     <button id="verbinden" type="button">Verbinden</button>
   </div>
 </header>
 
 <main>
-  <div id="bloecke"></div>
+  <div id="bloecke">
+    <div id="ansicht">
+      <button id="groesser" type="button" aria-label="Blöcke größer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button id="kleiner" type="button" aria-label="Blöcke kleiner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <button id="zum-start" type="button" aria-label="Zum Anfang des Programms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V9m-5 5 5-5 5 5"/></svg></button>
+    </div>
+  </div>
 
   <section id="fahrt" aria-label="Fahrt">
     <canvas id="platz" role="img" aria-label="Übungsplatz: Der Roboter von oben zeichnet seine Spur"></canvas>
     <div id="steuerung">
-      <p id="meldung" role="status">Drück Start. Der Roboter fährt erst einmal hier auf dem Übungsplatz.</p>
+      <p id="meldung" role="status">Tipp auf „Probefahrt“. Dann fährt der Roboter hier auf dem Übungsplatz.</p>
       <progress id="fortschritt" max="1" value="0" hidden></progress>
       <div id="knoepfe">
-        <button id="start" type="button">Start</button>
+        <div id="fahrknoepfe">
+          <button id="probefahrt" type="button">Probefahrt</button>
+          <button id="los" type="button" disabled>Roboter los!</button>
+        </div>
         <button id="stopp" type="button"><span>Stopp</span></button>
       </div>
       <button id="laden" type="button" disabled>Auf den Roboter laden</button>
@@ -52,7 +61,7 @@
       <label for="umbenennen">Name</label>
       <input id="umbenennen" type="text" maxlength="24" autocomplete="off">
       <h3>Frühere Versionen</h3>
-      <p id="keine-versionen">Bei jedem Start merkt sich die App von selbst eine Version. Damit kannst du immer zurück.</p>
+      <p id="keine-versionen">Bei jeder Fahrt merkt sich die App von selbst eine Version. Damit kannst du immer zurück.</p>
       <ul id="versionen"></ul>
     </section>
   </div>

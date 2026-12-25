@@ -52,12 +52,19 @@ header {
   padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));
   color: #fff;
 }
-.gruppe { display: flex; align-items: center; gap: 8px; }
+.gruppe { flex: none; display: flex; align-items: center; gap: 8px; }
 .rechts { margin-left: auto; gap: 14px; }
 .leise { background: transparent; border: 2px solid currentColor; padding: 0 14px; }
 dialog .leise { color: var(--blau); }
 #verbinden { background: #fff; color: var(--blau); }
-#zustand { text-align: right; }
+#zustand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+/* Lämpchen: grau = kein Roboter, gelb = Moment, grün = verbunden */
+#zustand i { flex: none; width: 16px; height: 16px; border: 2px solid #fff; border-radius: 50%; background: #7d8a92; }
+#zustand[data-zustand=verbinde] i, #zustand[data-zustand=laedt] i { background: var(--gelb); }
+#zustand[data-zustand=bereit] i { background: #3ddc84; }
+/* Nur Knöpfe: Die Blockfläche besteht selbst aus svg-Elementen. */
+button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#zurueck svg, #vor svg { display: none; }
 
 /* Ortsschild: gelbe Tafel, schwarzer Rand mit etwas Abstand zur Kante */
 #ortsschild {
@@ -82,6 +89,12 @@ dialog .leise { color: var(--blau); }
 /* --- Arbeitsfläche --- */
 main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 31vw, 420px); min-height: 0; }
 #bloecke { position: relative; background: #fff; }
+.injectionDiv[inert] .blocklyFlyout { opacity: .45; }
+#ansicht { position: absolute; z-index: 30; right: 20px; bottom: 112px; display: grid; gap: 8px; }
+#ansicht button { display: grid; place-items: center; width: 48px; padding: 0; background: #fff; color: var(--asphalt); border: 2px solid currentColor; }
+/* Papierkorb: gut zu sehen, nicht nur zu ahnen */
+.blocklyTrash > image, .blocklyTrash > .blocklyTrashLid { opacity: 1 !important; }
+.blocklyTrash { filter: brightness(.75); }
 #fahrt { display: flex; flex-direction: column; background: var(--asphalt); color: #fff; min-height: 0; }
 #platz { flex: 1; width: 100%; min-height: 160px; display: block; }
 #steuerung {
@@ -95,11 +108,15 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px
 #meldung.fehler { font-weight: 700; color: #ffd35c; }
 
 #knoepfe { display: flex; align-items: center; gap: 16px; }
-#start { flex: 1; min-height: 72px; background: var(--gruen); font-size: 27px; }
+#fahrknoepfe { flex: 1; display: grid; gap: 8px; }
+#probefahrt, #los { min-height: 56px; padding: 0 8px; font-size: 21px; }
+/* Gelb wie die Spur am Bildschirm, Grün für die echte Fahrt */
+#probefahrt { background: var(--gelb); color: var(--schwarz); }
+#los { background: var(--gruen); }
 
 /* Ein richtiges Stoppschild */
 #stopp {
-  width: 108px; height: 108px; padding: 4px;
+  flex: none; width: 118px; height: 118px; padding: 4px;
   border-radius: 0;
   background: #fff;
   clip-path: polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%);
@@ -118,6 +135,10 @@ progress::-webkit-progress-value { background: var(--gelb); }
 
 /* Der Block, der gerade läuft */
 .laeuft > .blocklyPath { stroke: var(--gelb) !important; stroke-width: 6px; }
+
+/* --- Auswahl am Block --- */
+.blocklyDropDownDiv .blocklyMenuItem { display: flex; align-items: center; min-height: 48px; min-width: 150px; padding: 0 20px 0 44px; font: 700 19px Barlow, sans-serif; }
+.blocklyDropDownDiv .blocklyMenuItemCheckbox { margin-left: -28px !important; margin-right: 12px; filter: invert(1); }
 
 /* --- Zahlentasten am Block --- */
 .blocklyDropDownContent { max-height: none !important; overflow: visible !important; }
@@ -167,20 +188,32 @@ pre { max-height: 180px; overflow: auto; margin: 0 0 14px; padding: 10px; backgr
 /* --- iPad hochkant und Handy --- */
 @media (max-width: 900px) {
   main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  #fahrt { flex-direction: row; height: 292px; }
+  #fahrt { flex-direction: row; height: 300px; }
   #platz { width: 50%; }
   #steuerung { width: 50%; justify-content: space-between; gap: 8px; }
-  #zustand { display: none; }
+  header { gap: 10px; }
+  .rechts { gap: 10px; }
+  #zurueck, #vor { width: 48px; padding: 0; display: grid; place-items: center; }
+  #zurueck svg, #vor svg { display: block; }
+  #zurueck span, #vor span { display: none; }
 }
 @media (max-width: 600px) {
   header { gap: 8px; }
-  header .leise { display: none; }
+  #zustand-text { display: none; }
+  header { gap: 8px; padding-left: 10px; padding-right: 10px; }
+  .gruppe { gap: 6px; }
+  #ortsschild span { padding-left: 8px; padding-right: 8px; font-size: 18px; }
+  #verbinden { padding: 0 10px; }
+  /* Größer und kleiner geht hier mit zwei Fingern, die Knöpfe würden Blöcke verdecken. */
+  #ansicht #groesser, #ansicht #kleiner { display: none; }
   .spalten { grid-template-columns: minmax(0, 1fr); }
-  #fahrt { height: 262px; }
+  #fahrt { height: 284px; }
   #platz { width: 38%; }
   #steuerung { width: 62%; }
+  #ansicht { bottom: 104px; right: 10px; }
+  #knoepfe { gap: 10px; }
   #stopp { width: 84px; height: 84px; }
   #stopp span { font-size: 21px; }
-  #start { min-height: 60px; font-size: 21px; }
+  #probefahrt, #los { min-height: 48px; font-size: 17px; }
   #meldung { font-size: 15px; min-height: 0; }
 }
