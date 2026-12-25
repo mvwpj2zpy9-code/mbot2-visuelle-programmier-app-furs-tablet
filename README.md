@@ -1,6 +1,6 @@
 # Roboter-Fahrschule
 
-Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, fahren bis zur Wand, Linie oder Farbe, Schleifen, „wenn … sonst“, Licht, Töne und Warten auf Klatschen, Hand oder Joystick, mit Wörtern oder mit Bildern.
+Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, fahren bis zur Wand, Linie oder Farbe, einparken, der Hand folgen, Schleifen, „wenn … sonst“, Licht, Augen, Töne und Warten auf Klatschen, Hand oder Joystick, mit Wörtern oder mit Bildern.
 
 ## Benutzen
 
@@ -28,6 +28,20 @@ Kommt nichts, hält er nach 2 Metern an, sagt das in der App und macht mit dem n
 
 Bei der Probefahrt steht auf dem Übungsplatz nur, was das Programm sucht: Streifen als Vierecke um den Start, in der Reihenfolge des Programms, und außen herum eine Mauer. So ein Viereck könnt ihr auch in echt kleben. Sucht das Programm „eine Farbe“, hat jede Seite eine andere, und weiter draußen liegen noch mehr solche Vierecke.
 
+## Einparken, drehen, bis frei ist, und der Hand folgen
+
+Auch dabei misst der Ultraschall vorne, die beiden „Augen“ des Roboters. Für alle drei gilt darum dasselbe wie für die Wand: Näher als 5 cm sieht er nichts, und Schräges, Weiches und Niedriges übersieht er leicht.
+
+| Block | Das macht der Roboter | So hört er auf |
+|---|---|---|
+| parke ein | Er fährt langsam auf die Wand zu und piept ab 1 Meter, je näher, desto schneller. | Am Ziel piept er einmal lang. Kommt keine Wand, hält er nach 2 Metern. |
+| drehe, bis frei ist | Er dreht sich langsam, bis vorne genug Platz ist, am Anfang 40 cm. Schmale Lücken, durch die er nicht passt, zählen nicht. Ist schon Platz, bleibt er stehen. | Ist nirgends Platz, hört er nach einer Runde auf und sagt das in der App. |
+| folge meiner Hand | Er wartet auf die Hand und hält dann 15 cm Abstand. Geht sie weg, fährt er hinterher, kommt sie näher, weicht er zurück. Er sieht nur geradeaus und lenkt nicht. | Hand 1,5 Sekunden lang wegnehmen. Nach einer Minute ist immer Schluss. |
+
+„Wiederhole für immer: drehe, bis frei ist, fahre bis zur Wand“ lässt ihn allein durchs Zimmer fahren. Beim Folgen kann er eine Hand nicht von einer Wand unterscheiden, und er fährt auch rückwärts, ohne dort etwas zu sehen: Bitte nur auf dem Boden.
+
+Bei der Probefahrt steht eine Mauer um den Start. Die Hand kommt dort von selbst.
+
 ## Wenn … sonst
 
 Der Roboter stellt eine Frage und geht dann einen von zwei Wegen. Den Block gibt es nur mit Wörtern. Beim Fahren steht die Antwort als „Ja“ oder „Nein“ daneben.
@@ -46,7 +60,7 @@ Fragt ein „wenn“ nach 1-mal und das nächste, direkt danach oder als Erstes 
 
 ## Licht, Ton und „warte bis“
 
-**Licht** färbt die fünf Lämpchen am CyberPi, bis ein anderes Licht kommt. Es bleibt nach der Fahrt an und geht beim nächsten Start oder mit Stopp aus. **Ton** spielt einen eingebauten Klang und wartet, bis er zu Ende ist.
+**Licht** färbt die fünf Lämpchen am CyberPi, bis ein anderes Licht kommt. Es bleibt nach der Fahrt an und geht beim nächsten Start oder mit Stopp aus. **Ton** spielt einen eingebauten Klang und wartet, bis er zu Ende ist. **Augen** zeigt mit den blauen Lichtern des Ultraschalls eine Stimmung: froh, zwinkern, schwindlig, müde oder denken. Der Roboter macht weiter, wenn sie vorbei ist.
 
 **Warte bis** hält das Programm an, bis etwas passiert:
 
@@ -73,7 +87,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/bloecke.js` | die Blöcke und der Editor |
 | `js/bilder.js` | alle Bilder auf Blöcken, Kacheln und Sprechblasen |
 | `js/bildfeld.js` | das Bild mit dem kleinen Wort auf den Bilderblöcken |
-| `js/kachelfeld.js` | Farben, Töne, Zeichen und Ziele auswählen durch Tipp auf eine Kachel |
+| `js/kachelfeld.js` | Farben, Töne, Augen, Zeichen und Ziele auswählen durch Tipp auf eine Kachel |
 | `js/zahlenrad.js` | Zahlen einstellen durch Drehen an einem Rad, wie am Datum im Kalender |
 | `js/blockmenue.js` | Kopieren und Löschen nach Tipp auf einen Block |
 | `js/ansicht.js` | Ausschnitt und Größe der Blöcke, Zwei-Finger-Bedienung |
@@ -104,11 +118,17 @@ GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pru
 
 Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das Neueste steht oben. „fahre_bis gelernt“ heißt: Der Roboter sucht selbst und fährt durch. „klappt nur aus der Ferne“ oder „klappt nicht“ heißt: Die App misst für ihn, das ist langsamer.
 
+## Am echten Roboter geprüft
+
+Fahren, bis zur Wand durchfahren und dort halten, Farben erkennen und Klatschen. Was schnell gehen muss, läuft dabei auf dem Roboter selbst (`HORCHE`, `FAHRE_BIS` und die anderen Funktionen in `js/programm.js`), live bringt die App es ihm vor der Fahrt bei. Klappt das nicht, misst die App aus der Ferne: Dann fährt er in Stücken, und sie kann kurze Klatscher verpassen.
+
 ## Noch nicht am echten Roboter geprüft
 
 - Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
 - Das Hochladen aus Bluefy heraus.
-- Licht, Töne, Hand, Joystick und Klatschen. Die Schwelle fürs Klatschen ist geschätzt. Live bringt die App dem Roboter das Horchen erst bei (`HORCHE` in `js/programm.js`). Klappt das nicht, fragt sie die Lautstärke über Bluetooth ab und kann kurze Klatscher verpassen.
-- **Fahre bis**: Bremsweg, Farbnamen des Sensors, ob er bei „eine Farbe“ am Rand des Papiers eine falsche sieht und ob Stopp die Suche mittendrin beendet. Die Suche läuft auf dem Roboter (`FAHRE_BIS` in `js/programm.js`), live bringt die App sie ihm erst bei. Klappt das nicht, misst die App aus der Ferne: Zur Wand fährt er dann in großen Stücken, zu Farben in Schritten von 2 cm. An der Wand hält er richtig an (geprüft), fuhr aber in Schritten, weil die Suche zu lang für einen einzigen Befehl war. Seitdem kommt sie in Stücken an. Ob er jetzt durchfährt, ist noch offen.
+- Licht, Töne, Hand und Joystick.
+- **Einparken, drehen, bis frei ist, und der Hand folgen**: ob der lange Ton und der Abstand stimmen, ob das Drehen (`DREHTEMPO` in `js/programm.js`) auf Teppich so schnell ist wie gedacht, wie flink die Hand sein darf (gerechnet: 25 cm in der Sekunde) und ob Stopp mittendrin wirkt.
+- **Augen**: ob alle fünf Stimmungen auf jeder Firmware gehen. Weitere gibt es bei Makeblock, aber nicht überall.
+- **Fahre bis**: ob er bei „eine Farbe“ am Rand des Papiers eine falsche sieht und ob Stopp die Suche mittendrin beendet.
 - **Wenn … sonst**: ob der Roboter im Stand sicher misst (`SIEHT`) und ob er ein einzelnes von einem doppelten Klatschen unterscheidet (`EINZELN` in `js/programm.js`).
 - Ob Bluefy beim **Sichern** das Teilen-Menü zeigt.

@@ -3,8 +3,8 @@
 
 import { BILDER } from './bilder.js';
 import { Gestoppt, schlafe } from './fahrt.js';
-import { BUNT, LICHT, TON, ZIEL, SUCHWEITE, suchtempo, zieleIn } from './programm.js';
-import { teppich, papier, mauer, roboter, massstab, sprechblase } from './teppich.js';
+import { AUGEN, BUNT, LICHT, TON, ZIEL, SUCHWEITE, DREHTEMPO, LUECKE, HANDWEIT, suchtempo, zieleIn, freiIn } from './programm.js';
+import { teppich, papier, mauer, roboter, blick, wellen, hand, massstab, sprechblase } from './teppich.js';
 
 const CM_PRO_S = 0.34; // je Umdrehung pro Minute
 const RADSTAND = 11.7;
@@ -26,7 +26,7 @@ export class Platz {
   // etwas zu finden. Bei den Maßen hält der Roboter mitten in einem Feld.
   // streifen: { innen, breit, seiten: [oben, rechts, unten, links] }, von innen nach außen
   stelleAuf(programm) {
-    const ziele = zieleIn(programm), wand = ziele.includes('wand');
+    const ziele = zieleIn(programm), frei = freiIn(programm), wand = ziele.includes('wand') || frei > 0;
     const rundum = (ziel, i) => ({ innen: 48 + 20 * i, breit: ziel === 'linie' ? 3 : 6, seiten: Array(4).fill(ziel) });
     let zeigt = -1; // Bis zu diesem Streifen ist von Anfang an alles zu sehen, -1: bis zum letzten.
     if (ziele.includes('farbe')) {
@@ -37,7 +37,7 @@ export class Platz {
       zeigt = 0;
       if (ziele.includes('linie')) this.streifen.splice(zeigt = 1, 0, rundum('linie', 1));
     } else this.streifen = ziele.filter((z) => ZIEL[z].sieht).map(rundum);
-    this.mauer = wand ? (this.streifen.at(-1)?.innen ?? 28) + 32 : 0;
+    this.mauer = wand ? Math.max((this.streifen.at(-1)?.innen ?? 28) + 32, frei + BUG + 2) : 0; // Am Start ist es frei.
     this.rand = this.mauer ? this.mauer + 7 : this.streifen.length ? this.streifen.at(zeigt).innen + 17 : 0;
     this.zurueck();
   }
@@ -45,7 +45,7 @@ export class Platz {
   zurueck() {
     this.x = 0; this.y = 0; this.grad = 0; // 0 Grad = nach oben
     this.spur = [[0, 0]];
-    this.leuchtet = this.sagt = null;
+    this.leuchtet = this.sagt = this.sucht = this.piept = this.hand = null;
     this.sicht = { x: 0, y: 0, halb: 50 };
     this.passeSichtAn(true);
     this.zeichne();
@@ -67,17 +67,63 @@ export class Platz {
 
   // Fährt bis zum Ziel und gibt zurück, ob da eins war. Wie am Roboter gilt: Steht er
   // schon auf der Farbe, sucht er die nächste.
-  async fahreBis(ziel, tempo, abstand, signal) {
-    const weg = ziel === 'wand' ? Math.max(0, this.bisViereck(this.mauer) - BUG - abstand) : this.bisStreifen(ziel);
-    if (weg) await this.fahre(Math.min(weg, SUCHWEITE), suchtempo(ziel, tempo), signal);
+  async fahreBis(ziel, tempo, abstand, signal, piept) {
+    const weg = ziel === 'wand' ? Math.max(0, this.vorne() - abstand) : this.bisStreifen(ziel);
+    try {
+      if (piept) this.piept = { abstand, zuletzt: 0 };
+      if (weg) await this.fahre(Math.min(weg, SUCHWEITE), suchtempo(ziel, tempo), signal);
+    } finally { this.piept = null; }
+    if (piept) await this.sage(BILDER.ton, 'Piiiep!', 700, signal);
     await schlafe(200, signal);
     return weg <= SUCHWEITE;
+  }
+
+  // Dreht sich, bis vorne Platz ist, mit derselben Regel wie der echte Roboter. Sein Blick
+  // ist dabei zu sehen: rot, wo es eng ist, grün, wo Platz ist.
+  async dreheBis(sinn, frei, signal) {
+    const eng = (weg) => this.vorne(this.grad + sinn * weg) < frei - 0.01;
+    let weg = 0, da = !eng(0);
+    for (let zuletzt = 0; !da && weg < 360 + LUECKE;) {
+      if (eng(++weg)) zuletzt = weg;
+      da = weg - zuletzt === LUECKE;
+    }
+    try {
+      this.sucht = frei;
+      this.zeichne();
+      await schlafe(400, signal);
+      if (weg) await this.drehe(sinn * weg, DREHTEMPO, signal);
+      await schlafe(400, signal);
+    } finally { this.sucht = null; this.zeichne(); }
+    return da;
+  }
+
+  // Zum Zuschauen: Eine Hand kommt, geht zwei Felder weg und eins zurück, und der Roboter hinterher.
+  async folge(signal) {
+    const { x, y } = this, [dx, dy] = this.richtung();
+    const hin = Math.max(0, Math.min(40, this.vorne() - HANDWEIT - 12)), her = hin / 2;
+    const [los, da, um, zurueck] = [0.6, hin / 15, 0.5, her / 15].map((dauer, i, alle) => alle.slice(0, i + 1).reduce((a, b) => a + b));
+    const wo = (t) => (t < um ? hin * Math.min(1, Math.max(0, (t - los) / (da - los))) : hin - her * Math.min(1, (t - um) / (zurueck - um))) || 0;
+    const ende = zurueck + 0.9;
+    let vorher = 0, kommt = false;
+    this.spur.push([x, y]);
+    try {
+      await this.bewege(ende, signal, (anteil) => {
+        const t = anteil * ende, weg = wo(t - 0.25);
+        this.x = x + dx * weg;
+        this.y = y + dy * weg;
+        if (weg < vorher && !kommt) { kommt = true; this.spur.push([]); }
+        vorher = weg;
+        this.spur[this.spur.length - 1] = [this.x, this.y];
+        const vor = BUG + HANDWEIT + 8 + wo(t);
+        this.hand = t < zurueck + 0.4 ? [x + dx * vor, y + dy * vor] : null;
+      });
+    } finally { this.hand = null; this.zeichne(); }
   }
 
   // Antwortet wie der echte Roboter auf „wenn“.
   async sieht(ziel, abstand, signal) {
     await schlafe(400, signal);
-    if (ziel === 'wand') return this.bisViereck(this.mauer) - BUG < abstand - 0.01;
+    if (ziel === 'wand') return this.vorne() < abstand - 0.01;
     return this.unten(0, 0.5) === ziel;
   }
 
@@ -90,17 +136,20 @@ export class Platz {
     return this.streifen.find((s) => ab >= s.innen - spiel && ab <= s.innen + s.breit + spiel)?.seiten[seite];
   }
 
-  richtung(sinn = 1) {
-    const w = (this.grad * Math.PI) / 180;
+  richtung(sinn = 1, grad = this.grad) {
+    const w = (grad * Math.PI) / 180;
     return [Math.sin(w) * sinn, -Math.cos(w) * sinn];
   }
 
   // Wie weit ist es geradeaus (oder zurück) bis zu einem Viereck um den Start?
-  bisViereck(halb, sinn = 1) {
-    const [dx, dy] = this.richtung(sinn);
+  bisViereck(halb, sinn = 1, grad = this.grad) {
+    const [dx, dy] = this.richtung(sinn, grad);
     const bis = (n, d) => (Math.abs(d) < 1e-9 ? Infinity : (halb * Math.sign(d) - n) / d);
     return Math.max(0, Math.min(bis(this.x, dx), bis(this.y, dy)));
   }
+
+  // Was der Sensor vorne misst, oder was er in einer anderen Richtung messen würde
+  vorne(grad = this.grad) { return this.mauer ? this.bisViereck(this.mauer, 1, grad) - BUG : Infinity; }
 
   bisStreifen(ziel) {
     let frei = false;
@@ -126,10 +175,14 @@ export class Platz {
     return schlafe(300, signal);
   }
 
-  async ton(ton, signal) {
-    this.sagt = { bild: BILDER[ton], wort: TON[ton].wort };
+  ton(ton, signal) { return this.sage(BILDER[ton], TON[ton].wort, 1100, signal); }
+
+  augen(augen, signal) { return this.sage(BILDER[AUGEN[augen].bild], AUGEN[augen].wort, 1500, signal); }
+
+  async sage(bild, wort, ms, signal) {
+    this.sagt = { bild, wort };
     this.zeichne();
-    try { await schlafe(1100, signal); } finally { this.sagt = null; this.zeichne(); }
+    try { await schlafe(ms, signal); } finally { this.sagt = null; this.zeichne(); }
   }
 
   bewege(sekunden, signal, setze) {
@@ -147,10 +200,17 @@ export class Platz {
     });
   }
 
+  // Beim Einparken: je näher, desto schneller, wie am Roboter
+  piepstGerade() {
+    const { piept } = this, jetzt = performance.now(), noch = this.vorne() - piept.abstand;
+    if (noch < 90 && jetzt - piept.zuletzt > Math.max(160, noch * 10)) piept.zuletzt = jetzt;
+    return jetzt - piept.zuletzt < 100;
+  }
+
   // Zoomt heraus, sobald die Fahrt nicht mehr ins Bild passt.
   passeSichtAn(sofort) {
     let [x1, y1, x2, y2] = [0, 0, 0, 0];
-    for (const [x, y] of this.spur) {
+    for (const [x, y] of this.hand && !this.mauer ? [...this.spur, this.hand] : this.spur) {
       x1 = Math.min(x1, x); x2 = Math.max(x2, x);
       y1 = Math.min(y1, y); y2 = Math.max(y2, y);
     }
@@ -196,8 +256,11 @@ export class Platz {
     s.save();
     s.translate(this.x, this.y);
     s.rotate((this.grad * Math.PI) / 180);
+    if (this.sucht) blick(s, Math.min(this.vorne(), 90), this.vorne() >= this.sucht - 0.01);
+    if (this.piept && this.piepstGerade()) wellen(s);
     roboter(s, this.leuchtet);
     s.restore();
+    if (this.hand) hand(s, ...this.hand, BILDER.hand);
 
     s.setTransform(dichte, 0, 0, dichte, 0, 0);
     if (this.sagt) sprechblase(s, b / 2 + (this.x - sicht.x) * mass, h / 2 + (this.y - sicht.y) * mass, b, 10 * mass, this.sagt);

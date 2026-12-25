@@ -4,7 +4,10 @@ import {
   DIENST, SCHREIBEN, LESEN, LADE_MODUS, LIVE_MODUS, VORBEREITEN, NEUSTART,
   AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, Leser,
 } from './protokoll.js';
-import { BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, SUCHWEITE, HAND, LAUT, EINZELN, KNUEPPEL, HORCHE, FAHRE_BIS, SIEHT, suchtempo, kommtVor } from './programm.js';
+import {
+  AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
+  HORCHE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, suchtempo, kommtVor,
+} from './programm.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -24,9 +27,19 @@ export class RoboterFehler extends Error {
 // Eine Messung aus der Ferne: wie viele der vier Sensoren unten die Farbe sehen (bei
 // "color": dieselbe, egal welche) oder, ohne Farbe, wie viele Zentimeter vorne frei sind
 const UNTEN = 'cyberpi.quad_rgb_sensor.get_color_sta(k,1)', VIER = 'for k in ("L2","L1","R1","R2")]';
-const messung = (farbe) => (!farbe ? 'cyberpi.ultrasonic2.get(1)'
+const VORNE = 'cyberpi.ultrasonic2.get(1)';
+const messung = (farbe) => (!farbe ? VORNE
   : farbe === 'color' ? `max(map([${UNTEN} ${VIER}.count,${BUNTE}))`
     : `sum([${UNTEN}=="${farbe}" ${VIER})`);
+
+// Was der Roboter selbst können muss, weil Bluetooth dafür zu langsam ist, und für welche Schritte
+const LERNSTOFF = [
+  ['horche', HORCHE, (s) => ZEICHEN[s.zeichen]?.mal || OB[s.ob]?.mal],
+  ['fahre_bis', FAHRE_BIS, (s) => s.tut === 'fahre_bis'],
+  ['drehe_bis', DREHE_BIS, (s) => s.tut === 'drehe_bis'],
+  ['folge', FOLGE, (s) => s.tut === 'folge'],
+  ['sieht', SIEHT, (s) => ZIEL[s.ob]],
+];
 
 export class Roboter {
   // zustand: getrennt | verbinde | bereit | laedt
@@ -228,11 +241,11 @@ export class Roboter {
   }
 
   // Gibt zurück, ob er etwas gefunden hat.
-  async fahreBis(ziel, tempo, abstand, signal) {
+  async fahreBis(ziel, tempo, abstand, signal, piept) {
     const { sieht } = ZIEL[ziel];
     if (this.kann.fahre_bis) {
       const sekunden = SUCHWEITE / (0.34 * suchtempo(ziel, tempo));
-      const gefunden = await this.frage(`${APP}["fahre_bis"]("${sieht ?? 'wall'}",${tempo},${abstand},cyberpi)`, 5000 + 1500 * sekunden);
+      const gefunden = await this.frage(`${APP}["fahre_bis"]("${sieht ?? 'wall'}",${tempo},${abstand},cyberpi${piept ? ',True' : ''})`, 5000 + 1500 * sekunden);
       if (typeof gefunden === 'boolean') return gefunden;
       await this.verlerne('fahre_bis');
     }
@@ -250,6 +263,44 @@ export class Roboter {
       if (weg >= SUCHWEITE) return false;
       stueck = sieht ? 2 : Math.min(FERN, SUCHWEITE - weg, x > 0 ? Math.round(x - abstand) : FERN);
       await this.fahre(stueck, tempo);
+    }
+  }
+
+  // Dreht sich, bis vorne Platz ist. sinn: 1 nach rechts, -1 nach links
+  async dreheBis(sinn, frei, signal) {
+    if (this.kann.drehe_bis) {
+      const gefunden = await this.frage(`${APP}["drehe_bis"](${sinn},${frei},cyberpi)`, 12000);
+      if (typeof gefunden === 'boolean') return gefunden;
+      await this.verlerne('drehe_bis');
+    }
+    // Notlösung: in Schritten einmal herum, bis zwei Messungen hintereinander frei sind
+    for (let schritte = 0, offen = 1; ; schritte++) {
+      if (schritte) await pause(200);
+      if (signal.aborted) throw new RoboterFehler('gestoppt');
+      const x = await this.miss(VORNE);
+      offen = x > 0 && x < frei ? 0 : offen + 1;
+      if (offen > 1) return true;
+      if (schritte === 12) return false;
+      await this.drehe(30 * sinn, TEMPO.langsam);
+    }
+  }
+
+  // Folgt der Hand, bis sie weg ist.
+  async folge(signal) {
+    if (this.kann.folge) {
+      const da = await this.frage(`${APP}["folge"](3000,cyberpi)`, FOLGEZEIT * 1000 + 8000);
+      if (typeof da === 'boolean') return;
+      await this.verlerne('folge');
+    }
+    // Notlösung: messen und in kleinen Stücken hinterher
+    const anfang = Date.now();
+    for (let weg = 0; weg < 4 && Date.now() - anfang < FOLGEZEIT * 1000;) {
+      if (signal.aborted) throw new RoboterFehler('gestoppt');
+      const x = await this.miss(VORNE), da = x > 0 && x < HANDSICHT;
+      weg = da ? 0 : weg + 1;
+      const cm = da ? Math.max(-5, Math.min(10, Math.round(x - HANDWEIT))) : 0;
+      if (Math.abs(cm) > 2) await this.fahre(cm, TEMPO.normal);
+      else await pause(250);
     }
   }
 
@@ -299,11 +350,7 @@ export class Roboter {
   // jetzt. Mitten in der Fahrt würde er zum Beispiel das erste Klatschen verpassen.
   async bereite(programm, beiLernen = () => {}) {
     if (this.leuchtet) await this.licht('aus');
-    const neu = [
-      ['horche', HORCHE, (s) => ZEICHEN[s.zeichen]?.mal || OB[s.ob]?.mal],
-      ['fahre_bis', FAHRE_BIS, (s) => s.tut === 'fahre_bis'],
-      ['sieht', SIEHT, (s) => ZIEL[s.ob]],
-    ].filter(([name, , braucht]) => !(name in this.kann) && kommtVor(programm, braucht));
+    const neu = LERNSTOFF.filter(([name, , braucht]) => !(name in this.kann) && kommtVor(programm, braucht));
     if (neu.length) beiLernen();
     for (const [name, code] of neu) await this.lerne(name, code);
   }
@@ -318,14 +365,19 @@ export class Roboter {
     return this.nebenbei(`cyberpi.audio.play_until("${TON[ton].klang}")`, this.zeiten.ton);
   }
 
+  // Der Roboter antwortet erst, wenn die Augen fertig sind.
+  augen(augen) {
+    return this.nebenbei(`cyberpi.ultrasonic2.play("${AUGEN[augen].effekt}")`, this.zeiten.ton);
+  }
+
   // beiWert(0 bis 1, schon): wie nah der Sensor dran ist, 1 = das war es. schon: Hand oder
-  // Finger sind noch vom letzten Mal da und müssen erst weg.
-  async warteBis(zeichen, signal, beiWert = () => {}) {
+  // Finger sind noch vom letzten Mal da und müssen erst weg. gleich: Das ist nicht nötig.
+  async warteBis(zeichen, signal, beiWert = () => {}, gleich = false) {
     const { mal } = ZEICHEN[zeichen];
     if (mal) { await this.horche(mal, signal, beiWert); return; }
     const da = zeichen === 'hand'
       ? async (schon) => {
-        const cm = await this.miss('cyberpi.ultrasonic2.get(1)');
+        const cm = await this.miss(VORNE);
         beiWert(cm > 0 ? Math.min(1, Math.max(0, (100 - cm) / (100 - HAND))) : 0, schon && cm > 0 && cm < HAND);
         return cm > 0 && cm < HAND;
       }
@@ -340,7 +392,7 @@ export class Roboter {
         await pause(30);
       }
     };
-    await bis(false); // wie im hochgeladenen Programm: erst loslassen, dann neu
+    if (!gleich) await bis(false); // wie im hochgeladenen Programm: erst loslassen, dann neu
     await bis(true);
   }
 
@@ -358,7 +410,7 @@ export class Roboter {
     } catch (fehler) {
       if (fehler.grund !== 'keine-antwort') throw fehler;
       await this.wecke(name);
-      this.kann = { horche: false, fahre_bis: false, sieht: false, ...this.kann }; // Die anderen kämen auch nicht an.
+      this.kann = { ...Object.fromEntries(LERNSTOFF.map(([n]) => [n, false])), ...this.kann }; // Die anderen kämen auch nicht an.
     }
     this.protokolliere(this.kann[name] ? `${name} gelernt in ${Date.now() - anfang} ms` : `${name} klappt nur aus der Ferne`);
   }
@@ -406,7 +458,7 @@ export class Roboter {
     if (!this.kanal || this.zustand === 'laedt') return;
     await this.sende(skript('mbot2.EM_stop("ALL")', SOFORT, 0));
     // Sonst sucht er mit stehenden Rädern weiter und nimmt so lange nichts Neues an.
-    if (this.kann.fahre_bis) await this.sende(skript(`${APP}.update(halt=1)`, SOFORT, 0));
+    if (this.kann.fahre_bis || this.kann.drehe_bis || this.kann.folge) await this.sende(skript(`${APP}.update(halt=1)`, SOFORT, 0));
     await this.sende(skript('mbot2.EM_stop("ALL")', 0x00, 0));
     if (this.klingt) await this.sende(skript('cyberpi.audio.stop()', SOFORT, 0));
     if (this.leuchtet) await this.sende(skript('cyberpi.led.on(0,0,0)', 0x00, 0));

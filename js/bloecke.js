@@ -5,7 +5,7 @@ import { Ansicht, kopfzeile } from './ansicht.js';
 import { Bildfeld } from './bildfeld.js';
 import { blockmenue } from './blockmenue.js';
 import { Kachelfeld } from './kachelfeld.js';
-import { LICHT, TON, ZEICHEN, ZIEL, OB, ABSTAND, WAND_NAH } from './programm.js';
+import { AUGEN, LICHT, RICHTUNG, TON, ZEICHEN, ZIEL, OB, ABSTAND, FREI, WAND_NAH } from './programm.js';
 import { Zahlenfeld, stufen } from './zahlenrad.js';
 
 const { Blockly } = globalThis;
@@ -89,6 +89,18 @@ function mitAbstand(b, wort, feld, tabelle, vorAbstand, cm) {
 
 block('fahre_bis', FARBEN.fahren, (b) => mitAbstand(b, 'fahre bis', 'ZIEL', ZIEL, 'Abstand', zahl(ABSTAND, [10, 60, 5])));
 
+block('drehe_bis', FARBEN.fahren, (b) => {
+  b.appendDummyInput().appendField('drehe').appendField(auswahl(['rechts', 'rechts'], ['links', 'links']), 'WOHIN');
+  b.appendDummyInput().appendField('bis').appendField(zahl(FREI, [20, 100, 10]), 'FREI').appendField('cm frei sind');
+});
+
+block('parke', FARBEN.fahren, (b) => b.appendDummyInput()
+  .appendField('parke ein, Abstand')
+  .appendField(zahl(ABSTAND, [10, 60, 5]), 'ABSTAND')
+  .appendField('cm'));
+
+block('folge', FARBEN.fahren, (b) => b.appendDummyInput().appendField('folge meiner Hand'));
+
 block('tempo', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField('Tempo')
   .appendField(auswahl(['langsam', 'langsam'], ['normal', 'normal'], ['schnell', 'schnell']), 'TEMPO'));
@@ -101,6 +113,10 @@ block('warte', FARBEN.warten, (b) => b.appendDummyInput()
 block('licht', FARBEN.zeigen, (b) => b.appendDummyInput()
   .appendField('Licht')
   .appendField(new Kachelfeld(LICHT, { flach: true }), 'FARBE'));
+
+block('augen', FARBEN.zeigen, (b) => b.appendDummyInput()
+  .appendField('Augen')
+  .appendField(auswahl(...Object.entries(AUGEN).map(([wert, { wort }]) => [wort, wert])), 'AUGEN'));
 
 block('ton', FARBEN.zeigen, (b) => b.appendDummyInput()
   .appendField('Ton')
@@ -141,18 +157,22 @@ bildblock('zurueck', 'zurück', FARBEN.fahren, felder);
 bildblock('links', 'links', FARBEN.fahren);
 bildblock('rechts', 'rechts', FARBEN.fahren);
 bildblock('fahre_bis', 'fahre bis', FARBEN.fahren, (_, zeile) => zeile.appendField(new Kachelfeld(ZIEL), 'ZIEL'));
+bildblock('drehe_bis', 'bis frei', FARBEN.fahren, (_, zeile) => zeile.appendField(new Kachelfeld(RICHTUNG), 'WOHIN'));
+bildblock('parke', 'parken', FARBEN.fahren);
+bildblock('folge', 'folgen', FARBEN.fahren);
 bildblock('wiederhole', 'wiederhole', FARBEN.schleifen, (b, zeile) => {
   zeile.appendField(zahl(2, KLEIN), 'MAL');
   b.appendStatementInput('DRIN');
 });
 
 bildblock('licht', 'Licht', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kachelfeld(LICHT), 'FARBE'));
+bildblock('augen', 'Augen', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kachelfeld(AUGEN), 'AUGEN'));
 bildblock('ton', 'Ton', FARBEN.zeigen, (_, zeile) => zeile.appendField(new Kachelfeld(TON), 'TON'));
 bildblock('warte_bis', 'warte bis', FARBEN.warten, (_, zeile) => zeile.appendField(new Kachelfeld(ZEICHEN), 'ZEICHEN'));
 
 const BILDERKASTEN = {
   kind: 'flyoutToolbox',
-  contents: ['vor', 'zurueck', 'links', 'rechts', 'fahre_bis', 'wiederhole', 'licht', 'ton', 'warte_bis'].map((name) => ({ kind: 'block', type: `bild_${name}` })),
+  contents: ['vor', 'zurueck', 'links', 'rechts', 'fahre_bis', 'drehe_bis', 'wiederhole', 'parke', 'folge', 'licht', 'augen', 'ton', 'warte_bis'].map((name) => ({ kind: 'block', type: `bild_${name}` })),
 };
 
 const KASTEN = {
@@ -161,10 +181,14 @@ const KASTEN = {
     { kind: 'block', type: 'fahre' },
     { kind: 'block', type: 'drehe' },
     { kind: 'block', type: 'fahre_bis' },
+    { kind: 'block', type: 'drehe_bis' },
     { kind: 'block', type: 'wiederhole' },
     { kind: 'block', type: 'immer' },
     { kind: 'block', type: 'wenn' },
+    { kind: 'block', type: 'parke' },
+    { kind: 'block', type: 'folge' },
     { kind: 'block', type: 'licht' },
+    { kind: 'block', type: 'augen' },
     { kind: 'block', type: 'ton' },
     { kind: 'block', type: 'warte_bis' },
     { kind: 'block', type: 'tempo' },

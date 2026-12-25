@@ -237,7 +237,7 @@ progress::-webkit-progress-value { background: var(--gelb); }
 .rad .mitte { color: var(--tinte); }
 
 /* --- Kacheln am Block: Farben, Töne, Zeichen --- */
-.kacheln { display: grid; grid-template-columns: repeat(4, 80px); gap: 6px; padding: 6px; }
+.kacheln { display: grid; grid-template-columns: repeat(var(--spalten), 80px); gap: 6px; padding: 6px; }
 .kacheln button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 84px; padding: 4px 0; border-radius: 18px; background: transparent; font-size: 15px; }
 .kacheln button[aria-pressed=true] { background: var(--wahl); }
 .kacheln svg { width: 44px; height: 44px; stroke-width: 2; overflow: visible; }

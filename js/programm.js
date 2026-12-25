@@ -27,6 +27,16 @@ export const TON = {
   laser: { wort: 'Laser', klang: 'laser' },
   zauber: { wort: 'Zauber', klang: 'magic' },
 };
+// Stimmungen der blauen Lämpchen am Abstandssensor. effekt: so heißt sie im mBot2. Er kennt
+// noch mehr, aber nur diese fünf gehen mit jeder Firmware.
+export const AUGEN = {
+  froh: { bild: 'augen_froh', wort: 'Froh', effekt: 'happy' },
+  zwinkern: { bild: 'augen_zwinkern', wort: 'Zwinkern', effekt: 'wink' },
+  schwindlig: { bild: 'augen_schwindlig', wort: 'Schwindlig', effekt: 'dizzy' },
+  muede: { bild: 'augen_muede', wort: 'Müde', effekt: 'sleepy' },
+  denken: { bild: 'augen_denken', wort: 'Denken', effekt: 'thinking' },
+};
+export const RICHTUNG = { rechts: { wort: 'rechts', sinn: 1 }, links: { wort: 'links', sinn: -1 } };
 // A und B am Roboter sind schon Start und Stopp, darum der Joystick.
 export const ZEICHEN = {
   klatsch1: { bild: 'klatschen', mal: 1, wort: 'Klatschen', satz: 'es klatscht', bitte: 'Klatsch einmal!' },
@@ -54,6 +64,17 @@ export const ABSTAND = 10; // cm bis zur Wand, wenn man nichts einstellt. Unter 
 export const SUCHWEITE = 200; // cm: So weit fährt er höchstens, wenn nichts kommt.
 // Schneller übersieht der Roboter eine Linie von 2 cm.
 export const suchtempo = (ziel, tempo) => (ZIEL[ziel].sieht ? Math.min(tempo, TEMPO.normal) : tempo);
+
+export const FREI = 40; // cm: So viel Platz sucht „drehe, bis frei“, wenn man nichts einstellt.
+// Hinter der ersten freien Stelle dreht er noch so viel Grad weiter: Sein Blick ist nur ein
+// schmaler Kegel, und eine schräge Wand sieht er gar nicht. Sonst bliebe er an ihr hängen.
+export const LUECKE = 40;
+export const DREHTEMPO = 20; // Umdrehungen pro Minute, langsam genug zum Messen
+export const MS_PRO_GRAD = 15; // bei DREHTEMPO
+
+// „Folge meiner Hand“: So weit weg (cm) hält er sich, und so weit weg sieht er sie noch.
+export const HANDWEIT = 15, HANDSICHT = 40;
+export const FOLGEZEIT = 60; // Sekunden: Dann ist Schluss, auch wenn er nur eine Wand für die Hand hält.
 
 // Worauf „wenn“ achtet: was er vor oder unter sich sieht (wie in ZIEL) und Klatschen.
 export const OB = {
@@ -85,6 +106,15 @@ function schritt(block) {
     case 'drehe': return { id, tut: 'drehe', grad: zahl(block, 'GRAD') * (block.fields.WOHIN === 'links' ? -1 : 1) };
     case 'bild_fahre_bis':
     case 'fahre_bis': return { id, tut: 'fahre_bis', ziel: aus(ZIEL, block.fields.ZIEL), abstand: type === 'fahre_bis' ? zahl(block, 'ABSTAND') : ABSTAND };
+    case 'bild_drehe_bis':
+    case 'drehe_bis': return { id, tut: 'drehe_bis', sinn: RICHTUNG[aus(RICHTUNG, block.fields.WOHIN)].sinn, frei: type === 'drehe_bis' ? zahl(block, 'FREI') : FREI };
+    // Einparken ist „fahre bis zur Wand“, nur langsam und mit Piepsen.
+    case 'bild_parke':
+    case 'parke': return { id, tut: 'fahre_bis', ziel: 'wand', abstand: type === 'parke' ? zahl(block, 'ABSTAND') : ABSTAND, piept: true };
+    case 'bild_folge':
+    case 'folge': return { id, tut: 'folge' };
+    case 'bild_augen':
+    case 'augen': return { id, tut: 'augen', augen: aus(AUGEN, block.fields.AUGEN) };
     case 'tempo': return { id, tut: 'tempo', tempo: TEMPO[block.fields.TEMPO] };
     case 'warte': return { id, tut: 'warte', sekunden: zahl(block, 'SEKUNDEN') };
     case 'bild_vor': return { id, tut: 'fahre', felder: zahl(block, 'FELDER'), cm: zahl(block, 'FELDER') * FELD };
@@ -161,11 +191,13 @@ export function kommtVor(programm, passt) {
   return programm.some((s) => passt(s) || kommtVor(innen(s) ?? [], passt));
 }
 
+const alleIn = (schritte) => schritte.flatMap((s) => [s, ...alleIn(innen(s) ?? [])]);
+
 // Alles, was „fahre bis“ und „wenn“ suchen, jedes einmal, in der Reihenfolge des Programms
-export function zieleIn(programm) {
-  const alle = (schritte) => schritte.flatMap((s) => [s.ziel ?? s.ob, ...alle(innen(s) ?? [])]);
-  return [...new Set(alle(programm))].filter((z) => ZIEL[z]);
-}
+export const zieleIn = (programm) => [...new Set(alleIn(programm).map((s) => s.ziel ?? s.ob))].filter((z) => ZIEL[z]);
+
+// So viel Platz (cm) sucht „drehe, bis frei“ höchstens, 0: Das kommt nicht vor.
+export const freiIn = (programm) => Math.max(0, ...alleIn(programm).map((s) => s.frei ?? 0));
 
 // Gibt es etwas zu sehen oder zu hören? Tempo und Warten allein sind noch kein Programm.
 export const tutWas = (programm) => kommtVor(programm, (s) => !innen(s) && s.tut !== 'tempo' && s.tut !== 'warte');
@@ -178,7 +210,10 @@ export function kurzfassung(programm) {
     switch (s.tut) {
       case 'fahre': return `${s.felder ? `${s.felder} ${s.felder === 1 ? 'Feld' : 'Felder'}` : `${Math.abs(s.cm)} cm`} ${s.cm < 0 ? 'zurück' : 'vor'}`;
       case 'drehe': return `${s.viertel ? '' : `${Math.abs(s.grad)}° `}${s.grad < 0 ? 'links' : 'rechts'}`;
-      case 'fahre_bis': return `bis ${ZIEL[s.ziel].satz}`;
+      case 'fahre_bis': return s.piept ? 'einparken' : `bis ${ZIEL[s.ziel].satz}`;
+      case 'drehe_bis': return `${s.sinn < 0 ? 'links' : 'rechts'}, bis frei ist`;
+      case 'folge': return 'der Hand folgen';
+      case 'augen': return `Augen ${AUGEN[s.augen].wort}`;
       case 'tempo': return Object.keys(TEMPO).find((t) => TEMPO[t] === s.tempo);
       case 'warte': return `${komma(s.sekunden)} s warten`;
       case 'licht': return `Licht ${LICHT[s.farbe].wort.toLowerCase()}`;
@@ -241,12 +276,13 @@ export const HORCHE = `def horche(mal, ms=None, ruhe=None):
 // Fährt los, bis die Wand nah genug ist ("wall") oder zwei der vier Sensoren unten die
 // Farbe sehen (bei "color" beide dieselbe, egal welche), aber nie weiter als SUCHWEITE.
 // Läuft auf dem Roboter, denn über Bluetooth käme das Anhalten zu spät. Steht er schon auf
-// der Farbe, sucht er die nächste. Gibt zurück, ob er etwas gefunden hat, oder None, wenn
-// ein Sensor nicht antwortet. Live kommen die Sensoren aus cyberpi, Stopp setzt "halt",
-// und "fehler" sagt der App, was los war.
+// der Farbe, sucht er die nächste. Mit piept wird das Piepsen zur Wand hin immer schneller.
+// Gibt zurück, ob er etwas gefunden hat, oder None, wenn ein Sensor nicht antwortet. Live
+// kommen die Sensoren aus cyberpi, Stopp setzt "halt", und "fehler" sagt der App, was los war.
 // Bewusst ohne Hilfsfunktionen: Der Farbsensor verträgt nur wenige Aufrufe ineinander.
-export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}, sensoren=None):
+export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}, sensoren=None, piept=False):
     import time
+    import cyberpi
     import mbot2
     gefunden = False
     globals().pop("halt", None)
@@ -262,10 +298,14 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}, sensore
         frei = wand
         faehrt = False
         treffer = daneben = 0
-        anfang = time.ticks_ms()
+        anfang = piep = time.ticks_ms()
         while time.ticks_diff(time.ticks_ms(), anfang) < lang and "halt" not in globals():
             if wand:
-                da = 0 < sensoren.ultrasonic2.get(1) < nah
+                x = sensoren.ultrasonic2.get(1)
+                da = 0 < x < nah
+                if piept and not da and x < 100 and time.ticks_diff(time.ticks_ms(), piep) > (x - abstand) * 10:
+                    cyberpi.audio.play_tone(880, 0.05)
+                    piep = time.ticks_ms()
             else:
                 gesehen = []
                 for k in ("L2", "L1", "R1", "R2"):
@@ -293,8 +333,95 @@ export const FAHRE_BIS = `def fahre_bis(ziel, tempo, abstand=${ABSTAND}, sensore
         gefunden = None
         globals()["fehler"] = repr(e)
     mbot2.EM_stop("ALL")
+    if piept and gefunden:
+        cyberpi.audio.play_tone(880, 0.6)
     time.sleep(0.2)
     return gefunden
+`;
+
+// Dreht sich auf der Stelle, bis vorne mindestens frei Zentimeter Platz sind, höchstens einmal
+// herum. Ist gleich frei, bleibt er stehen. Gibt zurück, ob er etwas Freies gefunden hat.
+// Räder: Beide Motoren vorwärts dreht nach rechts, der rechte ist gespiegelt eingebaut.
+export const DREHE_BIS = `def drehe_bis(sinn, frei=${FREI}, sensoren=None):
+    import time
+    import mbot2
+    gefunden = False
+    globals().pop("halt", None)
+    try:
+        if sensoren is None:
+            import mbuild as sensoren
+        time.sleep(0.2)
+        eng = 0
+        for i in range(3):
+            if 0 < sensoren.ultrasonic2.get(1) < frei:
+                eng += 1
+            time.sleep(0.05)
+        gefunden = eng < 2
+        anfang = offen = time.ticks_ms()
+        if not gefunden:
+            mbot2.drive_speed(${DREHTEMPO} * sinn, ${DREHTEMPO} * sinn)
+        while not gefunden and "halt" not in globals() and time.ticks_diff(time.ticks_ms(), anfang) < ${(360 + LUECKE) * MS_PRO_GRAD}:
+            if 0 < sensoren.ultrasonic2.get(1) < frei:
+                offen = time.ticks_ms()
+            gefunden = time.ticks_diff(time.ticks_ms(), offen) > ${LUECKE * MS_PRO_GRAD}
+            time.sleep(0.01)
+    except Exception as e:
+        gefunden = None
+        globals()["fehler"] = repr(e)
+    mbot2.EM_stop("ALL")
+    time.sleep(0.2)
+    return gefunden
+`;
+
+// Hält ${HANDWEIT} cm Abstand zur Hand, vor und zurück, bis sie 1,5 Sekunden weg ist. Vorher wartet
+// er auf sie, höchstens warte Millisekunden. Kurze Aussetzer überbrückt er. Kommt sie zu nah,
+// misst der Sensor nichts mehr: War sie eben noch ganz dicht, fährt er darum rückwärts.
+// Zurück weicht er doppelt so eifrig, denn dort sind es nur 10 cm, bis er sie nicht mehr sieht.
+export const FOLGE = `def folge(warte=None, sensoren=None):
+    import time
+    import mbot2
+    da = False
+    globals().pop("halt", None)
+    try:
+        if sensoren is None:
+            import mbuild as sensoren
+        tempo = 0
+        zuletzt = 99
+        anfang = gesehen = time.ticks_ms()
+        while "halt" not in globals():
+            jetzt = time.ticks_ms()
+            weg = time.ticks_diff(jetzt, gesehen)
+            x = sensoren.ultrasonic2.get(1)
+            neu = tempo
+            if 0 < x < ${HANDSICHT}:
+                if not da:
+                    da = True
+                    anfang = jetzt
+                gesehen = jetzt
+                zuletzt = x
+                neu = 0
+                if abs(x - ${HANDWEIT}) > 2:
+                    neu = int(x - ${HANDWEIT}) * (3 if x > ${HANDWEIT} else 6)
+                    neu = max(-${TEMPO.schnell}, min(${TEMPO.schnell}, neu))
+            elif da and zuletzt < 9 and weg < 600:
+                neu = -${TEMPO.schnell}
+            elif weg > 200:
+                neu = 0
+                if da and weg > 1500:
+                    break
+            lang = time.ticks_diff(jetzt, anfang)
+            if da and lang > ${FOLGEZEIT * 1000} or not da and warte is not None and lang > warte:
+                break
+            if neu != tempo:
+                mbot2.drive_speed(neu, -neu)
+                tempo = neu
+            time.sleep(0.02)
+    except Exception as e:
+        da = None
+        globals()["fehler"] = repr(e)
+    mbot2.EM_stop("ALL")
+    time.sleep(0.2)
+    return da
 `;
 
 // Sieht er das gerade? Im Stand gemessen: Kurz warten, bis die Sensoren nachgekommen sind,
@@ -355,7 +482,11 @@ function zeilen(programm) {
     switch (s.tut) {
       case 'fahre': return [`mbot2.straight(${s.cm}, tempo)`];
       case 'drehe': return [`mbot2.turn(${s.grad}, tempo)`];
-      case 'fahre_bis': return [`fahre_bis("${ZIEL[s.ziel].sieht ?? 'wall'}", tempo${ZIEL[s.ziel].sieht ? '' : `, ${s.abstand}`})`];
+      case 'fahre_bis': return [s.piept ? `fahre_bis("wall", ${TEMPO.langsam}, ${s.abstand}, piept=True)`
+        : `fahre_bis("${ZIEL[s.ziel].sieht ?? 'wall'}", tempo${ZIEL[s.ziel].sieht ? '' : `, ${s.abstand}`})`];
+      case 'drehe_bis': return [`drehe_bis(${s.sinn}, ${s.frei})`];
+      case 'folge': return ['folge()'];
+      case 'augen': return [`mbuild.ultrasonic2.play("${AUGEN[s.augen].effekt}")`];
       case 'tempo': return [`tempo = ${s.tempo}`];
       case 'warte': return [`time.sleep(${s.sekunden})`];
       case 'licht': return [`cyberpi.led.on(${LICHT[s.farbe].rgb.join(', ')})`];
@@ -375,7 +506,7 @@ function zeilen(programm) {
 export function pythonAus(programm) {
   const ablauf = zeilen(programm);
   const braucht = (wort) => ablauf.some((z) => z.includes(wort));
-  const hilfen = [braucht('fahre_bis(') && FAHRE_BIS, braucht('sieht(') && SIEHT, braucht('horche(') && HORCHE, braucht('warte_bis(') && WARTE_BIS].filter(Boolean);
+  const hilfen = [braucht('fahre_bis(') && FAHRE_BIS, braucht('drehe_bis(') && DREHE_BIS, braucht('folge(') && FOLGE, braucht('sieht(') && SIEHT, braucht('horche(') && HORCHE, braucht('warte_bis(') && WARTE_BIS].filter(Boolean);
   const dunkel = braucht('.led.') ? ['cyberpi.led.on(0, 0, 0)'] : [], stumm = braucht('.audio.') ? ['cyberpi.audio.stop()'] : [];
   const rein = (z) => z.map((zeile) => `    ${zeile}\n`).join('');
   return `import time

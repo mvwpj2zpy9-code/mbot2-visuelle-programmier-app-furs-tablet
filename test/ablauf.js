@@ -56,9 +56,9 @@ function falscherRoboter(art) {
       if (kann) { antwort(R.kann?.includes(kann[1]) ? 'True' : 'False'); return; }
       if (code === `${app}.get("fehler")`) { antwort('"RuntimeError(\'maximum recursion depth exceeded\',)"'); return; }
       // Er sucht, bis der Test R.findet setzt: true, false oder null (ein Sensor fehlt) oder bis Stopp kommt.
-      const sucht = code.match(/^__import__\("sys"\)\.modules\["app"\]\["(fahre_bis)"\](\("\w+",\d+,\d+),cyberpi\)$/);
-      if (sucht && R.kann?.includes('fahre_bis')) {
-        R.befehle.push(`${sucht[1]}${sucht[2]})`);
+      const sucht = code.match(/^__import__\("sys"\)\.modules\["app"\]\["(fahre_bis|drehe_bis|folge)"\](\((?:"\w+",\d+,\d+|-?1,\d+|3000)),cyberpi(,True)?\)$/);
+      if (sucht && R.kann?.includes(sucht[1])) {
+        R.befehle.push(`${sucht[1]}${sucht[2]}${sucht[3] ?? ''})`);
         R.halt = false;
         const hin = () => {
           if (R.halt || R.findet !== undefined) { antwort({ true: 'True', null: 'None' }[R.halt ? false : R.findet] ?? 'False'); delete R.findet; } else setTimeout(hin, 20);
@@ -82,6 +82,7 @@ function falscherRoboter(art) {
         macht(code, 20); return;
       }
       if (code.startsWith('cyberpi.audio.play_until(')) { macht(code, 400); return; }
+      if (code.startsWith('cyberpi.ultrasonic2.play(')) { macht(code, 400); return; }
       if (code === 'cyberpi.ultrasonic2.get(1)') { antwort((typeof R.cm === 'function' ? R.cm() : R.cm) ?? 300); return; }
       if (code.includes('is_press')) { antwort(Boolean(R.joystick)); return; }
       if (code === 'cyberpi.get_loudness("maximum")') { R.gemessen = (R.gemessen ?? 0) + 1; antwort(R.laut ?? 3); return; }
@@ -669,7 +670,7 @@ pruefe('Bilderblöcke: Felder und Vierteldrehung, live am Roboter, bleiben nach 
     await s.waitForTimeout(350);
   };
   const unten = async () => { const r = await s.locator(HAUPT).last().locator('> .blocklyPath').first().boundingBox(); return [r.x, r.y + r.height]; };
-  const ALLE = 'vor zurück links rechts fahre bis Wand wiederhole Licht Rot Ton Hallo warte bis Klatschen';
+  const ALLE = 'vor zurück links rechts fahre bis Wand bis frei rechts wiederhole parken folgen Licht Rot Augen Froh Ton Hallo warte bis Klatschen';
   await s.tap('#neu');
   await s.waitForTimeout(150);
   await s.bild('29-neu-wahl');
@@ -703,7 +704,7 @@ pruefe('Bilderblöcke: Felder und Vierteldrehung, live am Roboter, bleiben nach 
   assert.equal(await s.locator('#liste small').first().textContent(), '3 Felder vor, rechts');
   await s.locator('#liste button', { hasText: 'Quadrat' }).tap();
   assert.equal(await s.locator('.blocklyFlyout .wort').count(), 0, 'Wörter-Programme bleiben, wie sie sind');
-  assert.equal(await kasten().count(), 11);
+  assert.equal(await kasten().count(), 15);
   await s.ende();
 });
 
@@ -714,8 +715,11 @@ for (const [name, groesse] of [['hochkant', { width: 820, height: 1180 }], ['han
     const innen = { type: 'bild_wiederhole', fields: { MAL: 2 }, inputs: { DRIN: { block: { type: 'bild_vor', fields: { FELDER: 1 }, next: { block: { type: 'bild_rechts' } } } } } };
     await mitBloecken(s, { type: 'bild_wiederhole', fields: { MAL: 2 }, inputs: { DRIN: { block: { ...innen, next: { block: { type: 'bild_links' } } } } } });
     const palette = await s.locator('.blocklyFlyout .blocklyDraggable').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).map((r) => [r.right, r.bottom, r.height]));
-    assert.equal(palette.length, 9);
-    for (const [r, u, h] of palette) assert.ok(r <= groesse.width / 2 && u <= groesse.height && h >= 44, `Palette ohne Scrollen: ${JSON.stringify(palette)}`);
+    assert.equal(palette.length, 13);
+    for (const [r, , h] of palette) assert.ok(r <= groesse.width / 2 && h >= 44, `Palette: ${JSON.stringify(palette)}`);
+    // Die Liste rollt. Damit man das merkt, ist der erste Block, der nicht mehr passt, angeschnitten.
+    const passt = palette.filter(([, u]) => u <= groesse.height).length, [, u, h] = palette[passt];
+    assert.ok(passt >= 9 && groesse.height - (u - h) >= 20, `angeschnitten: ${JSON.stringify(palette)}`);
     // Das Wort bleibt unter dem Bild und stößt nicht an die Zahl.
     const enge = await s.evaluate(() => [...document.querySelectorAll('.blocklyDraggable')].filter((b) => b.querySelector(':scope > g .wort') && b.querySelector(':scope > .blocklyEditableField')).map((b) => b.querySelector(':scope > .blocklyEditableField').getBoundingClientRect().left - b.querySelector(':scope > g .wort').getBoundingClientRect().right));
     assert.ok(enge.length >= 5 && enge.every((l) => l >= 0), `Abstand Wort zu Zahl: ${enge}`);
@@ -1339,6 +1343,115 @@ pruefe('Fahre bis ohne eigene Suche: zur Wand am Stück, zur Linie in kleinen Sc
   }
 });
 
+const radar = (vorne = '') => {
+  const mit = (felder) => (vorne ? {} : felder);
+  return [
+    { type: `${vorne}augen`, fields: { AUGEN: 'schwindlig' } }, { type: `${vorne}parke`, fields: mit({ ABSTAND: 10 }) },
+    { type: `${vorne}drehe_bis`, fields: { WOHIN: 'rechts', ...mit({ FREI: 40 }) } }, { type: `${vorne}folge` },
+  ];
+};
+
+for (const [name, groesse, vorne] of [['quer', { width: 1180, height: 745 }, ''], ['hochkant', { width: 820, height: 1180 }, 'bild_'], ['handy', { width: 390, height: 844 }, 'bild_']]) {
+  pruefe(`Augen, einparken, drehen, bis frei ist, und folgen auf dem Übungsplatz, ${name}`, async () => {
+    const s = await app('keins', groesse);
+    if (vorne) await neu(s, 'bilder');
+    await mitBloecken(s, ...radar(vorne));
+    await s.tap('#probefahrt');
+    const dran = (typ) => s.waitForFunction((t) => document.querySelector(`.laeuft.${t}`), `${vorne}${typ}`);
+    for (const typ of ['augen', 'parke', 'drehe_bis', 'folge']) {
+      await dran(typ);
+      await s.waitForTimeout(typ === 'augen' ? 300 : 1000);
+      await s.bild(`44-${name}-${typ}`);
+    }
+    assert.ok(!await s.isVisible('#warten'), 'auf dem Übungsplatz kommt die Hand von selbst');
+    await s.meldung('^Fertig');
+    await s.ende();
+  });
+}
+
+pruefe('Einparken, drehen, bis frei ist, und folgen am Roboter: Er macht es selbst, Stopp beendet es', async () => {
+  const s = await app();
+  await mitBloecken(s, ...radar(), { type: 'drehe_bis', fields: { WOHIN: 'links', FREI: 70 } });
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await s.tap('#los');
+  const macht = (n) => s.waitForFunction((k) => R.befehle.length === k, n);
+  const findet = (was) => s.evaluate((w) => { R.findet = w; }, was);
+  await macht(2);
+  await findet(true);
+  await macht(3);
+  await findet(true);
+  await wartet(s, 'Hand');
+  await s.evaluate(() => { R.cm = 60; });
+  await s.waitForFunction(() => document.getElementById('pegel').value > 0.4);
+  assert.equal(await s.evaluate(() => R.befehle.length), 3, 'ohne Hand fährt er nicht');
+  await s.evaluate(() => { R.cm = 12; });
+  await macht(4);
+  await s.meldung('^Der Roboter folgt deiner Hand');
+  assert.ok(!await s.isVisible('#warten'));
+  await s.bild('45-echt-folgen');
+  await findet(true);
+  await macht(5);
+  await findet(false);
+  await s.meldung('nirgends genug Platz');
+  assert.deepEqual(await s.evaluate(() => [R.befehle, R.beigebracht]), [
+    ['cyberpi.ultrasonic2.play("dizzy")', 'fahre_bis("wall",30,10,True)', 'drehe_bis(1,40)', 'folge(3000)', 'drehe_bis(-1,70)'], 3,
+  ]);
+  // Stopp mitten im Drehen und mitten im Folgen. Ist die Hand schon da, geht es sofort los.
+  await mitBloecken(s, radar()[2], radar()[3]);
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  for (const vorher of [0, 1]) {
+    await s.evaluate(() => { Object.assign(R, { befehle: [], cm: 12, gestoppt: 0, halt: false }); });
+    await s.tap('#los');
+    await macht(1);
+    if (vorher) { await findet(true); await macht(2); }
+    await s.tap('#stopp');
+    await s.meldung('^Angehalten', 1000);
+    await s.waitForFunction(() => R.halt && R.gestoppt >= 2);
+    await s.waitForTimeout(200);
+  }
+  assert.ok(await s.evaluate(() => R.groesstes <= 20 && !R.falsch && !R.zuLang));
+  await s.ende();
+});
+
+pruefe('Hochladen mit einparken, drehen, bis frei ist, folgen und Augen', async () => {
+  const s = await app();
+  await neu(s, 'bilder');
+  await mitBloecken(s, ...radar('bild_'));
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await s.tap('#laden');
+  await s.meldung('^Hochgeladen! Drück am Roboter A');
+  const r = await s.evaluate(() => R);
+  assert.equal(r.falsch, undefined);
+  assert.match(r.dateien.main, /import mbuild\n[\s\S]*    mbuild\.ultrasonic2\.play\("dizzy"\)\n    fahre_bis\("wall", 30, 10, piept=True\)\n    drehe_bis\(1, 40\)\n    folge\(\)\n    mbot2\.EM_stop/);
+  await s.ende();
+});
+
+pruefe('Drehen, bis frei ist, und folgen aus der Ferne, wenn der Roboter es nicht lernen kann', async () => {
+  for (const art of ['dumm', 'gut']) {
+    const s = await app(art);
+    await mitBloecken(s, radar()[2], radar()[3]);
+    await s.tap('#verbinden');
+    await s.meldung('^Verbunden');
+    // Vorne ist nach 60 Grad Platz. Dann kommt die Hand auf 19 cm, dann auf 10 und verschwindet.
+    await s.evaluate(() => {
+      const dreht = () => R.befehle.filter((c) => c.startsWith('mbot2.turn')).length;
+      const faehrt = () => R.befehle.filter((c) => c.startsWith('mbot2.straight')).length;
+      let mal = 0;
+      R.cm = () => (dreht() < 2 ? 15 : mal++ < 2 && dreht() < 4 && !faehrt() ? 300 : [19, 10, 300][faehrt()] ?? 300);
+      R.findet = null; // beim Roboter, der es könnte, fällt der Sensor aus
+    });
+    await s.tap('#los');
+    await s.waitForFunction(() => R.befehle.includes('folge(3000)') || R.befehle.some((c) => c.startsWith('mbot2.straight')));
+    await s.evaluate(() => { R.findet = null; });
+    await s.meldung('^Fertig gefahren');
+    assert.deepEqual((await s.evaluate(() => R.befehle)).filter((c) => c.startsWith('mbot2')), [...Array(3).fill('mbot2.turn(30,30)'), 'mbot2.straight(4,50)', 'mbot2.straight(-5,50)']);
+    await s.ende();
+  }
+});
+
 pruefe('Beibringen: Der Roboter sagt, dass er übt, und das Protokoll für Eltern, ob es geklappt hat', async () => {
   for (const [art, satz, weit] of [['gut', /fahre_bis gelernt in \d+ ms/, false], ['altklug', /fahre_bis gelernt in \d+ ms/, false], ['stur', /fahre_bis klappt nur aus der Ferne/, true]]) {
     const s = await app(art);
@@ -1601,10 +1714,10 @@ pruefe('Wenn … sonst: Abstand nur bei der Wand, aus dem Kasten ziehen, Hochlad
 pruefe('Kacheln: Farbe, Ton, Zeichen und Ziel mit einem Tipp, groß genug, ein Schritt zurück', async () => {
   const s = await app();
   const stand = (feld) => s.evaluate((f) => new RegExp(`"${f}":"(\\w+)"`).exec(localStorage['roboter-fahrschule.v1'])?.[1], feld);
-  for (const [art, bloecke] of [['woerter', bunt().slice(0, 1)], ['bilder', [...bunt('bild_').slice(0, 3), bis('linie', 'bild_')]]]) {
+  for (const [art, bloecke] of [['woerter', bunt().slice(0, 1)], ['bilder', [...bunt('bild_').slice(0, 3), bis('linie', 'bild_'), radar('bild_')[0], radar('bild_')[2]]]]) {
     if (art === 'bilder') await neu(s, 'bilder');
     await mitBloecken(s, ...bloecke);
-    const wahl = [['FARBE', 'lila', 'blau', 8], ['TON', 'laser', 'miau', 8], ['ZEICHEN', 'hand', 'klatsch2', 4], ['ZIEL', 'farbe', 'linie', 7]].slice(0, bloecke.length);
+    const wahl = [['FARBE', 'lila', 'blau', 8], ['TON', 'laser', 'miau', 8], ['ZEICHEN', 'hand', 'klatsch2', 4], ['ZIEL', 'farbe', 'linie', 7], ['AUGEN', 'froh', 'schwindlig', 5], ['WOHIN', 'links', 'rechts', 2]].slice(0, bloecke.length);
     for (const [i, [name, neuer, alter, anzahl]] of wahl.entries()) {
       // Blockly sortiert zuletzt Angefasstes nach hinten, darum nach dem Block suchen.
       const f = s.locator(`${HAUPT}.${bloecke[i].type} > .blocklyEditableField`);
@@ -1648,7 +1761,7 @@ for (const art of ['woerter', 'bilder']) {
     assert.ok((await unten.boundingBox()).y > 600);
     const griff = await s.locator('.blocklyFlyout .blocklyDraggable').nth(3).boundingBox(); // der Finger liegt auf einem Block
     await finger({ x: griff.x + 20, y: griff.y + 24 }, { x: griff.x + 30, y: 90 });
-    await finger({ x: griff.x + 20, y: 600 }, { x: griff.x + 20, y: 200 });
+    for (let mal = 0; mal < 5 && (await unten.boundingBox()).y > 640; mal++) await finger({ x: griff.x + 20, y: 600 }, { x: griff.x + 20, y: 200 });
     assert.equal(await s.locator(HAUPT).count(), anzahl, 'Rollen zieht keinen Block heraus');
     const r = await unten.boundingBox();
     assert.ok(r.y + r.height <= 745, `nach dem Rollen ganz zu sehen: ${JSON.stringify(r)}`);

@@ -153,7 +153,8 @@ function programmZumFahren() {
 
 // „warte bis“: Die Karte zeigt, worauf der Roboter wartet. Bei der Probefahrt tippt
 // man sie an, statt zu klatschen. In echt zeigt ein Balken, was der Sensor merkt.
-async function warteBis(zeichen, echt, signal) {
+// folgt: Danach läuft er der Hand hinterher.
+async function warteBis(zeichen, echt, signal, folgt) {
   const { bitte, erst, mal = 1 } = ZEICHEN[zeichen];
   const balken = $('pegel');
   balken.value = 0;
@@ -162,8 +163,9 @@ async function warteBis(zeichen, echt, signal) {
     ? echt.warteBis(zeichen, signal, (anteil, schon) => {
       balken.value = anteil;
       $('warten-text').textContent = schon ? erst : bitte;
-    })
+    }, folgt)
     : getippt()));
+  if (folgt) melde('Der Roboter folgt deiner Hand. Nimm sie weg, dann geht es weiter.');
 }
 
 // „wenn es klatscht“: Er horcht nur kurz, der Balken zeigt, wie lange noch. Gibt zurück,
@@ -229,11 +231,11 @@ async function starte(echt) {
       platz,
       roboter: echt,
       signal,
-      warteBis: (zeichen) => warteBis(zeichen, echt, signal),
+      warteBis: (zeichen, folgt) => warteBis(zeichen, echt, signal, folgt),
       lausche: (horcht) => lausche(horcht, echt, signal),
       beiSchritt: (id) => hebeHervor(flaeche, id),
-      beiNichts(ziel) {
-        vermisst = `${ZIEL[ziel].fehlt} gefunden. Nach 2 Metern hält der Roboter an.${echt && ZIEL[ziel].sieht ? ' Farben und Linien sieht er am besten auf hellem Boden.' : ''}`;
+      beiNichts({ ziel }) {
+        vermisst = !ziel ? 'Hier ist nirgends genug Platz. Der Roboter hat sich einmal rundherum gedreht.' : `${ZIEL[ziel].fehlt} gefunden. Nach 2 Metern hält der Roboter an.${echt && ZIEL[ziel].sieht ? ' Farben und Linien sieht er am besten auf hellem Boden.' : ''}`;
         hinweisBis = Date.now() + 5000;
         melde(vermisst);
       },

@@ -1,5 +1,5 @@
-// Ein Feld, in dem man aus Bildern auswählt statt aus Wörtern: Farben, Töne, Zeichen
-// und Ziele. Ein Tipp klappt Kacheln auf, jede mit einem kleinen Wort darunter.
+// Ein Feld, in dem man aus Bildern auswählt statt aus Wörtern: Farben, Töne, Zeichen,
+// Ziele und Augen. Ein Tipp klappt Kacheln auf, jede mit einem kleinen Wort darunter.
 
 import { BILDER, FLAECHEN } from './bilder.js';
 
@@ -54,6 +54,7 @@ export class Kachelfeld extends Blockly.Field {
   showEditor_() {
     const kasten = document.createElement('div');
     kasten.className = 'kacheln';
+    kasten.style.setProperty('--spalten', Math.min(4, Object.keys(this.auswahl).length));
     kasten.append(...Object.entries(this.auswahl).map(([wert, kachel]) => {
       const knopf = document.createElement('button');
       knopf.type = 'button';

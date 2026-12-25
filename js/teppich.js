@@ -183,7 +183,40 @@ export function roboter(s, licht = null) {
   }
 }
 
-// Eine Sprechblase für Töne, in Bildpunkten. Sie steht neben dem Roboter bei x, y und
+// Was der Sensor vorne überblickt, vom Roboter aus: ein schmaler Kegel, grün, wenn Platz ist
+export function blick(s, weit, frei) {
+  s.beginPath();
+  s.moveTo(0, -9);
+  s.arc(0, -9, weit, -Math.PI / 2 - 0.24, -Math.PI / 2 + 0.24);
+  s.closePath();
+  s.fillStyle = frei ? 'rgba(20,150,70,.5)' : 'rgba(255,60,45,.75)';
+  s.strokeStyle = '#ffffff'; s.lineWidth = 1; s.lineJoin = 'round';
+  s.fill(); s.stroke();
+}
+
+// Ein Piep, vom Roboter aus nach vorne
+export function wellen(s) {
+  s.lineCap = 'round';
+  for (const [farbe, breite] of [['#ffffff', 3.4], ['#d92d20', 1.8]]) {
+    s.strokeStyle = farbe; s.lineWidth = breite;
+    for (const r of [6, 10.5, 15]) { s.beginPath(); s.arc(0, -9, r, -Math.PI / 2 - 0.6, -Math.PI / 2 + 0.6); s.stroke(); }
+  }
+}
+
+// Eine Hand, 16 cm groß, um x, y
+export function hand(s, x, y, bild) {
+  const form = new Path2D(bild);
+  s.save();
+  s.translate(x - 8, y - 8);
+  s.scale(16 / 24, 16 / 24);
+  s.lineJoin = s.lineCap = 'round';
+  s.strokeStyle = '#ffffff'; s.lineWidth = 5; s.stroke(form);
+  s.fillStyle = '#ffd23f'; s.fill(form);
+  s.strokeStyle = TINTE; s.lineWidth = 1.8; s.stroke(form);
+  s.restore();
+}
+
+// Eine Sprechblase für Töne und Augen, in Bildpunkten. Sie steht neben dem Roboter bei x, y und
 // verdeckt ihn nicht. groesse: so weit reicht er von seiner Mitte aus
 export function sprechblase(s, x, y, breite, groesse, { bild, wort }) {
   const [b, h] = [104, 92];

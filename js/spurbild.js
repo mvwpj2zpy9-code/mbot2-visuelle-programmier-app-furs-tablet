@@ -11,8 +11,8 @@ export function spurVon(programm) {
   const gehe = (schritte) => {
     for (const s of schritte) {
       if (punkte.length > HOECHSTENS || rest-- <= 0) return;
-      if (s.tut === 'drehe') grad += s.grad;
-      else if (s.tut === 'fahre' || s.tut === 'fahre_bis') {
+      if (s.tut === 'drehe' || s.tut === 'drehe_bis') grad += s.grad ?? 90 * s.sinn;
+      else if (['fahre', 'fahre_bis', 'folge'].includes(s.tut)) {
         const cm = s.cm ?? 40; // Wie weit es bis zur Wand ist, weiß vorher niemand.
         x += Math.sin(grad * Math.PI / 180) * cm;
         y -= Math.cos(grad * Math.PI / 180) * cm;

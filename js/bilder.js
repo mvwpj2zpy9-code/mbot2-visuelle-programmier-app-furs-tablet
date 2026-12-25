@@ -33,5 +33,20 @@ export const BILDER = {
   joystick: 'M5 15h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2zM6 15v-2M12 15V9M15 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
 };
 
+// Die zwei Augen: Der Block zeigt sie offen, die Stimmungen wie in einem Comic.
+const AUGENRAND = 'M10.5 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM21.5 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z';
+Object.assign(BILDER, {
+  // Eine Wand vorne, zur Seite ist frei. Lucide: square-parking
+  drehe_bis: 'M3 3h11M6 13h5v7H6zM8.5 8.5A9 9 0 0 1 20 13.5M16.2 13.8l4 1.6 2-3.8',
+  parke: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 17V7h4a3 3 0 0 1 0 6H9',
+  folge: BILDER.hand,
+  augen: `${AUGENRAND}M6.5 12v.01M17.5 12v.01`,
+  augen_froh: 'M2.5 14a4 4 0 0 1 8 0M13.5 14a4 4 0 0 1 8 0',
+  augen_zwinkern: 'M10.5 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM6.5 12v.01M13.5 13h8',
+  augen_schwindlig: 'M6 12.5a2 2 0 0 1 4 0 4 4 0 0 1-8 0 5.4 5.4 0 0 1 3-4.9M17.5 12.5a2 2 0 0 1 4 0 4 4 0 0 1-8 0 5.4 5.4 0 0 1 3-4.9',
+  augen_muede: 'M2.5 11a4 4 0 0 0 8 0M13.5 11a4 4 0 0 0 8 0',
+  augen_denken: `${AUGENRAND}M8 10v.01M19 10v.01`,
+});
+
 // Diese sind ausgefüllte Flächen, die anderen Linien.
 export const FLAECHEN = new Set(['klatschen']);

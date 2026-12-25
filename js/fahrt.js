@@ -17,9 +17,10 @@ export function schlafe(ms, signal) {
 // beiSchritt(id): dieser Block ist dran. beiRunde([{id, runde, von}]): von außen
 // nach innen, in welcher Runde jede Schleife gerade ist. von ist null bei „für immer“.
 // Dazwischen stehen als {id, ja} die „wenn“, in denen er gerade ist.
-// beiNichts(ziel): „fahre bis“ hat nichts gefunden, danach geht es weiter.
+// beiNichts(schritt): „fahre bis“ oder „drehe, bis frei“ hat nichts gefunden, danach geht es weiter.
 // lausche(horcht): wie oft es klatscht, 0 bis 2. horcht wie in programm.js
 // warteBis(zeichen): fertig, wenn die Hand kommt, es klatscht oder der Joystick gedrückt ist.
+// warteBis('hand', true): Gleich folgt er ihr. Dann darf sie auch schon da sein.
 export async function fahreProgramm(programm, { platz, roboter, signal, warteBis, lausche, beiSchritt = () => {}, beiRunde = () => {}, beiNichts = () => {} }) {
   let tempo = TEMPO.normal;
   const runden = [];
@@ -65,7 +66,11 @@ export async function fahreProgramm(programm, { platz, roboter, signal, warteBis
         case 'fahre': await bewege(platz.fahre(s.cm, tempo, signal), roboter?.fahre(s.cm, tempo)); break;
         case 'drehe': await bewege(platz.drehe(s.grad, tempo, signal), roboter?.drehe(s.grad, tempo)); break;
         // Mit Roboter ist der Übungsplatz nicht zu sehen, und nur der echte weiß, wann er da ist.
-        case 'fahre_bis': if (!await (roboter ?? platz).fahreBis(s.ziel, tempo, s.abstand, signal)) beiNichts(s.ziel); break;
+        case 'fahre_bis': if (!await (roboter ?? platz).fahreBis(s.ziel, s.piept ? TEMPO.langsam : tempo, s.abstand, signal, s.piept)) beiNichts(s); break;
+        case 'drehe_bis': if (!await (roboter ?? platz).dreheBis(s.sinn, s.frei, signal)) beiNichts(s); break;
+        // Auf dem Übungsplatz kommt die Hand von selbst.
+        case 'folge': if (roboter) await warteBis('hand', true); await (roboter ?? platz).folge(signal); break;
+        case 'augen': await bewege(platz.augen(s.augen, signal), roboter?.augen(s.augen)); break;
         case 'tempo': tempo = s.tempo; await schlafe(150, signal); break;
         case 'warte': await schlafe(s.sekunden * 1000, signal); break;
         case 'licht': await bewege(platz.licht(s.farbe, signal), roboter?.licht(s.farbe)); break;
