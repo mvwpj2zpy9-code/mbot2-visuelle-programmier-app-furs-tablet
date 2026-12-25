@@ -6,9 +6,8 @@ import {
 } from './protokoll.js';
 import {
   AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, FREI, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
-  PIEPS, PIEPSWEITE, HORCHE, SIEHT, suchtempo, piepspause, kommtVor,
+  PIEPS, PIEPSWEITE, HORCHE, PIEPSE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, suchtempo, piepspause, kommtVor,
 } from './programm.js';
-import { VIELE, WENIGE, messer, probe, HALT, merke, setze, farbprobe, piepsprobe, bisZiel, bisFrei, derHandNach } from './schleife.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -36,10 +35,12 @@ const messung = (farbe) => (!farbe ? VORNE
 // Was der Roboter selbst können muss, weil Bluetooth dafür zu langsam ist, und für welche Schritte
 const LERNSTOFF = [
   ['horche', HORCHE, (s) => ZEICHEN[s.zeichen]?.mal || OB[s.ob]?.mal],
+  ['piepse', PIEPSE, (s) => s.tut === 'piepser'], // brauchen die beiden darunter
+  ['fahre_bis', FAHRE_BIS, (s) => s.tut === 'fahre_bis'],
+  ['drehe_bis', DREHE_BIS, (s) => s.tut === 'drehe_bis'],
+  ['folge', FOLGE, (s) => s.tut === 'folge'],
   ['sieht', SIEHT, (s) => ZIEL[s.ob]],
 ];
-// Diese Schritte fährt er in einer Schleife selbst (js/schleife.js).
-const FLOTT = (s) => ['fahre_bis', 'drehe_bis', 'folge'].includes(s.tut);
 
 export class Roboter {
   // zustand: getrennt | verbinde | bereit | laedt
@@ -57,9 +58,6 @@ export class Roboter {
     this.neustartGesehen = false;
     this.leuchtet = this.klingt = false; // muss Stopp auch das beenden?
     this.kann = {}; // was die App ihm schon beigebracht hat, false: klappt bei ihm nicht
-    this.gemerkt = {}; // Helfer für js/schleife.js, die er schon hat
-    this.abrisse = 0; // So oft ging die Verbindung verloren, während er das Schleifenfahren probierte.
-    this.ton_ms = 80; // So lange dauert ein Piep, bis es gemessen ist.
   }
 
   static get moeglich() { return Boolean(globalThis.navigator?.bluetooth?.requestDevice); }
@@ -159,7 +157,6 @@ export class Roboter {
   getrennt() {
     this.kanal = null;
     this.kann = {}; // Nach dem Ausschalten hat er alles Beigebrachte vergessen.
-    this.gemerkt = {};
     this.neustartGesehen = true; // beim Neustart reißt die Verbindung ab
     for (const w of [...this.wartende]) w.scheitert('getrennt');
     // Während des Ladens gehört der Abriss zum Ablauf.
@@ -244,105 +241,15 @@ export class Roboter {
     return this.frage(`mbot2.turn(${grad},${tempo})`, 5000 + (Math.abs(grad) * 60 * 50) / tempo);
   }
 
-  // Kann er eine Schleife selbst fahren, und kommt Stopp dabei durch? Einmal je Verbindung
-  // probiert die App das im Stand aus. Sonst fährt er wie bisher in Stücken.
-  async uebe() {
-    if ('flott' in this.kann) return;
-    let grund = 'Die Verbindung riss dabei ab';
-    if (this.abrisse < 2) {
-      this.abrisse++;
-      try {
-        await this.miss(setze({ halt: 0 }));
-        const dauer = async (tue) => { const seit = Date.now(); await tue(); return Date.now() - seit; };
-        this.hin = await dauer(() => this.miss('1'));
-        for (const paare of [VIELE, WENIGE]) {
-          await this.merke(messer(paare));
-          const kurz = probe(20);
-          this.takt = Math.max(0.5, (await dauer(() => this.frage(kurz.lauf, this.zeiten.antwort)) - this.hin) / kurz.runden);
-          if (this.takt < 30) break;
-        }
-        const lang = probe(Math.min(6000, 3000 / this.takt));
-        let runde;
-        const ganz = await dauer(async () => {
-          const versuch = this.frage(lang.lauf, 8000);
-          versuch.catch(() => {});
-          await pause(400);
-          await this.sende(skript(HALT, SOFORT, 0));
-          runde = await versuch;
-        });
-        this.takt = Math.max(0.5, (ganz - this.hin) / (runde + 1));
-        grund = !(runde < lang.runden - 1) ? 'Stopp kommt nicht durch' : this.takt > 80 ? `Eine Runde dauert ${Math.round(this.takt)} ms` : '';
-      } catch (fehler) {
-        if (fehler.grund !== 'getrennt') this.abrisse--;
-        if (fehler.grund !== 'keine-antwort') throw fehler;
-        await this.wecke('Schleife');
-        grund = 'Er antwortet nicht';
-      }
-      this.abrisse = 0;
-    }
-    this.kann.flott = !grund;
-    this.protokolliere(grund ? `Selbst fahren klappt nicht: ${grund}` : `Selbst fahren klappt: ${Math.round(this.takt)} ms je Runde, Antwort nach ${this.hin} ms`);
-  }
-
-  async merke(helfer) {
-    for (const [name, wert] of Object.entries(helfer)) {
-      if (this.gemerkt[name] === wert) continue;
-      await this.miss(merke(name, wert));
-      this.gemerkt[name] = wert;
-    }
-  }
-
-  // Gibt zurück, ob er es gefunden hat, oder null, wenn er nicht antwortet. Dann übernimmt die
-  // Notlösung. Weiß die App nicht, ob er noch fährt, hält sie ihn erst an.
-  async fahreSelbst({ merke: helfer, start, lauf, runden, ms }) {
-    try {
-      await this.merke(helfer);
-      await this.miss(setze(start));
-      const runde = await this.frage(lauf, ms);
-      await pause(200); // Der Abstand kommt etwas verzögert, und er soll ganz stehen.
-      if (typeof runde === 'number') return runde < runden - 1;
-    } catch (fehler) {
-      if (fehler.grund !== 'keine-antwort') throw fehler;
-    }
-    await this.sende(skript(HALT, SOFORT, 0));
-    await this.wecke(lauf);
-    await this.nebenbei('mbot2.EM_stop("ALL")', this.zeiten.messen);
-    this.kann.flott = false;
-    this.protokolliere('Selbst fahren klappt nicht mehr, ab jetzt in Stücken');
-    return null;
-  }
-
-  // Wie lange dauert ein Blick auf den Boden? Manche Firmware schafft ihn in einer Schleife
-  // nicht, dann sucht er Farben in Stücken.
-  async farbtakt(sieht) {
-    if ('farbe' in this.kann) return;
-    const { merke: helfer, runden, lauf } = farbprobe(sieht);
-    try {
-      await this.merke(helfer);
-      const seit = Date.now(), da = await this.miss(lauf, 4000);
-      this.taktFarbe = Math.max(1, (Date.now() - seit - this.hin) / runden);
-      this.kann.farbe = typeof da === 'number' && this.taktFarbe < 60;
-    } catch (fehler) {
-      if (fehler.grund !== 'keine-antwort') throw fehler;
-      await this.wecke(lauf);
-      this.kann.farbe = false;
-    }
-    this.protokolliere(this.kann.farbe ? `Farben sehen beim Fahren klappt: ${Math.round(this.taktFarbe)} ms je Runde` : 'Farben sucht er in Stücken');
-  }
-
   // Gibt zurück, ob er etwas gefunden hat.
   async fahreBis(ziel, tempo, abstand, signal, piept) {
     const { sieht } = ZIEL[ziel];
     this.klingt ||= Boolean(piept);
-    if (this.kann.flott && sieht) await this.farbtakt(sieht);
-    if (signal.aborted) throw new RoboterFehler('gestoppt');
-    if (this.kann.flott && (!sieht || this.kann.farbe) && (!piept || this.kann.piepse)) {
-      const gefunden = await this.fahreSelbst(bisZiel({
-        sieht, tempo: suchtempo(ziel, tempo, piept), abstand, takt: sieht ? this.taktFarbe : this.takt, ton: this.ton_ms,
-        piept: piept && (!sieht || this.ton_ms < 130), // Bei einem langen Ton führe er über die Linie.
-      }));
-      if (gefunden && piept && !sieht) await this.piepse(0, true);
-      if (gefunden !== null) return gefunden;
+    if (this.kann.fahre_bis && (!piept || this.kann.piepse)) {
+      const sekunden = SUCHWEITE / (0.34 * suchtempo(ziel, tempo, piept));
+      const gefunden = await this.frage(`${APP}["fahre_bis"]("${sieht ?? 'wall'}",${tempo},${abstand},cyberpi${piept ? ',True' : ''})`, 5000 + 1500 * sekunden);
+      if (typeof gefunden === 'boolean') return gefunden;
+      await this.verlerne('fahre_bis');
     }
     // Notlösung: über Bluetooth messen und dann ein Stück mit festem Ende fahren. Einfach
     // losfahren darf die App nicht: Reißt die Verbindung ab, hielte den Roboter niemand mehr
@@ -369,12 +276,10 @@ export class Roboter {
 
   // Dreht sich, bis vorne Platz ist. sinn: 1 nach rechts, -1 nach links
   async dreheBis(sinn, signal) {
-    if (this.kann.flott) {
-      await pause(200); // Der Abstand kommt etwas verzögert.
-      const x = await this.miss('mbot2.f_x()');
-      if (signal.aborted) throw new RoboterFehler('gestoppt');
-      const gefunden = x > 0 && x < FREI ? await this.fahreSelbst(bisFrei({ sinn, takt: this.takt })) : true;
-      if (gefunden !== null) return gefunden;
+    if (this.kann.drehe_bis) {
+      const gefunden = await this.frage(`${APP}["drehe_bis"](${sinn},cyberpi)`, 12000);
+      if (typeof gefunden === 'boolean') return gefunden;
+      await this.verlerne('drehe_bis');
     }
     // Notlösung: in Schritten einmal herum, bis zwei Messungen hintereinander frei sind
     for (let schritte = 0, offen = 1; ; schritte++) {
@@ -391,7 +296,11 @@ export class Roboter {
   // Folgt der Hand, bis sie weg ist.
   async folge(signal, piept) {
     this.klingt ||= Boolean(piept);
-    if (this.kann.flott && (!piept || this.kann.piepse) && await this.fahreSelbst(derHandNach({ piept, takt: this.takt })) !== null) return;
+    if (this.kann.folge && (!piept || this.kann.piepse)) {
+      const da = await this.frage(`${APP}["folge"](3000,cyberpi${piept ? ',True' : ''})`, FOLGEZEIT * 1000 + 8000);
+      if (typeof da === 'boolean') return;
+      await this.verlerne('folge');
+    }
     // Notlösung: messen und in kleinen Stücken hinterher
     const anfang = Date.now();
     for (let weg = 0; weg < 4 && Date.now() - anfang < FOLGEZEIT * 1000;) {
@@ -405,33 +314,21 @@ export class Roboter {
     }
   }
 
-  // Beim Einschalten piept er einmal: So hört man gleich, ob es geht. Und die App misst, wie
-  // lange ein Ton dauert, denn so lange sieht der Roboter beim Fahren nichts.
+  // Beim Einschalten piept er einmal: So hört man gleich, ob es geht. Wenn nicht, steht der
+  // Grund im Protokoll.
   async schalte(an) {
     if (!an) return;
     this.klingt = true;
-    if (!this.kann.flott) { this.piep = 0; await this.piepse(0); return; }
-    const { merke: helfer, lauf } = piepsprobe(this.takt);
-    try {
-      await this.merke(helfer);
-      const seit = Date.now();
-      await this.frage(lauf, this.zeiten.ton);
-      this.piep = Date.now();
-      this.ton_ms = Math.min(400, Math.max(50, this.piep - seit - this.hin));
-      this.kann.piepse = true;
-    } catch (fehler) {
-      if (fehler.grund !== 'keine-antwort') throw fehler;
-      await this.wecke(lauf);
-      this.kann.piepse = false;
-      await this.piepse(0, true);
-    }
-    this.protokolliere(this.kann.piepse ? `Piepser klappt: Ein Ton dauert ${this.ton_ms} ms` : 'Piepser klappt beim Fahren nicht');
+    await this.piepse(0);
+    if (!this.kann.piepse) return;
+    const grund = await this.miss(`${APP}.get("stumm")`);
+    this.protokolliere(grund ? `Piepser klappt nicht: ${grund}` : 'Piepser klappt');
   }
 
-  // Ein Piep aus der Ferne
+  // Ein Piep aus der Ferne, mit denselben Pausen wie in PIEPSE
   async piepse(cm, lang = false) {
     if (!lang && (cm > PIEPSWEITE || Date.now() - (this.piep ?? 0) < piepspause(cm))) return;
-    await this.nebenbei(`cyberpi.audio.play_tone(${PIEPS.hoehe},${lang ? PIEPS.lang : PIEPS.kurz})`, this.zeiten.ton);
+    await this.nebenbei(this.kann.piepse ? `${APP}["piepse"](0${lang ? ',True' : ''})` : `cyberpi.audio.play_tone(${PIEPS.hoehe},${lang ? PIEPS.lang : PIEPS.kurz})`, this.zeiten.ton);
     this.piep = Date.now();
   }
 
@@ -482,9 +379,7 @@ export class Roboter {
   async bereite(programm, beiLernen = () => {}) {
     if (this.leuchtet) await this.licht('aus');
     const neu = LERNSTOFF.filter(([name, , braucht]) => !(name in this.kann) && kommtVor(programm, braucht));
-    const flott = !('flott' in this.kann) && kommtVor(programm, FLOTT);
-    if (neu.length || flott) beiLernen();
-    if (flott) await this.uebe();
+    if (neu.length) beiLernen();
     for (const [name, code] of neu) await this.lerne(name, code);
   }
 
@@ -591,7 +486,7 @@ export class Roboter {
     if (!this.kanal || this.zustand === 'laedt') return;
     await this.sende(skript('mbot2.EM_stop("ALL")', SOFORT, 0));
     // Sonst sucht er mit stehenden Rädern weiter und nimmt so lange nichts Neues an.
-    if (this.gemerkt.f_x) await this.sende(skript(HALT, SOFORT, 0));
+    if (this.kann.fahre_bis || this.kann.drehe_bis || this.kann.folge) await this.sende(skript(`${APP}.update(halt=1)`, SOFORT, 0));
     await this.sende(skript('mbot2.EM_stop("ALL")', 0x00, 0));
     if (this.klingt) await this.sende(skript('cyberpi.audio.stop()', SOFORT, 0));
     if (this.leuchtet) await this.sende(skript('cyberpi.led.on(0,0,0)', 0x00, 0));

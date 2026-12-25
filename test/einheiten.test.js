@@ -4,7 +4,6 @@ import { execFileSync } from 'node:child_process';
 import * as P from '../js/protokoll.js';
 import { APP, MAX_SKRIPT, lehre, skript } from '../js/protokoll.js';
 import { BUNT, programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, erneuere, HORCHE, PIEPSE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, AUGEN, RICHTUNG, SCHALTER, LICHT, TON, ZEICHEN, ZIEL, OB } from '../js/programm.js';
-import * as S from '../js/schleife.js';
 import { Platz } from '../js/platz.js';
 import { fahreProgramm, Gestoppt } from '../js/fahrt.js';
 import { Speicher } from '../js/speicher.js';
@@ -415,102 +414,6 @@ test('Folge meiner Hand mit Piepser: schneller, je näher sie ist, und er bleibt
     const um = (von, bis) => toene.filter(([t]) => t >= von && t < bis).length;
     assert.ok(um(0, 1000) > um(1500, 2500) && um(1500, 2500) > 1, `${um(0, 1000)} und ${um(1500, 2500)} Töne`);
     assert.equal(um(6200, 9000), 0, 'ohne Hand ist es still');
-  }
-});
-
-// Live: Was macht der Roboter mit einem Plan aus js/schleife.js? MICROPYTHON=pfad prüft es in 1.11.
-const TAKT = 8;
-function selbst(plan, sicht = '300', { halt = 0, streifen = [], kaputt = false, tonlast = 7, paare = S.VIELE } = {}) {
-  const befehle = [...Object.entries({ ...S.messer(paare), ...plan.merke }).map(([name, wert]) => S.merke(name, wert)), S.setze(plan.start), plan.lauf];
-  for (const c of befehle) assert.ok(Buffer.byteLength(c) <= S.MAX_BEFEHL && !/import|exec/.test(c), c);
-  const welt = JSON.stringify({ befehle, sicht, halt, streifen, kaputt, tonlast, stopp: ['mbot2.EM_stop("ALL")', S.HALT] });
-  const datei = new URL('schleife.py', import.meta.url).pathname, micro = process.env.MICROPYTHON;
-  const e = JSON.parse(execFileSync(micro ?? 'python3', [...(micro ? ['-X', 'heapsize=64m'] : ['-I']), datei], { input: welt, encoding: 'utf8' }));
-  return { ...e, da: e.runde !== null && e.runde < plan.runden - 1, fahrt: e.motor.map(([l, r]) => `${l},${r}`) };
-}
-const zurWand = (mehr) => S.bisZiel({ tempo: 50, abstand: 10, takt: TAKT, ton: 57, ...mehr });
-
-test('Live zur Wand: fährt in einem Zug durch, auch mit Piepser, und hält im richtigen Abstand', () => {
-  for (const tempo of [30, 50, 80]) {
-    for (const [piept, abstand, ton] of [[false, 10, 57], [true, 10, 57], [true, 30, 57], [true, 10, 300]]) {
-      const { da, cm, fahrt, toene } = selbst(zurWand({ tempo, piept, abstand, ton }), '130 - ort', { tonlast: ton - 50 });
-      assert.equal(da, true);
-      nahe(cm, 130 - abstand, 3);
-      assert.deepEqual(fahrt, [`${tempo},-${tempo}`, '0,0'], 'kein Halt unterwegs');
-      if (!piept) { assert.deepEqual(toene, []); continue; }
-      const pausen = toene.map(([um], i) => um - toene[i - 1]?.[0]).slice(1);
-      assert.ok(pausen.length > 3 && pausen.every((p, i) => !i || p <= pausen[i - 1] + 40), pausen.join());
-      assert.ok(toene[0][0] > (130 - abstand - 95) / (0.34 * tempo) * 1000, 'weit weg ist es still');
-    }
-  }
-  // Misst der Sensor so langsam, dass es nur für ein Paar je Runde reicht, hält er auch.
-  const wenig = selbst(zurWand({ takt: 2, piept: true }), '130 - ort', { paare: S.WENIGE });
-  assert.ok(wenig.da && wenig.fahrt.length === 2);
-  nahe(wenig.cm, 120, 3);
-  const schonDa = selbst(zurWand({ piept: true }), '9');
-  assert.ok(schonDa.da && schonDa.cm < 1);
-  assert.equal(selbst(zurWand({ tempo: 80 })).da, false); // nichts da: hält trotzdem irgendwann an
-  const halt = selbst(zurWand({ piept: true }), '130 - ort', { halt: 1000 });
-  assert.ok(halt.cm < 18 && halt.uhr < 1100 && halt.fahrt.at(-1) === '0,0' && halt.fahrt.filter((f) => f !== '0,0').length === 1);
-  const aus = selbst(zurWand({}), '-1');
-  assert.deepEqual([aus.fahrt, aus.fehler], [[], 'kein Sensor']); // ohne Sensor fährt er gar nicht erst los
-});
-
-test('Live zur Linie oder Farbe: auch schmal, nicht auf der alten, nicht bei Störungen', () => {
-  const linie = [40, 42, 'black', 4], zu = (sieht, streifen, mehr) => selbst(zurWand({ sieht, takt: TAKT, ...mehr }), '90 - ort', { streifen });
-  for (const [tempo, piept] of [[30, true], [30, false], [50, false]]) {
-    const { da, cm, fahrt, toene } = zu('black', [linie], { tempo, piept });
-    assert.ok(da && cm >= 40 && cm <= 42.5, `hält auf der Linie: ${cm}`);
-    assert.deepEqual(fahrt, [`${tempo},-${tempo}`, '0,0']);
-    assert.equal(toene.length > 3, piept);
-  }
-  nahe(zu('black', [[-1, 1, 'black', 4], linie]).cm, 41, 1.5); // Er steht schon auf einer.
-  nahe(zu('color', [[-1, 4, 'red', 4], [20, 22, 'black', 4], [30, 36, 'purple', 4], [40, 45, 'blue', 4]]).cm, 41, 1.5);
-  for (const streifen of [[[30, 60, 'red', 1]], [[30, 30.05, 'red', 4]], [[-10, 999, 'red', 4]]]) assert.equal(zu('red', streifen).da, false);
-  const aus = selbst(zurWand({ sieht: 'red' }), '300', { kaputt: true });
-  assert.deepEqual([aus.fahrt, aus.fehler], [[], 'maximum recursion depth exceeded']);
-});
-
-test('Live drehen, bis frei ist: an der Wand vorbei, höchstens einmal herum, Stopp', () => {
-  const wand = '15 if abs(grad) < 45 else 300';
-  for (const sinn of [1, -1]) {
-    const { da, grad, fahrt } = selbst(S.bisFrei({ sinn, takt: TAKT }), wand);
-    assert.equal(da, true);
-    nahe(grad, 85 * sinn, 8);
-    assert.deepEqual(fahrt, [`${20 * sinn},${20 * sinn}`, '0,0']);
-  }
-  const eng = selbst(S.bisFrei({ sinn: 1, takt: TAKT }), '30');
-  assert.equal(eng.da, false);
-  nahe(eng.grad, 400, 8);
-  const halt = selbst(S.bisFrei({ sinn: 1, takt: TAKT }), '15', { halt: 1000 });
-  assert.ok(halt.grad < 70 && halt.uhr < 1100 && halt.fahrt.at(-1) === '0,0');
-});
-
-test('Live der Hand nach: gleitet ohne Ruckeln, auch mit Piepser und wenn das Echo kurz fehlt', () => {
-  for (const piept of [false, true]) {
-    const plan = S.derHandNach({ piept, takt: TAKT });
-    for (const aus of ['0', 'uhr % 900 < 300']) {
-      for (const v of [3, 8, 15]) {
-        const { da, cm, motor, toene, abstaende } = selbst(plan, `(300 if ${aus} else 15 + max(0, uhr - 500) * ${v / 1000} - ort) if uhr < 6000 else 300`);
-        assert.equal(da, true);
-        nahe(cm, 5.5 * v, 2 + v / 2);
-        const dabei = motor.filter(([, , um]) => um > 2000 && um < 6000).map(([l]) => l), was = `${v} cm/s: ${dabei}`;
-        assert.ok(dabei.every((l) => l > 0), `hält nicht an, ${was}`);
-        assert.ok(motor.every(([l, r], i) => l === -r && Math.abs(l) <= 80 && (!i || i === motor.length - 1 || Math.abs(l - motor[i - 1][0]) <= 2)), `nie sprunghaft, ${was}`);
-        assert.ok(Math.max(...abstaende.filter((d) => d < 300)) < 35);
-        assert.equal(toene.length > 6, piept, `${toene.length} Töne`);
-        const pausen = toene.map(([um], i) => um - toene[i - 1]?.[0]).slice(1);
-        assert.ok(pausen.every((p) => p >= 120), `keine Doppeltöne: ${pausen}`);
-      }
-    }
-    // Zu nah: Die Hand kommt schnell bis auf 3 cm heran, er weicht zurück. Eine Wand geht nie
-    // weg: nach etwa einer Minute ist Schluss. Steht die Hand still, steht auch er.
-    assert.ok(selbst(plan, 'max(3, 15 - uhr * 0.03) - ort if uhr < 4000 else 300').cm < -6);
-    const still = selbst(plan, '20 - ort');
-    assert.ok(still.uhr > 55000 && still.uhr < 90000, `${still.uhr} ms`);
-    assert.ok(still.motor.filter(([, , um]) => um > 3000).length <= 2, `zittert nicht: ${JSON.stringify(still.motor.slice(-8))}`);
-    const halt = selbst(plan, '35 + uhr * 0.02 - ort', { halt: 1500 });
-    assert.ok(halt.uhr < 1600 && halt.fahrt.at(-1) === '0,0');
   }
 });
 
