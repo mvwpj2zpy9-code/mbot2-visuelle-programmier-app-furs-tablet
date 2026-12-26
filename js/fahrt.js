@@ -27,6 +27,8 @@ export async function fahreProgramm(programm, { platz, roboter, signal, warteBis
   const runden = [];
   let gehoert = 0;
 
+  if (roboter) roboter.wand = null; // Vielleicht hat ihn inzwischen jemand umgesetzt.
+
   const bewege = (amBildschirm, echt) => Promise.all([amBildschirm, echt]);
 
   const zeigeRunden = () => beiRunde(runden.map((r) => ({ ...r })));

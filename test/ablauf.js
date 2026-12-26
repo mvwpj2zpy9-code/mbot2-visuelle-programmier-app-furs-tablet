@@ -19,13 +19,18 @@ const server = await starte(Number(process.env.PORT ?? 8124), () => join(seiten,
 const browser = await playwright[BROWSER].launch();
 
 function falscherRoboter(art) {
+  // Welchen Teil der Strecke er geschafft hat. Die Motorplatine fährt an, fährt gleichmäßig und bremst.
+  const anteil = ({ los, halt, dauer, an = 0 }) => {
+    const t = Math.min(dauer, (halt ?? performance.now()) - los), ab = Math.max(0, t - (dauer - an));
+    return t < an ? t * t / (2 * an * (dauer - an)) : (t - an / 2 - (ab && ab * ab / (2 * an))) / (dauer - an);
+  };
   const R = window.R = { vorher: 0, unterwegs: [], tempi: [], schlange: [], weit: () => {
     // Wartet noch ein Tempo, kommt es dran, wenn das vorige zu Ende ist.
     while (R.schlange.length && performance.now() - R.rollt.los >= R.rollt.ms) {
       R.vorher += (0.34 * R.rollt.tempo * R.rollt.ms) / 1000;
       R.rollt = { ...R.schlange.shift(), los: R.rollt.los + R.rollt.ms };
     }
-    return R.vorher + (R.rollt ? 0.34 * R.rollt.tempo * Math.min(R.rollt.ms, performance.now() - R.rollt.los) / 1000 : 0) + (R.fahrt ? R.fahrt.cm * Math.min(1, ((R.fahrt.halt ?? performance.now()) - R.fahrt.los) / R.fahrt.dauer) : 0);
+    return R.vorher + (R.rollt ? 0.34 * R.rollt.tempo * Math.min(R.rollt.ms, performance.now() - R.rollt.los) / 1000 : 0) + (R.fahrt ? R.fahrt.cm * anteil(R.fahrt) : 0);
   }, grad: () => R.gedreht + (R.rollt?.dreht ? R.rollt.dreht * Math.min(R.rollt.ms, performance.now() - R.rollt.los) * 6 * 64.5 / 115 / 1000 : 0), gedreht: 0, drehungen: [],
   befehle: [], dateien: {}, neustarts: 0, verbindungen: 0, auswahl: 0, gestoppt: 0, groesstes: 0, fertig: 0 };
   let puffer = [], melde = null, verbunden = false, datei = null, warteschlange = Promise.resolve();
@@ -90,7 +95,7 @@ function falscherRoboter(art) {
       if (R.fahrt && !R.fahrt.direkt && !eilig) { if (!code.startsWith('mbot2.EM_stop')) R.gedraengelt = code; R.riegel = R.fahrt.ende.then(() => { R.riegel = null; rahmenJetzt(b); }); return; }
       if (eilig && R.fahrt) {
         if (art === 'taub') return; // eine Firmware, die unterwegs nichts sagt
-        if (code === 'mbot2.EM_stop("ALL")') { R.fahrt.halt ??= performance.now(); haelt(); if (R.fahrt.direkt) R.fahrt.fertig(); antwort('None'); return; }
+        if (code === 'mbot2.EM_stop("ALL")') { R.fahrt.halt ??= performance.now(); haelt(); if (R.fahrt.direkt) { const f = R.fahrt, davor = f.cm * anteil({ ...f, halt: performance.now() - 20 }), v = (f.cm * anteil(f) - davor) * 50; f.fertig(); R.vorher += (R.nachlauf ?? 0) * (v / 27) ** 2; } antwort('None'); return; }
         if (code.startsWith('cyberpi.audio.play_tone(')) { R.unterwegs.push([code, Math.round(R.weit())]); setTimeout(() => antwort('None'), 50); return; }
       }
       // Rollt er mit einem Tempo, bleibt er ansprechbar. Nach der Zeit steht er von selbst.
@@ -128,7 +133,7 @@ function falscherRoboter(art) {
         const tempo = (vor ? [50, 30, 80] : [30, 50, 80]).find((t) => passt(t * 6));
         R.befehle.push(`mbot2.${vor ? 'straight' : 'turn'}(${weg},${tempo})`);
         R.direkt = (R.direkt ?? 0) + 1;
-        const dauer = Number(strecke[3]), diese = { cm: strecke[1] === 'straight' ? strecke[2] / 17.76613 : 0, dauer, los: performance.now(), direkt: true };
+        const dauer = Number(strecke[3]), diese = { cm: strecke[1] === 'straight' ? strecke[2] / 17.76613 : 0, dauer, an: Number(strecke[4]), los: performance.now(), direkt: true };
         diese.fertig = () => { if (R.fahrt !== diese) return; clearTimeout(diese.uhr); R.vorher = R.weit(); R.fahrt = null; R.fertig++; };
         diese.uhr = setTimeout(diese.fertig, dauer);
         R.fahrt = diese;
@@ -1484,6 +1489,97 @@ pruefe('Fahre bis am Roboter: Er misst und fährt genau bis davor, Stopp beendet
   await s.meldung('^Angehalten', 1000);
   assert.ok(await s.evaluate(() => R.groesstes <= 20 && !R.falsch));
   await s.ende();
+});
+
+// Eine Wand wie die echte: Er kommt nicht durch, die Räder drehen dort nur durch. Der Sensor sagt, was vor
+// 150 ms war. Unter 5 cm sagt er 300, und von weiter weg als sicht auch. Nach Stopp rollt er noch ein Stück,
+// bei vollem Tempo „schnell“ nachlauf cm.
+// Am echten Roboter fuhr er mit Tempo „schnell“ dagegen und schob weiter, als das hier noch nicht nachgestellt war.
+// fehlt(n, x, faehrt): ob bei der so vielten Messung das Echo fehlt. R.druck: wie viel cm er gegen die Wand schiebt.
+const vorMauer = (s, wand, { nachlauf = 5, sicht = 300, fehlt = () => false } = {}) => s.evaluate(([wand, nachlauf, sicht, fehlt]) => {
+  const war = [], ohneEcho = (0, eval)(fehlt);
+  let n = 0;
+  R.nachlauf = nachlauf;
+  R.noch = () => Math.max(0, wand - R.weit());
+  setInterval(() => { war.push([performance.now(), R.noch()]); R.druck = Math.max(R.druck ?? 0, R.weit() - wand); }, 10);
+  R.cm = () => {
+    const x = war.findLast(([um]) => um < performance.now() - 150)?.[1] ?? wand;
+    return x < 5 || x > sicht || ohneEcho(++n, x, Boolean(R.fahrt)) ? 300 : Math.round(x * 10) / 10;
+  };
+}, [wand, nachlauf, sicht, String(fehlt)]);
+const schnell = { type: 'tempo', fields: { TEMPO: 'schnell' } };
+const bisZurWand = (cm) => ({ type: 'fahre_bis', fields: { ZIEL: 'wand', ABSTAND: cm } });
+
+pruefe('Fahre bis zur Wand, schnell: Sieht er sie erst spät, hält er trotzdem davor und fährt nicht noch einmal los', async () => {
+  const faelle = [];
+  for (const wand of [64, 70, 125, 131]) for (const abstand of [20, 10]) faelle.push({ wand, abstand, laut: wand % 5 === 0 });
+  const schlecht = [];
+  await Promise.all([0, 1, 2, 3].map(async (k) => {
+    for (const { wand, abstand, laut } of faelle.filter((_, i) => i % 4 === k)) {
+      const s = await verbundenMit('gut', ...(laut ? [an] : []), schnell, bisZurWand(abstand));
+      await vorMauer(s, wand, { sicht: 55 });
+      await s.tap('#los');
+      await s.meldung('^(Fertig gefahren|Keine Wand)', 30000);
+      const [noch, druck, wege] = await s.evaluate(() => [Math.round(R.noch()), Math.round(R.druck), R.befehle.filter((c) => c.startsWith('mbot2.straight')).map((c) => c.match(/-?\d+/g)[1]).join(' + ')]);
+      const zeile = `Wand nach ${wand} cm, Abstand ${abstand}${laut ? ', piept' : ''}: steht ${noch} cm davor, schiebt ${druck} cm, fährt ${wege}`;
+      if (process.env.ZEIG) console.log(zeile);
+      if (druck > 0 || noch < abstand - 6 || noch > abstand + 3) schlecht.push(zeile);
+      await s.ende();
+    }
+  }));
+  assert.deepEqual(schlecht, []);
+});
+
+pruefe('Fahre bis zur Wand, schnell: Steht er blind davor, bleibt er stehen, auch in der Schleife. Geht das Hindernis weg, fährt er weiter', async () => {
+  const wege = (s) => s.evaluate(() => R.befehle.filter((c) => c.startsWith('mbot2.straight')).map((c) => Number(c.match(/-?\d+/g)[1])));
+  const immer = (drin) => ({ type: 'wiederhole', fields: { WIE: 'immer' }, inputs: { DRIN: { block: drin } } });
+  await Promise.all([
+    // Er sieht sie von Anfang an: ohne Halt dazwischen genau hin.
+    (async () => {
+      const s = await verbundenMit('gut', schnell, bisZurWand(20));
+      await vorMauer(s, 95);
+      await s.tap('#los');
+      await s.meldung('^Fertig gefahren', 20000);
+      assert.deepEqual([await wege(s), await s.evaluate(() => Math.round(R.noch()))], [[60, 15], 20]);
+      await s.ende();
+    })(),
+    // Er sieht sie erst ganz spät und rollt weit nach: Danach ist er blind, rückwärts kommt er wieder weg.
+    (async () => {
+      const s = await verbundenMit('gut', schnell, bisZurWand(20), bisZurWand(20), strecke('zurueck', 30), bisZurWand(20));
+      await vorMauer(s, 50, { sicht: 24, nachlauf: 15 });
+      await s.tap('#los');
+      await s.meldung('^Fertig gefahren', 20000);
+      const alle = await wege(s);
+      assert.deepEqual(alle.slice(0, 2), [60, -30], 'fährt nicht noch einmal los');
+      assert.ok(alle.length === 3 && alle[2] <= 30 && await s.evaluate(() => R.druck < 4), `rechnet mit, wie weit er weg ist: ${alle}`);
+      assert.match(await protokoll(s), /Vorne kein Echo mehr. Er rechnet damit, dass die Wand noch \d+ cm weg ist/);
+      await s.ende();
+    })(),
+    // Auch „drehe, bis frei ist“ hält blind vor der Wand nicht für frei.
+    (async () => {
+      const s = await verbundenMit('gut', schnell, bisZurWand(20), bisFrei('rechts'));
+      await vorMauer(s, 50, { sicht: 24, nachlauf: 15 });
+      await s.tap('#los');
+      await s.meldung('^Fertig gefahren', 20000);
+      assert.ok(await s.evaluate(() => R.grad()) > 30, 'dreht sich weg');
+      await s.ende();
+    })(),
+    // „Für immer“ vor der Wand: Drei Aussetzer hintereinander sind noch keine freie Bahn.
+    (async () => {
+      const s = await verbundenMit('gut', schnell, immer(bisZurWand(20)));
+      await vorMauer(s, 70, { fehlt: (n, x, faehrt) => !faehrt && x < 30 && n % 9 < 5 });
+      await s.tap('#los');
+      await s.waitForFunction(() => R.weit() > 45);
+      await s.waitForTimeout(6000);
+      assert.deepEqual([await wege(s), await s.evaluate(() => Math.round(R.noch()))], [[50], 20]);
+      // Jetzt nimmt jemand das Hindernis weg, und weiter hinten ist nichts.
+      await s.evaluate(() => { R.cm = 300; });
+      await s.waitForFunction(() => R.weit() > 60, null, { timeout: 8000 });
+      await s.tap('#stopp');
+      await s.meldung('^Angehalten');
+      await s.ende();
+    })(),
+  ]);
 });
 
 pruefe('Fahre bis zur Wand mit kaputtem Sensor: Ob er nichts meldet oder hängt, nach 2 Metern ist Schluss', async () => {

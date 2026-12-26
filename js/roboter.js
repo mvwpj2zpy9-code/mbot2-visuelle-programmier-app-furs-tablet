@@ -2,7 +2,7 @@
 
 import {
   DIENST, SCHREIBEN, LESEN, LADE_MODUS, LIVE_MODUS, VORBEREITEN, NEUSTART,
-  AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, strecke, rolle, drehung, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, ja, Leser,
+  AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, strecke, geschafft, rolle, drehung, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, ja, Leser,
 } from './protokoll.js';
 import {
   AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, FREI, LUECKE, DREHTEMPO, MS_PRO_GRAD, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
@@ -166,6 +166,7 @@ export class Roboter {
   getrennt() {
     this.kanal = null;
     this.kann = {}; // Nach dem Ausschalten hat er alles Beigebrachte vergessen.
+    this.wand = null;
     this.neustartGesehen = true; // beim Neustart reißt die Verbindung ab
     for (const w of [...this.wartende]) w.scheitert('getrennt');
     // Während des Ladens gehört der Abriss zum Ablauf.
@@ -246,13 +247,19 @@ export class Roboter {
   // messen. Am echten Roboter fuhr er damit gegen die Wand. test/ablauf.js lässt das nicht mehr zu.
   async fahre(cm, tempo) {
     this.sah = null;
-    if (await this.kannDirekt() && await this.direkt('straight', cm, tempo)) return;
-    const sekunden = Math.abs(cm) / (0.34 * tempo);
-    await this.frage(`mbot2.straight(${cm},${tempo})`, 4000 + 2000 * sekunden);
+    if (cm > 0) this.rueckt(cm); // schon vorher, falls jemand unterwegs Stopp drückt
+    if (!await this.kannDirekt() || !await this.direkt('straight', cm, tempo)) {
+      const sekunden = Math.abs(cm) / (0.34 * tempo);
+      await this.frage(`mbot2.straight(${cm},${tempo})`, 4000 + 2000 * sekunden);
+    }
+    if (cm < 0) this.rueckt(cm);
   }
 
+  // Er kommt der Wand, die er zuletzt sah, um so viele cm näher.
+  rueckt(cm) { if (this.wand) this.wand = { x: this.wand.x - cm }; }
+
   async drehe(grad, tempo) {
-    this.sah = null;
+    this.sah = this.wand = null;
     if (await this.kannDirekt() && !this.kann.geeicht && await this.direkt('turn', grad, tempo)) return;
     await this.frage(`mbot2.turn(${grad},${tempo})`, 5000 + (Math.abs(grad) * 60 * 50) / tempo);
   }
@@ -310,7 +317,7 @@ export class Roboter {
   // ihm alles danach, auch Stopp.
   async fahreMitBlick(cm, tempo, abstand, piept) {
     await this.kannDirekt(); // vorher, damit ein früher Halt nie vor der Fahrt ankommt
-    const werte = [], zeiten = [], haelt = abstand + 2;
+    const werte = [], zeiten = [], anfang = Date.now(), rest = (um) => cm - geschafft(cm, tempo, um - anfang);
     let faehrt = true, toene = 0, stumm = 0, frueher = false;
     const fahrt = this.fahre(cm, tempo).finally(() => { faehrt = false; });
     fahrt.catch(() => {}); // Bei Stopp scheitert vielleicht zuerst die Messung.
@@ -320,7 +327,13 @@ export class Roboter {
         zeiten.push(Date.now() - los);
         werte.push(x);
         if (!faehrt) break;
-        frueher = x > 0 && x < haelt;
+        const gesehen = x > 0 && x < 300;
+        // Steht etwas näher, als die Fahrt weit ist, bremst er nicht rechtzeitig von selbst. Bis er
+        // steht, vergeht etwa eine halbe Sekunde, also je schneller er ist, desto früher anhalten.
+        // Was dann noch fehlt, fährt er danach aus dem Stand. Der Abstand kommt etwas verzögert.
+        const zuWeit = x - abstand < rest(los - 150) - 3;
+        frueher = gesehen && x < abstand + 2 + (zuWeit ? 0.15 * tempo : 0);
+        if (gesehen) this.wand = { x: x - rest(los) + (frueher ? rest(Date.now() + 150) : 0) };
         if (frueher) await this.halteFrueher();
         else if (piept && x > 0 && this.piepDran(x - abstand)) {
           this.piep = Date.now();
@@ -343,13 +356,31 @@ export class Roboter {
   }
 
   // Wie viel ist vorne frei? Ab und zu fehlt dem echten Sensor ein Echo, dann sagt er 300, auch
-  // direkt vor der Wand. „Nichts da“ gilt darum erst, wenn er es dreimal hintereinander sagt.
+  // direkt vor der Wand. „Nichts da“ gilt darum erst, wenn er es dreimal hintereinander sagt, und
+  // auch dann nicht, wenn er eben noch eine Wand sah: Unter 5 cm ist er blind und sagt immer 300.
+  // Am echten Roboter fuhr er so mit „schnell“ gegen die Wand und schob weiter. Darum rechnet die
+  // App in this.wand mit, wie weit sie jetzt noch weg sein muss.
   async vorne() {
     for (let mal = 1; ; mal++) {
       const x = await this.miss(VORNE);
-      if (x > 0 && x < 300 || mal === 3) return x;
+      if (x > 0 && x < 300) { this.wand = { x }; return x; }
+      if (mal === 3) return this.gemerkt() ?? x;
       await pause(100); // So oft kommt etwa ein neuer Wert.
     }
+  }
+
+  // Steht er so weit weg, dass er die Wand sehen müsste, und sieht 2 Sekunden lang nichts, ist sie weg.
+  gemerkt() {
+    const { wand } = this;
+    if (!wand) return undefined;
+    const cm = Math.max(1, Math.round(wand.x));
+    if (!wand.leer) {
+      wand.leer = Date.now();
+      this.protokolliere(`Vorne kein Echo mehr. Er rechnet damit, dass die Wand noch ${cm} cm weg ist.`);
+    }
+    if (cm < 8 || Date.now() - wand.leer < 2000) return cm;
+    this.wand = null;
+    return undefined;
   }
 
   // Gibt zurück, ob er etwas gefunden hat.
@@ -393,7 +424,7 @@ export class Roboter {
     }
   }
 
-  // „Fahre“ mit Tempo „nach Abstand“, am echten Roboter noch nicht geprüft. Vorwärts fährt er immer
+  // „Fahre“ mit Tempo „nach Abstand“, am echten Roboter geprüft (44.01.011). Vorwärts fährt er immer
   // langsamer, je näher etwas kommt, und bleibt davor stehen. Rückwärts weicht er nur aus. Mit beiden
   // in einer Schleife hält er also Abstand. Gibt zurück, ob er gefahren ist.
   async fahreNachAbstand(cm, signal, piept) {
@@ -485,6 +516,7 @@ export class Roboter {
       return { da: false, weg };
     } finally {
       this.sah = { x, um: Date.now() };
+      this.wand = x > 0 && x < 300 ? { x } : zuNah() ? { x: 5 } : null;
       await this.sende(skript(HALT, SOFORT, 0)).catch(() => {});
       const mittel = Math.round((Date.now() - anfang) / (werte.length || 1));
       if (werte.length > 1 || weg) this.protokolliere(`Tempo nach Abstand, ${cm} cm: ${werte.length} Messungen in je ${mittel} ms, etwa ${Math.round(weg)} cm gefahren, ${ende}. Abstand/Tempo ${werte.slice(0, 60).join(' ')}`);
@@ -497,6 +529,7 @@ export class Roboter {
   // Am echten Roboter geprüft (44.01.011, bis Rot). Kommt nichts, ist nach SUCHWEITE Schluss.
   // Gibt { da } zurück oder, wenn es so nicht geht, nur { weg } bis hierher.
   async rolleZurFarbe(ziel, tempo, abstand, signal, piept) {
+    this.wand = null;
     const farbe = messung(ZIEL[ziel].sieht), werte = [], anfang = Date.now();
     const kann = await this.miss(KANN_ROLLEN).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
     if (!ja(kann)) { this.protokolliere(`Motorbefehl für flüssig fehlt, Antwort: ${kann}`); return { weg: 0 }; }
@@ -594,7 +627,7 @@ export class Roboter {
     for (let schritte = Math.min(12, Math.floor(weg / 30)), offen = 1; ; schritte++) {
       if (schritte) await pause(200);
       if (signal.aborted) throw new RoboterFehler('gestoppt');
-      const x = await this.miss(VORNE);
+      const x = await (schritte ? this.miss(VORNE) : this.vorne());
       offen = x > 0 && x < FREI ? 0 : offen + 1;
       if (offen > 1) return true;
       if (schritte === 12) return false;
@@ -612,6 +645,7 @@ export class Roboter {
     if (!ja(kann)) { this.protokolliere(`Motorbefehl für flüssig fehlt, Antwort: ${kann}`); return { weg: 0 }; }
     const eng = (x) => x > 0 && x < FREI, befehl = (tempo) => `(${drehung(sinn, tempo, ROLLT)},${VORNE})[1]`;
     let vorher = await this.vorne();
+    this.wand = null; // Gleich schaut er woanders hin.
     if (!eng(vorher)) { this.protokolliere(`Flüssig drehen: Es war schon frei, ${vorher} cm`); return { da: true }; }
     const werte = [], anfang = Date.now();
     // zuletzt: bei wie viel Grad noch etwas im Weg war, frei: wie viele Messungen seitdem
@@ -726,6 +760,7 @@ export class Roboter {
   // Folgt der Hand, bis sie weg ist.
   async folge(signal, piept) {
     this.klingt ||= Boolean(piept);
+    this.wand = null;
     if (this.kann.rollen !== false) {
       if (await this.folgeMitBlick(signal, piept)) return;
       this.kann.rollen = false;

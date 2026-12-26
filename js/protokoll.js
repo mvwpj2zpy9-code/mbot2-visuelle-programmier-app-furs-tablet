@@ -59,14 +59,22 @@ export const APP = '__import__("sys").modules["app"]';
 // 17,76613 Grad am Rad, ein Grad am Roboter 115/64,5, und er beschleunigt mit 1000 Grad/s².
 const platine = (befehl, werte) => `mbot2.starter_shield.neurons_request("m_starter_shield","${befehl}",(${werte}),1)`;
 
+const GRAD_PRO_CM = 17.76613;
 export function strecke(art, wieweit, tempo) { // art: straight | turn, tempo über 0
-  const grad = wieweit * (art === 'straight' ? 17.76613 : 115 / 64.5), v = tempo * 6;
+  const grad = wieweit * (art === 'straight' ? GRAD_PRO_CM : 115 / 64.5), v = tempo * 6;
   const kurz = Math.abs(grad) <= (v * v) / 1000; // Zu kurz für volles Tempo
   const zehntel = (s) => Math.round(s * 10) * 100;
   const an = Math.max(100, zehntel(kurz ? Math.sqrt(Math.abs(grad) / 1000) : v / 1000));
   let ms = zehntel(kurz ? 2 * Math.sqrt(Math.abs(grad) / 1000) : Math.abs(grad) / v + v / 1000);
   if (ms <= 2 * an) ms = 2 * an + 100;
   return { befehl: platine(art === 'straight' ? 'car_pos_mode_straight' : 'car_pos_mode_wheel_clockwise', [Math.trunc(grad), ms, an, 1]), ms };
+}
+
+// Wie viele der cm er nach ms etwa geschafft hat: anfahren, gleichmäßig, bremsen
+export function geschafft(cm, tempo, ms) {
+  const grad = cm * GRAD_PRO_CM, an = Math.min(tempo * 6 / 1000, Math.sqrt(grad / 1000)), ganz = grad / (an * 1000) + an;
+  const t = Math.min(Math.max(0, ms / 1000), ganz), ab = Math.max(0, t - (ganz - an)), los = Math.min(t, an);
+  return 1000 * (los * los / 2 + an * Math.max(0, Math.min(t, ganz - an) - an) + (an * ab - ab * ab / 2)) / GRAD_PRO_CM;
 }
 
 // Ein Tempo, das nach ms von selbst endet, wenn vorher nichts Neues kommt

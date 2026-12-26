@@ -157,6 +157,8 @@ Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das 
 
 Die App misst im Stand und schickt dann ein Stück mit festem Ende. Der Roboter hält also von selbst an, auch wenn die Verbindung abreißt. Bis zur Wand fährt er so am Stück, höchstens 60 cm. Unterwegs fragt die App etwa zehnmal in der Sekunde nach dem Abstand, lässt ihn piepsen und hält ihn früher an, wenn etwas im Weg ist. Das geht an der Warteschlange der Befehle vorbei. Antwortet er unterwegs nicht, fährt er in kleinen Stücken und piept dazwischen.
 
+Unter 5 cm ist der Ultraschall blind und meldet dasselbe wie bei freier Bahn. Mit Tempo „schnell“ hielt der echte Roboter vor der Wand an, fuhr wieder los und schob weiter. Nachgestellt passiert genau das, wenn er die Wand erst spät sieht und zu weit rollt. Darum rechnet die App jetzt mit, wie weit die zuletzt gesehene Wand noch weg sein muss, und glaubt „nichts da“ nur, wenn er dort 2 Sekunden lang nichts sieht, wo er sie sehen müsste. Und ist die Wand näher, als die Fahrt lang ist, hält sie ihn umso früher an, je schneller er ist. Beim Start eines Programms fängt sie von vorn an: Steht er dann schon mit der Nase an der Wand, sieht er sie nicht.
+
 Ein erster Versuch, flüssig zu fahren, ist am echten Roboter gescheitert: Er lenkte in einer Schleife und sollte während der Fahrt selbst messen, hielt aber nicht vor der Wand, sondern fuhr weiter. Bewiesen ist die Ursache nicht. Wahrscheinlich bekam die Schleife immer denselben alten Abstand, denn `get()` liest nur den zuletzt gemeldeten Wert, und ohne Pause in der Schleife kam wohl kein neuer an.
 
 Der Hand folgt er flüssig: Die App schickt alle paar Zehntelsekunden ein neues Tempo, je weiter weg die Hand, desto schneller. Jedes Tempo endet nach 0,6 Sekunden von selbst, das sind höchstens 10 cm. Bremsen darf er sofort, schneller wird er erst, wenn zwei Messungen hintereinander dafür sprechen. Hängt der Sensor, ist Schluss. Antwortet der Roboter dabei nicht, folgt er in Stücken. Im Protokoll steht danach eine Zeile „Flüssig der Hand nach“ mit Abstand und Tempo.
@@ -180,13 +182,14 @@ Alles mit Firmware 44.01.011:
 - Der Hand flüssig folgen: 51 Messungen, etwa alle 0,2 Sekunden, Tempo von 7 bis 50 vorwärts und bis 50 rückwärts. Die Regel mit den zwei Messungen kam danach dazu.
 - Flüssig fahren bis Rot. Wie oft er dabei misst, ist noch nicht bekannt, das steht im Protokoll.
 - Fahrten gleich an die Motoren: Nach Stopp fährt er sofort wieder los.
+- Tempo nach Abstand: „funktioniert ganz ordentlich“, Messwerte aus dem Protokoll liegen noch nicht vor.
 - Sich flüssig drehen, bis frei ist: acht Messungen in 2,3 Sekunden, etwa 122 Grad, an der Wand in 10 bis 14 cm Abstand vorbei.
 
 ## Noch nicht am echten Roboter geprüft
 
 - Ob **Stopp** jede laufende Bewegung sofort abbricht. Vor der Wand hält ihn derselbe Befehl mitten in der Fahrt an, das klappt, und nach Stopp fährt er gleich wieder los.
 - **Flüssig bis zur Farbe**: andere Farben als Rot, „eine Farbe“, und mit Piepser.
-- **Tempo nach Abstand**, auch in der Schleife „vorwärts, rückwärts“. Der Motorbefehl und die Rechnung sind die vom Hand-Folgen, die sind geprüft. Im Protokoll steht eine Zeile „Tempo nach Abstand“.
+- **Fahre bis zur Wand mit Tempo „schnell“**: Mit dem alten Stand fuhr er dagegen. Der neue hält nachgestellt immer davor. Wie weit er nach dem Anhalten wirklich noch rollt, ist nicht gemessen. Im Protokoll stehen Zeilen mit „Flüssig“ und „Vorne kein Echo mehr“.
 - Nachgemessen, ob 100 cm und 90 Grad mit dem Motorbefehl genauso stimmen wie mit `straight()` und `turn()`. Die Rechnung ist dieselbe.
 - Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.
 - Licht, Töne, Hand und Joystick.
