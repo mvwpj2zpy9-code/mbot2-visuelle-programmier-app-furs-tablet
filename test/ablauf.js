@@ -63,7 +63,12 @@ function falscherRoboter(art) {
       const rolle = kurz ? [code, kurz[1], 600] : code.match(/^\(mbot2\.starter_shield\.neurons_request\("m_starter_shield","car_spd_mode_forward",\((-?\d+),(\d+),1,1\),1\),cyberpi\.ultrasonic2\.get\(1\)\)\[1\]$/);
       // Eine Strecke gleich an die Motoren nur mit einer Zeit, die zu ihr passt (1000 Grad/s², 6 Grad/s je Umdrehung).
       const strecke = code.match(/^mbot2\.starter_shield\.neurons_request\("m_starter_shield","car_pos_mode_(straight|wheel_clockwise)",\((-?\d+),(\d+),(\d+),1\),1\)$/);
+      // Tempo und Farbe in einem: lang oder mit den zwei kurzen Namen aus dem Versuch „flüssig bis zur Farbe“
+      const FARBE = /^(sum\(|max\(map\()\[cyberpi\.quad_rgb_sensor\.get_color_sta\(k,1\)/, LOS = 'setattr(mbot2,"los",lambda t:mbot2.starter_shield.neurons_request("m_starter_shield","car_spd_mode_forward",(t,600,1,1),1))';
+      const nachFarbe = code.match(/^\(mbot2\.starter_shield\.neurons_request\("m_starter_shield","car_spd_mode_forward",\((\d+),600,1,1\),1\),((?:sum|max)\(.*\))\)\[1\]$/)
+        ?? (R.unterName && code.match(/^\(mbot2\.los\((\d+)\),mbot2\.unten\(\)\)\[1\]$/));
       const achteAuf = (text) => {
+        if (text === LOS || nachFarbe && Number(nachFarbe[1]) <= 50 && (!nachFarbe[2] || FARBE.test(nachFarbe[2]))) return;
         if (rolle && Math.abs(rolle[1]) <= 50 && rolle[2] > 0 && rolle[2] <= 600) return;
         if (strecke && Number(strecke[3]) >= 300 && Number(strecke[3]) <= 1000 + Math.abs(strecke[2]) / 0.18) return;
         if (text === KURZNAME) return;
@@ -84,9 +89,20 @@ function falscherRoboter(art) {
       const vorne = () => (typeof R.cm === 'function' ? R.cm() : R.cm) ?? 300;
       if (code === 'hasattr(mbot2,"rolle")') { antwort(R.kurz ? 'True' : 'False'); return; }
       if (code === 'mbot2._get_use_cail_para()') { antwort(art === 'geeicht' ? 1 : 0); return; }
+      if (code.startsWith('hasattr(mbot2,"los")')) { antwort(R.unterName ? 'True' : 'False'); return; }
       if (code.startsWith('hasattr(')) { antwort(art === 'dumm' ? 'False' : 'True'); return; }
       if (art === 'taub' && R.rollt && performance.now() - R.rollt.los < R.rollt.ms) return;
       const steh = () => { if (R.fahrt?.direkt) R.fahrt.fertig(); R.vorher = R.weit(); R.schlange = []; R.rollt = null; };
+      if (code === LOS) { antwort('None'); return; }
+      const name = code.match(/^setattr\(mbot2,"unten",lambda:(.*)\)$/);
+      if (name && FARBE.test(name[1])) { if (art !== 'namenlos') R.unterName = name[1]; antwort('None'); return; }
+      if (code === 'mbot2.unten()' && R.unterName) { antwort(R.unten?.(R.unterName) ?? 0); return; }
+      if (nachFarbe) {
+        steh();
+        R.rollt = { tempo: Number(nachFarbe[1]), ms: 600, los: performance.now() };
+        R.tempi.push(R.rollt.tempo);
+        spaeter(R.unten?.(nachFarbe[2] ?? R.unterName) ?? 0); return;
+      }
       if (code === KURZNAME) { if (art !== 'namenlos') R.kurz = true; antwort('None'); return; }
       if (strecke) {
         // Die Platine fährt von selbst, der Roboter bleibt ansprechbar. Ein neuer Befehl bricht die alte Fahrt ab.
@@ -138,7 +154,7 @@ function falscherRoboter(art) {
         setTimeout(() => antwort({ true: 'True', false: 'False' }[da] ?? 'None'), 60);
         return;
       }
-      if (/^(sum\(|max\(map\()\[cyberpi\.quad_rgb_sensor\.get_color_sta\(k,1\)/.test(code)) { antwort(R.unten?.(code) ?? 0); return; }
+      if (FARBE.test(code)) { antwort(R.unten?.(code) ?? 0); return; }
       if (code === 'cyberpi.audio.stop()' || code === 'cyberpi.led.on(0,0,0)' && b[1] === 0) { R.aus = [...(R.aus ?? []), code]; return; }
       if (code.startsWith('cyberpi.led.on(')) {
         if (art === 'patzt' && !R.gepatzt) { R.gepatzt = R.taub = true; return; }
@@ -1500,18 +1516,20 @@ pruefe('Zur Wand: Etwas steht im Weg, der Sensor hängt, Stopp, und er sagt unte
   await s.ende();
 });
 
-// Der Versuch steht offen auf der Karte unter „Verbunden“ und ist am Anfang aus.
-async function mitVersuch(art, ...bloecke) {
-  const s = await verbundenMit(art, ...bloecke);
+// Die Versuche stehen offen auf der Karte unter „Verbunden“ und sind am Anfang aus.
+async function mitSchalter(id, art, ...bloecke) {
+  const s = await verbundenMit(art, ...bloecke), schalter = `.schalter:has(#${id})`;
   await s.tap('#zustand');
-  assert.equal(await s.isChecked('#versuch'), false, 'am Anfang aus');
-  await s.tap('.schalter');
-  assert.equal(await s.isChecked('#versuch'), true);
-  assert.ok((await s.locator('.schalter').boundingBox()).height >= 44);
-  if (art === 'gut') await s.bild('49-versuch');
+  assert.equal(await s.locator('.schalter input:checked').count(), 0, 'am Anfang aus');
+  await s.tap(schalter);
+  assert.equal(await s.isChecked(`#${id}`), true);
+  assert.equal(await s.locator('.schalter input:checked').count(), 1, 'jeder für sich');
+  assert.ok((await s.locator(schalter).boundingBox()).height >= 44);
+  if (art === 'gut') await s.bild(`49-${id}`);
   await s.keyboard.press('Escape');
   return s;
 }
+const mitVersuch = (...was) => mitSchalter('versuch', ...was);
 // Eine Hand, die sich bewegt: [Sekunden, cm vom Startpunkt des Roboters]. Der Sensor sagt wie der
 // echte, was eben noch war, zittert, und ab und zu fehlt ein Wert. Danach ist die Hand weg.
 // Ihre Uhr läuft ab der ersten Messung. Sonst ist sie schon außer Sicht, wenn ein langsamer
@@ -1721,6 +1739,95 @@ pruefe('Versuch schneller reagieren: Der Hand nach mit kurzem Befehl', async () 
     assert.equal(await s.evaluate(() => Boolean(R.kurz)), art === 'gut');
     assert.ok(await s.evaluate(() => Math.max(...R.tempi)) > 15, 'er folgt');
     assert.match(await protokoll(s), muster);
+    await s.ende();
+  }
+});
+
+// Papier auf dem Boden: [Farbe, von, bis] in cm. Der Sensor sagt, was vor gut einer Zehntelsekunde
+// unter ihm lag. Am Rand jedes Papiers sieht er einmal, was gar nicht da ist: genau die gesuchte Farbe.
+const papier = (s, ...lagen) => s.evaluate((lagen) => {
+  const alt = [], rand = new Set();
+  setInterval(() => { alt.push(R.weit()); }, 25);
+  R.unten = (code) => {
+    const wo = alt.at(-5) ?? 0;
+    const falsch = R.rollt && lagen.find(([farbe, von]) => !code.includes(farbe) && wo >= von && !rand.has(von));
+    if (falsch) { rand.add(falsch[1]); return 3; }
+    const da = lagen.find(([, von, bis]) => wo >= von && wo < bis);
+    return da && code.includes(`"${da[0]}"`) ? 4 : 0;
+  };
+}, lagen);
+const mitFarbe = (...was) => mitSchalter('versuch-farbe', ...was);
+
+pruefe('Versuch flüssig bis zur Farbe: Er fährt durch und hält auf dem Papier, nicht auf dem falschen', async () => {
+  const s = await mitFarbe('gut', bis('rot'), dreht);
+  await s.evaluate(() => { R.runde = 150; });
+  await papier(s, ['blue', 20, 32], ['red', 50, 65]);
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren', 15000);
+  assert.deepEqual(await raeder(s), ['mbot2.turn(90,50)'], 'keine einzelnen Stücke');
+  const { weit, tempi } = await s.evaluate(() => ({ weit: R.weit(), tempi: R.tempi }));
+  assert.ok(weit > 50 && weit < 60, `hält bei ${weit} cm`);
+  assert.ok(tempi.every((v) => v === 50), tempi.join());
+  assert.match(await protokoll(s), /flüssig bis Rot: \d+ Messungen in je \d+ ms, Tempo 50, 5\d cm in [\d.]+ s, kurzer Befehl, steht darauf, 1-mal umsonst angehalten\. Sensoren mit der Farbe 0 [^]*3 \(0\) [^]*4 \(4\)[^]*kurzen Namen für die Farbe sitzen/);
+  await s.keyboard.press('Escape');
+  // Steht er schon auf Rot, sucht er das nächste. Mit Piepser fährt er langsam und misst auch vorne.
+  await s.ende();
+  const t = await mitFarbe('gut', an, bis('rot'));
+  await papier(t, ['red', -5, 6], ['red', 20, 40]);
+  await t.evaluate(() => { R.cm = () => 60 - R.weit(); });
+  await t.tap('#los');
+  await t.meldung('^Fertig gefahren', 15000);
+  const r = await t.evaluate(() => ({ weit: R.weit(), tempi: R.tempi, toene: R.befehle.filter((c) => c.includes('play_tone')).length }));
+  assert.ok(r.weit > 20 && r.weit < 28, `hält bei ${r.weit} cm`);
+  assert.ok(r.tempi.every((v) => v === 30) && r.toene > 2, `${r.tempi.join()}, ${r.toene} Töne`);
+  await t.ende();
+});
+
+pruefe('Versuch flüssig bis zur Farbe: Kommt nichts, hält er nach 2 Metern, bei Stopp und ohne Verbindung sofort', async () => {
+  const s = await mitFarbe('gut', bis('farbe'));
+  // Der Sensor sagt immer dasselbe, weil nichts da liegt oder weil er hängt.
+  await s.evaluate(() => { R.unten = () => 0; });
+  await s.tap('#los');
+  await s.waitForFunction(() => R.rollt?.tempo > 20 && R.weit() > 5);
+  await s.tap('#stopp');
+  await s.meldung('^Angehalten', 1000);
+  const viele = await s.evaluate(() => [R.weit(), R.tempi.length]);
+  await s.waitForTimeout(500);
+  assert.deepEqual(await s.evaluate(() => [R.weit(), R.tempi.length]), viele, 'nach Stopp kommt nichts mehr');
+  await s.tap('#los');
+  await s.waitForFunction(() => /^Keine Farbe gefunden/.test(document.getElementById('meldung').textContent), null, { timeout: 30000 });
+  await s.waitForFunction(() => !document.body.matches('.unterwegs'));
+  const weit = await s.evaluate(() => R.weit()) - viele[0];
+  assert.ok(weit > 170 && weit < 215, `fährt ${weit} cm`);
+  // Verbindung weg: Er rollt höchstens das kurze Stück zu Ende.
+  await s.evaluate(() => { R.start = R.weit(); });
+  await s.tap('#los');
+  await s.waitForFunction(() => R.weit() > R.start + 5);
+  const da = await s.evaluate(() => { R.trenne(); return R.weit(); });
+  await s.waitForTimeout(1500);
+  const rest = await s.evaluate(() => R.weit()) - da;
+  assert.ok(rest >= 0 && rest <= 10.2, `rollt noch ${rest} cm`);
+  await s.ende();
+});
+
+pruefe('Versuch flüssig bis zur Farbe: Ohne kurzen Namen langsam, sonst in Stücken, die Linie immer in Stücken', async () => {
+  let s = await mitFarbe('namenlos', bis('rot'));
+  await papier(s, ['red', 15, 30]);
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren', 15000);
+  assert.deepEqual(await s.evaluate(() => [...new Set(R.tempi)]), [30]);
+  const weit = await s.evaluate(() => R.weit());
+  assert.ok(weit > 15 && weit < 22, `hält bei ${weit} cm`);
+  assert.match(await protokoll(s), /langer Befehl, steht darauf[^]*kurzen Namen für die Farbe klappen nicht/);
+  await s.ende();
+  for (const [art, ziel] of [['taub', 'rot'], ['dumm', 'rot'], ['gut', 'linie']]) {
+    s = await mitFarbe(art, bis(ziel));
+    await s.evaluate(() => { R.unten = () => (R.befehle.length >= 2 ? 4 : 0); });
+    await s.tap('#los');
+    await s.meldung('^Fertig gefahren', 15000);
+    assert.deepEqual(await raeder(s), Array(2).fill('mbot2.straight(2,50)'), art);
+    if (ziel === 'rot') assert.match(await protokoll(s), art === 'dumm' ? /bis zur Farbe klappt nicht[^]*Motorbefehl für flüssig fehlt/ : /bis zur Farbe klappt nicht[^]*er antwortet nicht/);
+    else assert.deepEqual(await s.evaluate(() => R.tempi), []);
     await s.ende();
   }
 });

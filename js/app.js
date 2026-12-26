@@ -477,10 +477,12 @@ $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
 $('zustand').addEventListener('click', () => {
   zeigeProtokoll();
   $('versuch').checked = roboter.versuch;
+  $('versuch-farbe').checked = roboter.versuchFarbe;
   klappeAuf($('karte'), $('zustand'));
   leseAkku();
 });
 $('versuch').addEventListener('change', () => { roboter.versuch = $('versuch').checked; });
+$('versuch-farbe').addEventListener('change', () => { roboter.versuchFarbe = $('versuch-farbe').checked; });
 for (const id of ['karte', 'programmkarte', 'neukarte']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
 $('trennen').addEventListener('click', trenne);
 $('neu').addEventListener('click', () => klappeAuf($('neukarte'), $('neu')));

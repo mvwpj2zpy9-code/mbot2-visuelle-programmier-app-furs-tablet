@@ -147,6 +147,8 @@ Der Hand folgt er flüssig: Die App schickt alle paar Zehntelsekunden ein neues 
 
 **Versuch „schneller reagieren“, am Anfang ausgeschaltet:** Hält der Roboter früher an als geplant, durch Stopp oder vor einer Wand, wartet er sonst noch die ganze geplante Fahrzeit ab, bevor er wieder etwas tut. Mit dem Schalter auf der Karte unter **Verbunden** gehen dieselben Fahrten gleich an seine Motoren, mit gleicher Strecke, gleicher Zeit und eigenem Ende, und er ist sofort wieder bereit. Beim Folgen bekommt der lange Motorbefehl dazu einen kurzen Namen auf dem Roboter, dann misst er wohl öfter. Klappt etwas davon nicht, fährt er wie bisher. Nach dem Neuladen der Seite ist der Versuch wieder aus.
 
+**Versuch „flüssig bis zur Farbe“, am Anfang ausgeschaltet:** Farben und Linien sucht er sonst in Stücken von 2 cm und misst dazwischen im Stand. Mit dem Schalter fährt er bei Farben durch, mit demselben Motorbefehl wie beim Folgen: Jedes Tempo endet nach 0,6 Sekunden von selbst, und die App erneuert es und fragt dabei nach der Farbe. Beim ersten Treffer hält er und sieht im Stand nach. War es ein falscher Wert, fährt er weiter. Er steht dann ein paar Zentimeter weit auf dem Papier, es sollte also mindestens 10 cm lang sein, bei schmaleren Streifen hilft „Tempo langsam“. Linien sucht er weiter in Stücken, sie sind zu schmal. Im Protokoll steht danach eine Zeile „Versuch: flüssig bis …“ mit allen Messungen.
+
 ## Am echten Roboter geprüft
 
 Alles mit Firmware 44.01.011:
@@ -159,6 +161,7 @@ Alles mit Firmware 44.01.011:
 
 - Ob **Stopp** jede laufende Bewegung sofort abbricht. Vor der Wand hält ihn derselbe Befehl mitten in der Fahrt an, das klappt. Wie lange er danach noch beschäftigt ist, ist nur in der Firmware gelesen.
 - **Versuch: schneller reagieren**: ob er mit dem Motorbefehl genauso weit fährt und dreht wie sonst, ob er nach Stopp gleich wieder losfährt, und ob der kurze Name beim Folgen klappt.
+- **Versuch: flüssig bis zur Farbe**: ob der Farbsensor während der Fahrt frische Werte liefert und wie oft, wie weit er auf das Papier rollt und ob die kurzen Namen für Tempo und Farbe klappen.
 - Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.
 - Licht, Töne, Hand und Joystick.
 - **Piepser**: ob ein Ton wirklich so kurz ist wie gedacht (`PIEPS` in `js/programm.js`). Am iPad: ob Bluefy den Ton der Probefahrt spielt.

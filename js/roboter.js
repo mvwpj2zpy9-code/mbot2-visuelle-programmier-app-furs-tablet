@@ -6,7 +6,7 @@ import {
 } from './protokoll.js';
 import {
   AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, FREI, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
-  PIEPS, PIEPSWEITE, HORCHE, SIEHT, piepspause, kommtVor,
+  PIEPS, PIEPSWEITE, HORCHE, SIEHT, piepspause, suchtempo, kommtVor,
 } from './programm.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -68,6 +68,7 @@ export class Roboter {
     this.leuchtet = this.klingt = false; // muss Stopp auch das beenden?
     this.kann = {}; // was die App ihm schon beigebracht hat, false: klappt bei ihm nicht
     this.versuch = false; // „schneller reagieren“, siehe direkt()
+    this.versuchFarbe = false; // „flüssig bis zur Farbe“, siehe rolleZurFarbe()
     this.unterwegs = null; // die Fahrt, die im Versuch gerade läuft
   }
 
@@ -359,8 +360,16 @@ export class Roboter {
     this.klingt ||= Boolean(piept);
     // Im Stand messen und dann ein Stück fahren. Wie weit die Wand weg ist, weiß er und fährt
     // am Stück hin. Farben sucht er alle 2 cm.
-    let frei = !sieht;
-    for (let weg = 0, stueck; ; weg += stueck) {
+    let frei = !sieht, weg = 0;
+    // Eine Linie ist nur 2 cm breit, die sucht er weiter in Stücken.
+    if (sieht && ziel !== 'linie' && this.versuchFarbe && this.kann.farbe !== false) {
+      const fahrt = await this.rolleZurFarbe(ziel, tempo, abstand, signal, piept);
+      if (fahrt.da !== undefined) return fahrt.da;
+      weg = fahrt.weg;
+      this.kann.farbe = false;
+      this.protokolliere('Versuch: Flüssig bis zur Farbe klappt nicht. Ab jetzt wieder in Stücken.');
+    }
+    for (let stueck; ; weg += stueck) {
       if (weg && !sieht) await pause(200); // Der Abstand kommt etwas verzögert.
       if (signal.aborted) throw new RoboterFehler('gestoppt');
       const x = await (sieht ? this.miss(messung(sieht)) : this.vorne());
@@ -378,6 +387,96 @@ export class Roboter {
         SUCHWEITE - weg, x > 0 ? Math.round(x - abstand) : FERN);
       await (blick ? this.fahreMitBlick(stueck, tempo, abstand, piept) : this.fahre(stueck, tempo));
     }
+  }
+
+  // Versuch „flüssig bis zur Farbe“, am echten Roboter noch nicht geprüft und am Anfang aus. Er
+  // rollt wie beim Folgen: Jedes Tempo endet nach ROLLT Millisekunden von selbst, und die App
+  // schickt es rechtzeitig neu und fragt dabei nach der Farbe. Beim ersten Treffer hält er und
+  // sieht im Stand nach. So zählt ein einzelner falscher Wert nicht, und er steht auf dem Papier.
+  // Ob unterwegs frische Farben kommen, ist nicht gemessen. Bleiben sie alt, ist nach SUCHWEITE
+  // Schluss. Gibt { da } zurück oder, wenn es so nicht geht, nur { weg } bis hierher.
+  async rolleZurFarbe(ziel, tempo, abstand, signal, piept) {
+    const farbe = messung(ZIEL[ziel].sieht), werte = [], anfang = Date.now();
+    const kann = await this.miss(KANN_ROLLEN).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
+    if (!ja(kann)) { this.protokolliere(`Motorbefehl für flüssig fehlt, Antwort: ${kann}`); return { weg: 0 }; }
+    let kurz = await this.kannFarbeKurz(farbe);
+    // Steht er schon auf der Farbe, muss er erst herunter.
+    let frei = await this.miss(farbe) < 2, leer = 0, weg = 0, runde = 0, stumm = 0, daneben = 0, rollt = 0, zeit = 0, v = 0, ende = 'nichts gefunden';
+    // Was er gefahren ist, seit das letzte Tempo galt
+    const zaehle = () => { const jetzt = Date.now(); weg += rollt && 0.34 * v * Math.min(ROLLT, jetzt - rollt) / 1000; rollt = 0; };
+    try {
+      while (weg < SUCHWEITE) {
+        if (signal.aborted) { ende = 'Stopp'; throw new RoboterFehler('gestoppt'); }
+        // Der lange Befehl braucht länger, also langsam. Und mit Piepser fragt er öfter etwas anderes.
+        const neu = suchtempo(ziel, kurz ? tempo : TEMPO.langsam, piept), los = Date.now();
+        let x;
+        try {
+          zaehle();
+          [v, rollt] = [neu, los];
+          x = await this.frage(kurz ? `(mbot2.los(${v}),mbot2.unten())[1]` : `(${rolle(v, ROLLT)},${farbe})[1]`, this.zeiten.blick, SOFORT);
+          stumm = Math.max(0, stumm - 0.1); // Auch jedes zweite Mal ist zu selten.
+        } catch (fehler) {
+          if (fehler.grund !== 'keine-antwort') throw fehler;
+          if (kurz) {
+            kurz = this.kann.farbeKurz = false;
+            this.protokolliere('Versuch: Der kurze Name für die Farbe klappt nicht, weiter mit dem langen Befehl.');
+          } else if (++stumm >= 2) {
+            ende = 'er antwortet nicht';
+            zaehle();
+            // Bei „sofort“ verschweigt er Fehler. Normal gefragt, nennt er den Grund.
+            await this.sende(skript(HALT, SOFORT, 0));
+            await this.nebenbei(farbe, this.zeiten.messen);
+            return { weg };
+          }
+          continue;
+        }
+        zeit += Date.now() - los;
+        werte.push(x);
+        leer = x > 1 ? 0 : leer + 1;
+        if (x > 1 && frei) {
+          zaehle();
+          await this.sende(skript(HALT, SOFORT, 0));
+          await pause(250); // Bis dahin steht er.
+          const steht = await this.miss(farbe);
+          werte.push(`(${steht})`);
+          if (steht > 1) { ende = 'steht darauf'; return { da: true }; }
+          daneben++;
+        }
+        frei ||= leer > 1;
+        if (piept && ++runde % 2) {
+          const vorne = await this.frage(VORNE, this.zeiten.blick, SOFORT).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; return 0; });
+          if (vorne > 0 && this.piepDran(vorne - abstand)) {
+            this.piep = Date.now();
+            await this.frage(pieps(), this.zeiten.blick, SOFORT).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
+          }
+        }
+        await pause(5);
+      }
+      return { da: false };
+    } finally {
+      await this.sende(skript(HALT, SOFORT, 0)).catch(() => {});
+      zaehle();
+      const zahl = werte.filter(Number.isFinite).length;
+      this.protokolliere(`Versuch: flüssig bis ${ZIEL[ziel].wort}: ${zahl} Messungen in je ${Math.round(zeit / (zahl || 1))} ms, Tempo ${v}, ${Math.round(weg)} cm in ${((Date.now() - anfang) / 1000).toFixed(1)} s, ${kurz ? 'kurzer' : 'langer'} Befehl, ${ende}${daneben ? `, ${daneben}-mal umsonst angehalten` : ''}. Sensoren mit der Farbe ${werte.slice(-60).join(' ')}`);
+    }
+  }
+
+  // Tempo und Farbe bekommen auf dem Roboter kurze Namen: drei Bluetooth-Pakete statt bis zu zwölf.
+  // Ob sie sitzen, prüft er im Stand.
+  async kannFarbeKurz(farbe) {
+    if (this.kann.farbeKurz === false) return false;
+    for (const name of [`setattr(mbot2,"los",lambda t:${rolle('t', ROLLT)})`, `setattr(mbot2,"unten",lambda:${farbe})`]) await this.nebenbei(name, this.zeiten.antwort);
+    let x;
+    if (ja(await this.miss('hasattr(mbot2,"los")and hasattr(mbot2,"unten")'))) {
+      try { x = await this.frage('mbot2.unten()', this.zeiten.messen); } catch (fehler) {
+        if (fehler.grund !== 'keine-antwort') throw fehler;
+        await this.wecke('mbot2.unten()');
+      }
+    }
+    const sitzt = Number.isFinite(x);
+    if (this.kann.farbeKurz !== sitzt) this.protokolliere(`Versuch: Die kurzen Namen für die Farbe ${sitzt ? 'sitzen' : 'klappen nicht'}`);
+    this.kann.farbeKurz = sitzt;
+    return sitzt;
   }
 
   // Dreht sich, bis vorne Platz ist. sinn: 1 nach rechts, -1 nach links
