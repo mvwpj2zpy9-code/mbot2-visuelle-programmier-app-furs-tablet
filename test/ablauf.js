@@ -1505,11 +1505,12 @@ pruefe('Versuch flüssig der Hand nach: Er fährt durch, je weiter weg, desto sc
   assert.ok(Math.min(...weiten) > 6 && Math.max(...weiten) < 38, `Abstand ${Math.min(...weiten)} bis ${Math.max(...weiten)}`);
   // Solange die Hand weggeht, bleibt er kein einziges Mal stehen.
   const vor = luecke.map(([, tempo]) => tempo), los = vor.findIndex((v) => v > 12), halt = vor.findIndex((v, i) => i > los && v <= 0);
-  assert.ok(halt - los > 80, `am Stück ${(halt - los) * 25} ms`);
+  const zeile = await protokoll(s);
+  assert.ok(halt - los > 80, `am Stück nur ${halt - los} von ${vor.length} Proben: ${JSON.stringify(luecke.slice(Math.max(0, halt - 8), halt + 4))} ${zeile}`);
   assert.ok(Math.max(...tempi) >= 30 && Math.min(...tempi) <= -20 && Math.max(...tempi) <= 50, tempi.join());
   assert.ok(Math.abs(weiten.at(-1) - 15) < 4, `am Ende ${weiten.at(-1)} cm`);
   assert.ok(befehle.filter((c) => c.includes('play_tone')).length + unterwegs.length > 8, 'piept dabei');
-  assert.match(await protokoll(s), /Flüssig der Hand nach: \d+ Messungen in je \d+ ms\. Abstand\/Tempo 1\d/);
+  assert.match(zeile, /Flüssig der Hand nach: \d+ Messungen in je \d+ ms\. Abstand\/Tempo 1\d/);
   await s.ende();
 });
 
