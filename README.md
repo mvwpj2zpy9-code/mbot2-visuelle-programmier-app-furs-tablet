@@ -147,9 +147,11 @@ Der Hand folgt er flüssig: Die App schickt alle paar Zehntelsekunden ein neues 
 
 Farben sucht er genauso beim Fahren: Die App erneuert das Tempo und fragt dabei nach der Farbe. Beim ersten Treffer hält er und sieht im Stand nach. War es ein falscher Wert, fährt er weiter. Er steht dann ein paar Zentimeter weit auf dem Papier, es sollte also mindestens 10 cm lang sein, bei schmaleren Streifen hilft „Tempo langsam“. Linien sucht er in Stücken von 2 cm und misst dazwischen im Stand, sie sind zum Durchfahren zu schmal. Im Protokoll steht eine Zeile „Flüssig bis …“ mit allen Messungen.
 
-**Versuch „schneller reagieren“, am Anfang ausgeschaltet:** Hält der Roboter früher an als geplant, durch Stopp oder vor einer Wand, wartet er sonst noch die ganze geplante Fahrzeit ab, bevor er wieder etwas tut. Mit dem Schalter auf der Karte unter **Verbunden** gehen dieselben Fahrten gleich an seine Motoren, mit gleicher Strecke, gleicher Zeit und eigenem Ende, und er ist sofort wieder bereit. Beim Folgen bekommt der lange Motorbefehl dazu einen kurzen Namen auf dem Roboter, dann misst er wohl öfter. Klappt etwas davon nicht, fährt er wie bisher. Nach dem Neuladen der Seite ist der Versuch wieder aus.
+Fahrten und Drehungen gehen gleich an die Motoren, mit derselben Strecke, Zeit und demselben eigenen Ende wie bei `straight()` und `turn()`. Hält er früher an als geplant, durch Stopp oder vor einer Wand, ist er sofort wieder bereit. Mit `straight()` und `turn()` wartet er sonst noch die ganze geplante Fahrzeit ab. Kennt der Roboter den Motorbefehl nicht, fährt er mit den beiden, ebenso beim Drehen, wenn jemand es in mBlock geeicht hat.
 
-**Versuch „flüssig drehen, bis frei ist“, am Anfang ausgeschaltet:** Sonst dreht er sich in Schritten von 30 Grad und misst dazwischen im Stand. Mit dem Schalter dreht er sich in einem Zug, mit einem Tempo, das wie beim Folgen nach 0,6 Sekunden von selbst endet, und die App misst dabei. War 40 Grad lang nichts im Weg, hält er und sieht im Stand nach. Klappt es nicht oder hängt der Sensor, dreht er in Schritten. Im Protokoll steht danach eine Zeile „Versuch: flüssig drehen“ mit allen Abständen.
+Bis frei ist, dreht er sich in einem Zug, mit einem Tempo, das wie beim Folgen nach 0,6 Sekunden von selbst endet, und die App misst dabei. War 40 Grad lang nichts im Weg, hält er und sieht im Stand nach. Klappt es nicht oder hängt der Sensor, dreht er in Schritten von 30 Grad. Im Protokoll steht eine Zeile „Flüssig drehen“ mit allen Abständen.
+
+Neues Fahrverhalten kommt zuerst als Versuch dazu, mit einem Schalter auf der Karte unter **Verbunden**, am Anfang ausgeschaltet. Gerade gibt es keinen.
 
 ## Am echten Roboter geprüft
 
@@ -159,13 +161,14 @@ Alles mit Firmware 44.01.011:
 - Bis zur Wand durchfahren und dort halten, dabei messen und piepsen: zehn Messungen, etwa alle 0,1 Sekunden, von 49 bis 10 cm.
 - Der Hand flüssig folgen: 51 Messungen, etwa alle 0,2 Sekunden, Tempo von 7 bis 50 vorwärts und bis 50 rückwärts. Die Regel mit den zwei Messungen kam danach dazu.
 - Flüssig fahren bis Rot. Wie oft er dabei misst, ist noch nicht bekannt, das steht im Protokoll.
+- Fahrten gleich an die Motoren: Nach Stopp fährt er sofort wieder los.
+- Sich flüssig drehen, bis frei ist: acht Messungen in 2,3 Sekunden, etwa 122 Grad, an der Wand in 10 bis 14 cm Abstand vorbei.
 
 ## Noch nicht am echten Roboter geprüft
 
-- Ob **Stopp** jede laufende Bewegung sofort abbricht. Vor der Wand hält ihn derselbe Befehl mitten in der Fahrt an, das klappt. Wie lange er danach noch beschäftigt ist, ist nur in der Firmware gelesen.
-- **Versuch: schneller reagieren**: ob er mit dem Motorbefehl genauso weit fährt und dreht wie sonst, ob er nach Stopp gleich wieder losfährt, und ob der kurze Name beim Folgen klappt.
-- **Versuch: flüssig drehen, bis frei ist**: ob er sich ohne Ruckeln dreht, ob der Abstand dabei frisch ist und ob er an der Wand vorbei stehen bleibt.
+- Ob **Stopp** jede laufende Bewegung sofort abbricht. Vor der Wand hält ihn derselbe Befehl mitten in der Fahrt an, das klappt, und nach Stopp fährt er gleich wieder los.
 - **Flüssig bis zur Farbe**: andere Farben als Rot, „eine Farbe“, und mit Piepser.
+- Nachgemessen, ob 100 cm und 90 Grad mit dem Motorbefehl genauso stimmen wie mit `straight()` und `turn()`. Die Rechnung ist dieselbe.
 - Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.
 - Licht, Töne, Hand und Joystick.
 - **Piepser**: ob ein Ton wirklich so kurz ist wie gedacht (`PIEPS` in `js/programm.js`). Am iPad: ob Bluefy den Ton der Probefahrt spielt.
