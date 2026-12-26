@@ -256,7 +256,7 @@ export class Roboter {
   }
 
   // Er kommt der Wand, die er zuletzt sah, um so viele cm näher.
-  rueckt(cm) { if (this.wand) this.wand = { x: this.wand.x - cm }; }
+  rueckt(cm) { if (this.wand) this.wand = { ...this.wand, x: this.wand.x - cm, gesagt: false }; }
 
   async drehe(grad, tempo) {
     this.sah = this.wand = null;
@@ -286,6 +286,7 @@ export class Roboter {
     try {
       // Normal, nicht SOFORT: Nur so nennt er einen Fehler beim Namen.
       await this.frage(befehl, this.zeiten.antwort);
+      fahrt.seit = Date.now() - 50; // So lange braucht seine Antwort etwa.
       if (fahrt.haelt) return true;
       const ende = this.warteAuf(() => false, ms + 20); // So lange schläft auch straight().
       fahrt.zuEnde = () => ende.scheitert('keine-antwort');
@@ -317,8 +318,10 @@ export class Roboter {
   // ihm alles danach, auch Stopp.
   async fahreMitBlick(cm, tempo, abstand, piept) {
     await this.kannDirekt(); // vorher, damit ein früher Halt nie vor der Fahrt ankommt
-    const werte = [], zeiten = [], anfang = Date.now(), rest = (um) => cm - geschafft(cm, tempo, um - anfang);
-    let faehrt = true, toene = 0, stumm = 0, frueher = false;
+    const werte = [], zeiten = [], anfang = Date.now(), weg = (um) => geschafft(cm, tempo, um - (this.unterwegs?.seit ?? anfang));
+    // Wo die Wand steht, vom Anfang dieses Stücks aus
+    const kannte = Boolean(this.wand);
+    let wo = this.wand?.x ?? Infinity, faehrt = true, toene = 0, stumm = 0, frueher = false;
     const fahrt = this.fahre(cm, tempo).finally(() => { faehrt = false; });
     fahrt.catch(() => {}); // Bei Stopp scheitert vielleicht zuerst die Messung.
     while (faehrt && !frueher && stumm < 2) {
@@ -330,10 +333,14 @@ export class Roboter {
         const gesehen = x > 0 && x < 300;
         // Steht etwas näher, als die Fahrt weit ist, bremst er nicht rechtzeitig von selbst. Bis er
         // steht, vergeht etwa eine halbe Sekunde, also je schneller er ist, desto früher anhalten.
-        // Was dann noch fehlt, fährt er danach aus dem Stand. Der Abstand kommt etwas verzögert.
-        const zuWeit = x - abstand < rest(los - 150) - 3;
+        // Was dann noch fehlt, fährt er danach aus dem Stand. Der Abstand kommt etwas verzögert,
+        // wie sehr, ist nicht gemessen. Sah er beim Losfahren noch keine Wand, hält er im Zweifel an.
+        const dort = x + weg(los - (kannte ? 75 : 150)), zuWeit = dort - abstand < cm - (kannte ? 4 : 0);
         frueher = gesehen && x < abstand + 2 + (zuWeit ? 0.15 * tempo : 0);
-        if (gesehen) this.wand = { x: x - rest(los) + (frueher ? rest(Date.now() + 150) : 0) };
+        if (gesehen) {
+          wo = Math.min(wo, dort);
+          this.wand = { x: wo - (frueher ? weg(Date.now() + 150) : cm), roh: x };
+        }
         if (frueher) await this.halteFrueher();
         else if (piept && x > 0 && this.piepDran(x - abstand)) {
           this.piep = Date.now();
@@ -356,31 +363,26 @@ export class Roboter {
   }
 
   // Wie viel ist vorne frei? Ab und zu fehlt dem echten Sensor ein Echo, dann sagt er 300, auch
-  // direkt vor der Wand. „Nichts da“ gilt darum erst, wenn er es dreimal hintereinander sagt, und
-  // auch dann nicht, wenn er eben noch eine Wand sah: Unter 5 cm ist er blind und sagt immer 300.
-  // Am echten Roboter fuhr er so mit „schnell“ gegen die Wand und schob weiter. Darum rechnet die
-  // App in this.wand mit, wie weit sie jetzt noch weg sein muss.
-  async vorne() {
-    for (let mal = 1; ; mal++) {
-      const x = await this.miss(VORNE);
-      if (x > 0 && x < 300) { this.wand = { x }; return x; }
-      if (mal === 3) return this.gemerkt() ?? x;
-      await pause(100); // So oft kommt etwa ein neuer Wert.
+  // direkt vor der Wand. „Nichts da“ gilt darum erst, wenn er es dreimal hintereinander sagt.
+  // Sah er schon eine Wand, rechnet die App in this.wand mit, wie weit sie noch weg sein muss (x) und
+  // was der Sensor zuletzt sagte (roh). Näher glaubt sie ihm sofort, weiter weg nicht: Am echten
+  // Roboter hielt er mit „schnell“ 20 cm vor der Wand, fuhr wieder an und schob dagegen. Kein Echo
+  // oder ein hängender Wert ergeben nachgestellt genau das. Hat er sich seither bewegt, um näher
+  // zu kommen (unterwegs), glaubt sie „weiter weg“ gar nicht. Sonst hat vielleicht jemand das Hindernis
+  // weggenommen: Dann müssen drei neue Werte zusammenpassen.
+  async vorne(unterwegs = false) {
+    const { wand } = this, rechnet = wand && Math.max(1, wand.x);
+    for (let mal = 1, fern = 0, vorher = 0; ; mal++) {
+      const x = await this.miss(VORNE), gut = x > 0 && x < 300, haengt = gut && x === wand?.roh;
+      if (gut && !haengt && wand && !unterwegs && x > rechnet + 10) { fern = Math.abs(x - vorher) < 5 ? fern + 1 : 1; vorher = x; }
+      if (gut && !haengt && (!wand || x <= rechnet + 10 || fern === 3)) { this.wand = { x, roh: x }; return x; }
+      if (haengt && x <= rechnet) return x;
+      if (mal < 3 && !haengt || fern && mal < 6) { await pause(100); continue; } // So oft kommt etwa ein neuer Wert.
+      if (!wand) return x;
+      if (!wand.gesagt && Math.abs(x - rechnet) > 3) this.protokolliere(`Der Sensor sagt ${x} cm. Nach der gefahrenen Strecke ist die Wand noch ${Math.round(rechnet)} cm weg, das gilt.`);
+      wand.gesagt = true;
+      return rechnet;
     }
-  }
-
-  // Steht er so weit weg, dass er die Wand sehen müsste, und sieht 2 Sekunden lang nichts, ist sie weg.
-  gemerkt() {
-    const { wand } = this;
-    if (!wand) return undefined;
-    const cm = Math.max(1, Math.round(wand.x));
-    if (!wand.leer) {
-      wand.leer = Date.now();
-      this.protokolliere(`Vorne kein Echo mehr. Er rechnet damit, dass die Wand noch ${cm} cm weg ist.`);
-    }
-    if (cm < 8 || Date.now() - wand.leer < 2000) return cm;
-    this.wand = null;
-    return undefined;
   }
 
   // Gibt zurück, ob er etwas gefunden hat.
@@ -407,7 +409,7 @@ export class Roboter {
     for (let stueck; ; weg += stueck) {
       if (weg && !sieht) await pause(200); // Der Abstand kommt etwas verzögert.
       if (signal.aborted) throw new RoboterFehler('gestoppt');
-      const x = await (sieht ? this.miss(messung(sieht)) : this.vorne());
+      const x = await (sieht ? this.miss(messung(sieht)) : this.vorne(weg > 0));
       const da = sieht ? x > 1 : x > 0 && x < abstand + 2;
       if (piept) {
         const vorne = sieht ? await this.miss(VORNE) : x;
@@ -516,7 +518,7 @@ export class Roboter {
       return { da: false, weg };
     } finally {
       this.sah = { x, um: Date.now() };
-      this.wand = x > 0 && x < 300 ? { x } : zuNah() ? { x: 5 } : null;
+      this.wand = x > 0 && x < 300 ? { x, roh: x } : zuNah() ? { x: 5 } : null;
       await this.sende(skript(HALT, SOFORT, 0)).catch(() => {});
       const mittel = Math.round((Date.now() - anfang) / (werte.length || 1));
       if (werte.length > 1 || weg) this.protokolliere(`Tempo nach Abstand, ${cm} cm: ${werte.length} Messungen in je ${mittel} ms, etwa ${Math.round(weg)} cm gefahren, ${ende}. Abstand/Tempo ${werte.slice(0, 60).join(' ')}`);

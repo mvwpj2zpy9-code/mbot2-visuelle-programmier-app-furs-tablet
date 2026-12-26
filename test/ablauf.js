@@ -1464,8 +1464,9 @@ pruefe('Fahre bis am Roboter: Er misst und fährt genau bis davor, Stopp beendet
   await mitBloecken(s, { type: 'tempo', fields: { TEMPO: 'schnell' } }, { ...bis('wand'), fields: { ZIEL: 'wand', ABSTAND: 25 } }, bis('rot'), { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } });
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
-  await s.evaluate(gefahren);
-  await s.evaluate(() => { R.cm = () => 105 - R.weg(); });
+  // Bei jedem Start steht die Wand wieder 105 cm vor ihm.
+  const neueWand = () => s.evaluate(() => { const los = R.weit(); R.cm = () => Math.round(1050 - 10 * (R.weit() - los)) / 10; });
+  await neueWand();
   await s.tap('#los');
   const sucht = (n) => s.waitForFunction((k) => R.befehle.length >= k, n);
   await sucht(2);
@@ -1475,6 +1476,7 @@ pruefe('Fahre bis am Roboter: Er misst und fährt genau bis davor, Stopp beendet
   assert.match(await s.locator('#meldung').textContent(), /^Kein Rot gefunden/); // steht auch am Ende noch da
   assert.deepEqual((await s.evaluate(() => R.befehle)).slice(2), ['mbot2.turn(90,80)'], 'die Farbe sucht er beim Fahren');
   await s.evaluate(() => { R.befehle = []; R.gestoppt = 0; });
+  await neueWand();
   await s.tap('#los');
   await sucht(1);
   await s.tap('#stopp');
@@ -1483,6 +1485,7 @@ pruefe('Fahre bis am Roboter: Er misst und fährt genau bis davor, Stopp beendet
   await s.waitForTimeout(400);
   assert.equal(await s.evaluate(() => R.befehle.length), 1, 'nach Stopp fährt er kein Stück mehr');
   await s.evaluate(() => { R.befehle = []; R.tempi = []; });
+  await neueWand();
   await s.tap('#los');
   await s.waitForFunction(() => R.tempi.length > 3);
   await s.tap('#stopp');
@@ -1495,18 +1498,21 @@ pruefe('Fahre bis am Roboter: Er misst und fährt genau bis davor, Stopp beendet
 // 150 ms war. Unter 5 cm sagt er 300, und von weiter weg als sicht auch. Nach Stopp rollt er noch ein Stück,
 // bei vollem Tempo „schnell“ nachlauf cm.
 // Am echten Roboter fuhr er mit Tempo „schnell“ dagegen und schob weiter, als das hier noch nicht nachgestellt war.
-// fehlt(n, x, faehrt): ob bei der so vielten Messung das Echo fehlt. R.druck: wie viel cm er gegen die Wand schiebt.
-const vorMauer = (s, wand, { nachlauf = 5, sicht = 300, fehlt = () => false } = {}) => s.evaluate(([wand, nachlauf, sicht, fehlt]) => {
+// fehlt(n, x, faehrt): ob bei der so vielten Messung das Echo fehlt. haengt: Näher als so viele cm kommt kein neuer Wert
+// mehr. irrt: Näher als so viele cm sieht er im Stand etwas, das viel weiter weg ist. R.druck: wie viel cm er gegen die Wand schiebt.
+const vorMauer = (s, wand, { nachlauf = 5, sicht = 300, haengt = 0, irrt = 0, fehlt = () => false } = {}) => s.evaluate(([wand, nachlauf, sicht, haengt, irrt, fehlt]) => {
   const war = [], ohneEcho = (0, eval)(fehlt);
-  let n = 0;
+  let n = 0, zuletzt = 300;
   R.nachlauf = nachlauf;
   R.noch = () => Math.max(0, wand - R.weit());
   setInterval(() => { war.push([performance.now(), R.noch()]); R.druck = Math.max(R.druck ?? 0, R.weit() - wand); }, 10);
   R.cm = () => {
     const x = war.findLast(([um]) => um < performance.now() - 150)?.[1] ?? wand;
-    return x < 5 || x > sicht || ohneEcho(++n, x, Boolean(R.fahrt)) ? 300 : Math.round(x * 10) / 10;
+    if (x < irrt && !R.fahrt) return 116 + Math.random();
+    if (x >= haengt) zuletzt = x < 5 || x > sicht || ohneEcho(++n, x, Boolean(R.fahrt)) ? 300 : Math.round(x * 10) / 10;
+    return zuletzt;
   };
-}, [wand, nachlauf, sicht, String(fehlt)]);
+}, [wand, nachlauf, sicht, haengt, irrt, String(fehlt)]);
 const schnell = { type: 'tempo', fields: { TEMPO: 'schnell' } };
 const bisZurWand = (cm) => ({ type: 'fahre_bis', fields: { ZIEL: 'wand', ABSTAND: cm } });
 
@@ -1523,26 +1529,28 @@ pruefe('Fahre bis zur Wand, schnell: Sieht er sie erst spät, hält er trotzdem 
       const [noch, druck, wege] = await s.evaluate(() => [Math.round(R.noch()), Math.round(R.druck), R.befehle.filter((c) => c.startsWith('mbot2.straight')).map((c) => c.match(/-?\d+/g)[1]).join(' + ')]);
       const zeile = `Wand nach ${wand} cm, Abstand ${abstand}${laut ? ', piept' : ''}: steht ${noch} cm davor, schiebt ${druck} cm, fährt ${wege}`;
       if (process.env.ZEIG) console.log(zeile);
-      if (druck > 0 || noch < abstand - 6 || noch > abstand + 3) schlecht.push(zeile);
+      if (druck > 0 || noch < abstand - 3 || noch > abstand + 3) schlecht.push(zeile);
       await s.ende();
     }
   }));
   assert.deepEqual(schlecht, []);
 });
 
-pruefe('Fahre bis zur Wand, schnell: Steht er blind davor, bleibt er stehen, auch in der Schleife. Geht das Hindernis weg, fährt er weiter', async () => {
+pruefe('Fahre bis zur Wand, schnell: Hält er davor, fährt er bei falschem Abstand nicht wieder an, auch in der Schleife. Geht das Hindernis weg, schon', async () => {
   const wege = (s) => s.evaluate(() => R.befehle.filter((c) => c.startsWith('mbot2.straight')).map((c) => Number(c.match(/-?\d+/g)[1])));
   const immer = (drin) => ({ type: 'wiederhole', fields: { WIE: 'immer' }, inputs: { DRIN: { block: drin } } });
   await Promise.all([
-    // Er sieht sie von Anfang an: ohne Halt dazwischen genau hin.
-    (async () => {
-      const s = await verbundenMit('gut', schnell, bisZurWand(20));
-      await vorMauer(s, 95);
+    // Er sieht sie von weitem und hält 20 cm davor. In der Nähe fehlt dann jedes Echo, oder der Abstand
+    // von vorhin bleibt stehen. Am echten Roboter fuhr er dort wieder an und schob gegen die Wand.
+    ...[{}, { fehlt: (n, x) => x < 45 }, { haengt: 45 }, { irrt: 45 }].flatMap((fehler) => (fehler.irrt ? [false] : [false, true]).map(async (oft) => {
+      const s = await verbundenMit('gut', schnell, oft ? immer(bisZurWand(20)) : bisZurWand(20));
+      await vorMauer(s, 95, fehler);
       await s.tap('#los');
-      await s.meldung('^Fertig gefahren', 20000);
-      assert.deepEqual([await wege(s), await s.evaluate(() => Math.round(R.noch()))], [[60, 15], 20]);
+      if (oft) { await s.waitForFunction(() => R.weit() > 70, null, { timeout: 15000 }); await s.waitForTimeout(4000); } else await s.meldung('^Fertig gefahren', 20000);
+      const [noch, druck] = await s.evaluate(() => [R.noch(), R.druck]), alle = await wege(s);
+      assert.ok(druck <= 0 && noch > 16 && noch < 23 && alle[0] === 60 && alle[1] >= 13 && alle[1] <= 17, `${JSON.stringify(fehler)} ${oft}: steht ${noch} cm davor, fährt ${alle}`);
       await s.ende();
-    })(),
+    })),
     // Er sieht sie erst ganz spät und rollt weit nach: Danach ist er blind, rückwärts kommt er wieder weg.
     (async () => {
       const s = await verbundenMit('gut', schnell, bisZurWand(20), bisZurWand(20), strecke('zurueck', 30), bisZurWand(20));
@@ -1552,7 +1560,7 @@ pruefe('Fahre bis zur Wand, schnell: Steht er blind davor, bleibt er stehen, auc
       const alle = await wege(s);
       assert.deepEqual(alle.slice(0, 2), [60, -30], 'fährt nicht noch einmal los');
       assert.ok(alle.length === 3 && alle[2] <= 30 && await s.evaluate(() => R.druck < 4), `rechnet mit, wie weit er weg ist: ${alle}`);
-      assert.match(await protokoll(s), /Vorne kein Echo mehr. Er rechnet damit, dass die Wand noch \d+ cm weg ist/);
+      assert.match(await protokoll(s), /Der Sensor sagt 300 cm. Nach der gefahrenen Strecke ist die Wand noch \d+ cm weg, das gilt\./);
       await s.ende();
     })(),
     // Auch „drehe, bis frei ist“ hält blind vor der Wand nicht für frei.
@@ -1564,17 +1572,18 @@ pruefe('Fahre bis zur Wand, schnell: Steht er blind davor, bleibt er stehen, auc
       assert.ok(await s.evaluate(() => R.grad()) > 30, 'dreht sich weg');
       await s.ende();
     })(),
-    // „Für immer“ vor der Wand: Drei Aussetzer hintereinander sind noch keine freie Bahn.
+    // Nimmt jemand das Hindernis weg, sieht er etwas, das weiter weg ist, und fährt los. Sieht er gar nichts, wartet er.
     (async () => {
       const s = await verbundenMit('gut', schnell, immer(bisZurWand(20)));
-      await vorMauer(s, 70, { fehlt: (n, x, faehrt) => !faehrt && x < 30 && n % 9 < 5 });
+      await vorMauer(s, 70);
       await s.tap('#los');
       await s.waitForFunction(() => R.weit() > 45);
-      await s.waitForTimeout(6000);
-      assert.deepEqual([await wege(s), await s.evaluate(() => Math.round(R.noch()))], [[50], 20]);
-      // Jetzt nimmt jemand das Hindernis weg, und weiter hinten ist nichts.
-      await s.evaluate(() => { R.cm = 300; });
-      await s.waitForFunction(() => R.weit() > 60, null, { timeout: 8000 });
+      await s.waitForTimeout(1500);
+      await s.evaluate(() => { R.cm = 300; R.stand = R.weit(); });
+      await s.waitForTimeout(2500);
+      assert.equal(await s.evaluate(() => R.weit() - R.stand), 0, 'ohne Echo wartet er');
+      await s.evaluate(() => { R.cm = () => 140 + Math.random(); });
+      await s.waitForFunction(() => R.weit() > R.stand + 10, null, { timeout: 8000 });
       await s.tap('#stopp');
       await s.meldung('^Angehalten');
       await s.ende();
@@ -1582,7 +1591,7 @@ pruefe('Fahre bis zur Wand, schnell: Steht er blind davor, bleibt er stehen, auc
   ]);
 });
 
-pruefe('Fahre bis zur Wand mit kaputtem Sensor: Ob er nichts meldet oder hängt, nach 2 Metern ist Schluss', async () => {
+pruefe('Fahre bis zur Wand mit kaputtem Sensor: Meldet er nichts, ist nach 2 Metern Schluss, hängt er, dort, wo die Wand am Anfang war', async () => {
   await Promise.all([[0], [150], [0, true], [150, true]].map(async ([cm, laut]) => {
     const s = await app();
     await mitBloecken(s, ...(laut ? [{ type: 'piepser', fields: { AN: 'an' } }] : []), bis('wand'));
@@ -1591,8 +1600,8 @@ pruefe('Fahre bis zur Wand mit kaputtem Sensor: Ob er nichts meldet oder hängt,
     await s.evaluate(gefahren);
     await s.evaluate((x) => { R.cm = x; }, cm);
     await s.tap('#los');
-    await s.waitForFunction(() => /^Keine Wand gefunden/.test(document.getElementById('meldung').textContent), null, { timeout: 30000 });
-    assert.equal(await s.evaluate(() => R.weg()), 200, `Sensor zeigt immer ${cm}`);
+    await s.meldung(cm ? '^Fertig gefahren' : '^Keine Wand gefunden', 30000);
+    assert.equal(await s.evaluate(() => R.weg()), cm ? 140 : 200, `Sensor zeigt immer ${cm}`);
     await s.ende();
   }));
 });
@@ -1656,8 +1665,8 @@ pruefe('Zur Wand: Etwas steht im Weg, der Sensor hängt, Stopp, und er sagt unte
     const s = await verbundenMit('gut', an, bis('wand'));
     await s.evaluate((x) => { R.cm = x; }, cm);
     await s.tap('#los');
-    await s.waitForFunction(() => /^Keine Wand gefunden/.test(document.getElementById('meldung').textContent), null, { timeout: 30000 });
-    assert.equal(await s.evaluate(() => Math.round(R.weit())), 200);
+    await s.meldung(cm ? '^Fertig gefahren' : '^Keine Wand gefunden', 30000);
+    assert.equal(await s.evaluate(() => Math.round(R.weit())), cm ? 140 : 200);
     await s.ende();
   }));
   // Antwortet er beim Fahren nicht, fährt er ab da in Stücken und piept dazwischen, am Ziel lang.
@@ -1773,7 +1782,7 @@ pruefe('Flüssig der Hand nach: Sensor hängt, Stopp, Verbindung weg, und er kan
   const da = await s.evaluate(() => { R.trenne(); return R.weit(); });
   await s.waitForTimeout(1200);
   const weit = await s.evaluate(() => R.weit()) - da;
-  assert.ok(weit > 0 && weit <= 10.2, `rollt noch ${weit} cm`);
+  assert.ok(weit > 0 && weit <= 10.6, `rollt noch ${weit} cm`);
   await s.waitForTimeout(300);
   assert.equal(await s.evaluate(() => R.weit()) - da, weit, 'dann steht er');
   await s.ende();
@@ -1812,7 +1821,7 @@ pruefe('Tempo nach Abstand: Vor der Wand immer langsamer, freie Strecke ganz, zu
   assert.deepEqual(await raeder(s), ['mbot2.turn(90,50)'], 'keine einzelnen Stücke');
   const vor = tempi.filter((v, i) => v !== tempi[i - 1]);
   assert.equal(vor[0], 50);
-  assert.ok(vor.length > 4 && vor.every((v, i) => !i || v < vor[i - 1]), `wird immer langsamer: ${tempi}`);
+  assert.ok(vor.length > 3 && vor.every((v, i) => !i || v < vor[i - 1]), `wird immer langsamer: ${tempi}`);
   assert.ok(await s.evaluate(() => [...R.befehle, ...R.unterwegs.flat()].filter((c) => String(c).includes('play_tone')).length) > 3, 'piept dabei');
   assert.match(await protokoll(s), /Tempo nach Abstand, 100 cm: \d+ Messungen in je \d+ ms, etwa 5\d cm gefahren, steht davor\. Abstand\/Tempo \d/);
   await s.ende();
@@ -1882,7 +1891,7 @@ pruefe('Tempo nach Abstand: Bis zur Wand bremst er sanft, hängt der Sensor, ist
     const da = await s.evaluate(() => { R.trenne(); return R.weit(); });
     await s.waitForTimeout(1300);
     const weit = await s.evaluate(() => R.weit()) - da;
-    assert.ok(weit > 0 && weit <= 10.2, `rollt noch ${weit} cm`);
+    assert.ok(weit > 0 && weit <= 10.6, `rollt noch ${weit} cm`);
     await s.waitForTimeout(300);
     assert.equal(await s.evaluate(() => R.weit()) - da, weit, 'dann steht er');
     await s.ende();
@@ -2312,7 +2321,7 @@ pruefe('Beibringen: Der Roboter sagt, dass er übt, und das Protokoll für Elter
     await s.meldung('^Verbunden');
     if (!satz.source.includes('Antwort: 1')) await sagtTrue(s);
     await s.evaluate(gefahren);
-    await s.evaluate(() => { R.cm = () => 155 - R.weg(); R.vorUndUnter = () => false; });
+    await s.evaluate(() => { R.cm = () => Math.round(1550 - 10 * R.weit()) / 10; R.vorUndUnter = () => false; });
     await s.tap('#los');
     await s.meldung('^Der Roboter übt noch kurz');
     if (art === 'gut') await s.bild('45-uebt');

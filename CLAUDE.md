@@ -48,7 +48,8 @@ Einmal ersetzte eine neue, flüssigere Fahrt die alte, die am echten Roboter vor
 - Ein Fahrweg, der in der README unter „Am echten Roboter geprüft“ steht, wird nicht ersetzt, bevor der neue auch dort steht. Nachgestellte Tests ersetzen das nicht, egal wie viele es sind.
 - Neues Fahrverhalten kommt zuerst als Versuch neben dem alten, am Anfang ausgeschaltet, mit Schalter auf der Karte unter „Verbunden“. Erst nach „klappt“ vom echten Roboter wird es der Normalfall.
 - Ein Messwert, der fehlt (0), hängt oder zu spät kommt, darf nie zu einer Fahrt ohne Ende führen. Dafür gibt es Tests mit totem und mit hängendem Sensor.
-- „Nichts da“ kann auch heißen, dass er zu nah steht: Unter 5 cm ist der Ultraschall blind. Mit Tempo „schnell“ fuhr der echte Roboter darum gegen die Wand und schob weiter. Wer im Stand nach vorne misst, nimmt `vorne()`, das rechnet die zuletzt gesehene Wand mit.
+- Ein Sensorwert darf ihn nie weiter schicken, als die Wand am Anfang weg war. Der echte Roboter hielt mit Tempo „schnell“ 20 cm davor, fuhr wieder an und schob dagegen, wahrscheinlich wegen eines falschen Abstands im Stand. Wer im Stand nach vorne misst, nimmt `vorne()`, das rechnet die gefahrene Strecke mit.
+- Eine Erklärung für einen Fehler muss zu allem passen, was am echten Roboter zu sehen war. „Unter 5 cm blind“ klang gut, er hielt aber bei 20 cm.
 - Eine Fahrt am Sensor mit jedem Tempo prüfen, nicht nur mit „normal“, und gegen `vorMauer()` in `test/ablauf.js`: Dort kommt der Abstand zu spät, er rollt nach, ist nah dran blind und kommt nicht durch die Wand.
 - Vorher im Stand genau das messen, worauf sich die Fahrt verlässt. „Stopp kommt durch“ sagt nichts darüber, ob der Abstand sich in der Schleife ändert.
 
