@@ -288,6 +288,16 @@ export class Roboter {
     this.protokolliere('Flüssig klappt nicht: Beim Fahren antwortet er nicht. Ab jetzt in Stücken.');
   }
 
+  // Wie viel ist vorne frei? Ab und zu fehlt dem echten Sensor ein Echo, dann sagt er 300, auch
+  // direkt vor der Wand. „Nichts da“ gilt darum erst, wenn er es dreimal hintereinander sagt.
+  async vorne() {
+    for (let mal = 1; ; mal++) {
+      const x = await this.miss(VORNE);
+      if (x > 0 && x < 300 || mal === 3) return x;
+      await pause(100); // So oft kommt etwa ein neuer Wert.
+    }
+  }
+
   // Gibt zurück, ob er etwas gefunden hat.
   async fahreBis(ziel, tempo, abstand, signal, piept) {
     const { sieht } = ZIEL[ziel];
@@ -298,7 +308,7 @@ export class Roboter {
     for (let weg = 0, stueck; ; weg += stueck) {
       if (weg && !sieht) await pause(200); // Der Abstand kommt etwas verzögert.
       if (signal.aborted) throw new RoboterFehler('gestoppt');
-      const x = await this.miss(messung(sieht));
+      const x = await (sieht ? this.miss(messung(sieht)) : this.vorne());
       const da = sieht ? x > 1 : x > 0 && x < abstand + 2;
       if (piept) {
         const vorne = sieht ? await this.miss(VORNE) : x;
@@ -429,7 +439,7 @@ export class Roboter {
       await this.verlerne('sieht');
     }
     await pause(200); // Der Abstand kommt etwas verzögert.
-    const x = await this.miss(messung(sieht));
+    const x = await (sieht ? this.miss(messung(sieht)) : this.vorne());
     return sieht ? x > 1 : x > 0 && x < abstand;
   }
 

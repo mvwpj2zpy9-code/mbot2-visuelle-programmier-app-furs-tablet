@@ -1397,8 +1397,13 @@ const raeder = (s) => s.evaluate(() => R.befehle.filter((c) => c.startsWith('mbo
 
 pruefe('Zur Wand: Er fährt am Stück, misst und piept unterwegs, immer schneller', async () => {
   const s = await verbundenMit('gut', an, bis('wand'), { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } });
-  // Wie am echten Roboter fehlt ab und zu ein Wert, dann kommt 300.
-  await s.evaluate(() => { let n = 0; R.dauer = 3000; R.cm = () => (++n % 7 ? Math.max(3, Math.round(70 - R.weit())) : 300); });
+  // Wie am echten Roboter fehlt ab und zu ein Wert, dann kommt 300: unterwegs und, wenn er im
+  // Stand vor der Wand nachsieht, gleich zweimal. Darum fährt er nicht noch einmal los.
+  await s.evaluate(() => {
+    let n = 0, fehlt = 2;
+    R.dauer = 3000;
+    R.cm = () => (R.fahrt ? ++n % 7 === 0 : R.vorher > 50 && fehlt-- > 0) ? 300 : Math.max(3, Math.round(70 - R.weit()));
+  });
   await s.tap('#los');
   await s.meldung('^Fertig gefahren');
   const r = await s.evaluate(() => ({ ...R, fahrt: 0, riegel: 0 }));
