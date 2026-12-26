@@ -339,7 +339,8 @@ export class Roboter {
         frueher = gesehen && x < abstand + 2 + (zuWeit ? 0.15 * tempo : 0);
         if (gesehen) {
           wo = Math.min(wo, dort);
-          this.wand = { x: wo - (frueher ? weg(Date.now() + 150) : cm), roh: x };
+          // Wie weit er nach dem frühen Halt noch rollt, weiß die App nicht. Sieht er danach nichts mehr, zieht sie es ab.
+          this.wand = { x: wo - (frueher ? weg(Date.now() + 150) : cm), roh: x, rollt: frueher ? 0.15 * tempo : 0 };
         }
         if (frueher) await this.halteFrueher();
         else if (piept && x > 0 && this.piepDran(x - abstand)) {
@@ -379,9 +380,10 @@ export class Roboter {
       if (haengt && x <= rechnet) return x;
       if (mal < 3 && !haengt || fern && mal < 6) { await pause(100); continue; } // So oft kommt etwa ein neuer Wert.
       if (!wand) return x;
-      if (!wand.gesagt && Math.abs(x - rechnet) > 3) this.protokolliere(`Der Sensor sagt ${x} cm. Nach der gefahrenen Strecke ist die Wand noch ${Math.round(rechnet)} cm weg, das gilt.`);
+      const gilt = Math.max(1, rechnet - (wand.rollt ?? 0));
+      if (!wand.gesagt && Math.abs(x - gilt) > 3) this.protokolliere(`Der Sensor sagt ${x} cm. Nach der gefahrenen Strecke ist die Wand noch ${Math.round(gilt)} cm weg, das gilt.`);
       wand.gesagt = true;
-      return rechnet;
+      return gilt;
     }
   }
 

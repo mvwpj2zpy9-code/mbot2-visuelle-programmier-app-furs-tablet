@@ -1559,7 +1559,9 @@ pruefe('Fahre bis zur Wand, schnell: Hält er davor, fährt er bei falschem Abst
       await s.meldung('^Fertig gefahren', 20000);
       const alle = await wege(s);
       assert.deepEqual(alle.slice(0, 2), [60, -30], 'fährt nicht noch einmal los');
-      assert.ok(alle.length === 3 && alle[2] <= 30 && await s.evaluate(() => R.druck < 4), `rechnet mit, wie weit er weg ist: ${alle}`);
+      // Ob er beim ersten Halt schon anstößt, hängt nur am langen Nachrollen. Danach kommt er nicht noch einmal so weit.
+      const noch = await s.evaluate(() => R.noch());
+      assert.ok(alle.length === 3 && alle[2] < 30 && noch > 8, `rechnet mit, wie weit er weg ist: ${alle}, steht ${noch} cm davor`);
       assert.match(await protokoll(s), /Der Sensor sagt 300 cm. Nach der gefahrenen Strecke ist die Wand noch \d+ cm weg, das gilt\./);
       await s.ende();
     })(),
