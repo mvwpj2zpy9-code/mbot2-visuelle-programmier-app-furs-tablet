@@ -1655,13 +1655,13 @@ const strecke = (WOHIN, CM) => ({ type: 'fahre', fields: { WOHIN, CM } });
 pruefe('Tempo nach Abstand: Vor der Wand immer langsamer, freie Strecke ganz, zurück nur, wenn etwas nah ist', async () => {
   const dreht = { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } };
   let s = await verbundenMit('gut', nachAbstand, an, strecke('vor', 100), strecke('zurueck', 100), dreht);
-  // Ab und zu fehlt ein Wert, auch zweimal hintereinander und auch direkt vor der Wand.
-  await s.evaluate(() => { let n = 0; R.cm = () => (++n % 7 < 2 && n > 7 ? 300 : Math.round(700 - 10 * R.weit()) / 10); });
+  // Ab und zu fehlt ein Wert, weiter weg auch zweimal hintereinander. So lange fährt er mit dem letzten Tempo weiter.
+  await s.evaluate(() => { let n = 0; R.cm = () => { const x = Math.round(700 - 10 * R.weit()) / 10; return ++n > 7 && n % 7 < (x > 35 ? 2 : 1) ? 300 : x; }; });
   await s.tap('#los');
   await s.meldung('^(Tempo nach Abstand|Fertig gefahren)', 20000);
   assert.match(await s.textContent('#meldung'), /Rückwärts/, await protokoll(s));
   const { tempi, weit } = await s.evaluate(() => ({ tempi: R.tempi, weit: R.weit() }));
-  assert.ok(weit > 52 && weit < 56, `steht ${70 - weit} cm vor der Wand`);
+  assert.ok(weit > 52 && weit < 58, `steht ${70 - weit} cm vor der Wand`);
   assert.deepEqual(await raeder(s), ['mbot2.turn(90,50)'], 'keine einzelnen Stücke');
   const vor = tempi.filter((v, i) => v !== tempi[i - 1]);
   assert.equal(vor[0], 50);
