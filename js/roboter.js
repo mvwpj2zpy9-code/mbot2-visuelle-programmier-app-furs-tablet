@@ -318,10 +318,15 @@ export class Roboter {
   // ihm alles danach, auch Stopp.
   async fahreMitBlick(cm, tempo, abstand, piept) {
     await this.kannDirekt(); // vorher, damit ein früher Halt nie vor der Fahrt ankommt
-    const werte = [], zeiten = [], anfang = Date.now(), weg = (um) => geschafft(cm, tempo, um - (this.unterwegs?.seit ?? anfang));
+    const werte = [], zeiten = [], anfang = Date.now(), kannte = Boolean(this.wand);
+    // Wie weit er schon ist. Kommt die Antwort auf den Fahrbefehl spät, ist er meist trotzdem längst los.
+    // Sah er vorher keine Wand, zählt lieber die spätere Zeit: Dann hält er höchstens zu früh an.
+    const weg = (um) => {
+      const seit = this.unterwegs?.seit ?? anfang;
+      return geschafft(cm, tempo, um - (kannte ? Math.min(seit, anfang + 150) : seit));
+    };
     // Wo die Wand steht, vom Anfang dieses Stücks aus. Im Stand gemessen ist das genau. Unterwegs ist es aus
-    // der Zeit geschätzt und gilt nur, wenn er sie vorher nicht sah oder etwas deutlich näher steht.
-    const kannte = Boolean(this.wand);
+    // der Zeit geschätzt und gilt nur, wenn er sie vorher nicht sah oder etwas sicher näher steht.
     let wo = this.wand?.x ?? Infinity, faehrt = true, toene = 0, stumm = 0, frueher = false;
     const fahrt = this.fahre(cm, tempo).finally(() => { faehrt = false; });
     fahrt.catch(() => {}); // Bei Stopp scheitert vielleicht zuerst die Messung.
@@ -339,7 +344,8 @@ export class Roboter {
         const dort = x + weg(los - (kannte ? 75 : 150)), zuWeit = dort - abstand < cm - (kannte ? 4 : 0);
         frueher = gesehen && x < abstand + 2 + (zuWeit ? 0.15 * tempo : 0);
         if (gesehen) {
-          if (!kannte || dort < wo - 15) wo = Math.min(wo, dort);
+          const steht = kannte ? x + weg(Date.now()) : dort;
+          if (steht < wo - (kannte ? 10 : 0)) wo = steht;
           // Wie weit er nach dem frühen Halt noch rollt, weiß die App nicht. Sieht er danach nichts mehr, zieht sie es ab.
           this.wand = { x: wo - (frueher ? weg(Date.now() + 150) : cm), roh: x, rollt: frueher ? 0.15 * tempo : 0 };
         }
