@@ -45,6 +45,8 @@ test('Antworten in JSON und in Python-Schreibweise', () => {
   assert.equal(a("{'ret': None}"), null);
   assert.equal(a('{"ret":None}'), null);
   assert.equal(a('Quatsch'), 'Quatsch');
+  // Der echte Roboter sagt 1 statt True.
+  assert.deepEqual(['{"ret":1}', '{"ret":True}', '{"ret":0}', '{"ret":False}', '{"ret":None}', '{"ret":300}'].map((x) => P.ja(a(x))), [true, true, false, false, false, false]);
 });
 
 test('nur Blöcke unter Start zählen', () => {

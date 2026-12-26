@@ -2,7 +2,7 @@
 
 import {
   DIENST, SCHREIBEN, LESEN, LADE_MODUS, LIVE_MODUS, VORBEREITEN, NEUSTART,
-  AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, Leser,
+  AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, ja, Leser,
 } from './protokoll.js';
 import {
   AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, FREI, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
@@ -344,7 +344,7 @@ export class Roboter {
   // das letzte zu Ende ist. Gibt false zurück, wenn es so nicht geht.
   async folgeMitBlick(signal, piept) {
     const kann = await this.miss(KANN_ROLLEN).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
-    if (kann !== true) return false;
+    if (!ja(kann)) { this.protokolliere(`Motorbefehl für flüssig fehlt, Antwort: ${kann}`); return false; }
     const anfang = Date.now(), werte = [];
     let tempo = 0, neu = 0, gesehen = anfang, zuletzt = 99, vorher = 0, frisch = anfang, stumm = 0, fehlt = 0, grund = '';
     try {
@@ -363,6 +363,8 @@ export class Roboter {
           if (fehler.grund !== 'keine-antwort') throw fehler;
           if (++stumm < 2) continue;
           grund = 'er antwortet nicht';
+          // Bei „sofort“ verschweigt er Fehler. Normal gefragt, nennt er den Grund. Tempo 0: Er steht.
+          await this.nebenbei(`(${rolle(0)},${VORNE})[1]`, this.zeiten.messen);
           return false;
         }
         werte.push(`${x}/${tempo}`);
@@ -526,12 +528,17 @@ export class Roboter {
   // Bringt dem Roboter einmal je Verbindung eine Funktion bei, die er dann selbst ausführt.
   async lerne(name, code) {
     const { stuecke, baue } = lehre(code), anfang = Date.now();
+    let gemerkt;
     try {
       for (const stueck of stuecke) await this.miss(stueck);
       // Nicht jede Firmware kennt beide Arten.
       for (const art of [AUSFUEHREN, AUSWERTEN]) {
         await this.nebenbei(baue, this.zeiten.antwort, art);
-        this.kann[name] = await this.miss(`"${name}" in ${APP}`) === true;
+        // 44.01.011 sagt hier 1 statt True und gilt darum als „nicht gelernt“: Dann horcht und misst
+        // die App aus der Ferne. Genau so ist es am echten Roboter bestätigt. Mit ja() liefe dort
+        // zum ersten Mal die gelernte Funktion, also erst als Versuch, nicht nebenbei.
+        gemerkt = await this.miss(`"${name}" in ${APP}`);
+        this.kann[name] = gemerkt === true;
         if (this.kann[name]) break;
       }
     } catch (fehler) {
@@ -539,7 +546,7 @@ export class Roboter {
       await this.wecke(name);
       this.kann = { ...Object.fromEntries(LERNSTOFF.map(([n]) => [n, false])), ...this.kann }; // Die anderen kämen auch nicht an.
     }
-    this.protokolliere(this.kann[name] ? `${name} gelernt in ${Date.now() - anfang} ms` : `${name} klappt nur aus der Ferne`);
+    this.protokolliere(this.kann[name] ? `${name} gelernt in ${Date.now() - anfang} ms` : `${name} klappt nur aus der Ferne (Antwort: ${gemerkt ?? 'keine'})`);
   }
 
   async verlerne(name) {

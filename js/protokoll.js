@@ -112,7 +112,8 @@ export const antwort = {
   nr: (b) => b[2] | (b[3] << 8),
   // {"err": "TypeError"}: Der Befehl kam an, ging aber schief.
   fehler: (b) => /^\{['"]err['"]: *['"]?(.*?)['"]?\}$/.exec(new TextDecoder().decode(b.slice(6)))?.[1],
-  // {"ret": ...} kommt mal als JSON, mal in Python-Schreibweise.
+  // {"ret": ...} kommt mal als JSON, mal in Python-Schreibweise. Aus True und False macht die
+  // Firmware 44.01.011 vorher 1 und 0. Ein Ja also immer mit ja() prüfen, nie mit === true.
   wert(b) {
     const roh = new TextDecoder().decode(b.slice(6, 6 + (b[4] | (b[5] << 8))));
     const json = roh.replace(/'/g, '"').replace(/\bNone\b/g, 'null').replace(/\bTrue\b/g, 'true').replace(/\bFalse\b/g, 'false');
@@ -122,6 +123,8 @@ export const antwort = {
     return roh;
   },
 };
+
+export const ja = (wert) => wert === true || wert === 1;
 
 // Setzt die Häppchen, in denen Bluetooth liefert, wieder zu Rahmen zusammen.
 // Alles dazwischen ist Text, den das Programm auf dem Roboter ausgibt.

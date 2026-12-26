@@ -41,7 +41,8 @@ function falscherRoboter(art) {
     if (b[0] === 0x0d) { R.taub = false; sag(b); return; }
     if (b[0] === 0x28) {
       const code = new TextDecoder().decode(Uint8Array.from(b.slice(6)));
-      const antwort = (wert) => { const t = [...new TextEncoder().encode(`{"ret":${wert}}`)]; sag([0x28, b[1], b[2], b[3], t.length, 0, ...t]); };
+      // Die echte Firmware 44.01.011 macht aus True eine 1 und aus False eine 0, bevor sie antwortet.
+      const antwort = (wert) => { const t = [...new TextEncoder().encode(`{"ret":${R.sagtTrue ? wert : { true: 1, false: 0 }[String(wert).toLowerCase()] ?? wert}}`)]; sag([0x28, b[1], b[2], b[3], t.length, 0, ...t]); };
       const spaeter = (wert) => (R.traege ? setTimeout(() => antwort(wert), R.traege) : antwort(wert)); // so lange braucht der echte
       const macht = (befehl, ms) => { R.befehle.push(befehl); warteschlange = warteschlange.then(() => new Promise((ok) => setTimeout(() => { antwort('None'); ok(); }, ms))); };
       // Bei „patzt“ steigt er beim ersten Licht aus, bis man ihn wieder in den Live-Modus holt.
@@ -1216,6 +1217,7 @@ pruefe('Licht, Ton und „warte bis“ am Roboter: Er wartet wirklich, der Balke
   await mitBloecken(s, ...bunt());
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
+  await sagtTrue(s);
   await s.tap('#los');
   await wartet(s, 'zweimal');
   assert.equal(await s.evaluate(() => R.beigebracht), 1, 'Horchen lernt er vor der Fahrt, nicht erst jetzt');
@@ -1392,6 +1394,8 @@ async function verbundenMit(art, ...bloecke) {
   await s.meldung('^Verbunden');
   return s;
 }
+// Eine Firmware, die True sagt statt 1: Nur bei der benutzt die App, was sie dem Roboter beibringt.
+const sagtTrue = (s) => s.evaluate(() => { R.sagtTrue = true; });
 const protokoll = async (s) => { await s.tap('#zustand'); return s.locator('#karte pre').textContent(); };
 const an = { type: 'piepser', fields: { AN: 'an' } };
 const raeder = (s) => s.evaluate(() => R.befehle.filter((c) => c.startsWith('mbot2')));
@@ -1567,7 +1571,7 @@ pruefe('Versuch flüssig der Hand nach: Sensor hängt, Stopp, Verbindung weg, un
     await folge(() => { R.cm = () => (R.befehle.length ? 300 : 24 + Math.random() / 10); });
     await s.meldung('^Fertig gefahren', 15000);
     assert.deepEqual(await raeder(s), ['mbot2.straight(9,50)']);
-    assert.match(await protokoll(s), /Flüssig der Hand nach klappt nicht/);
+    assert.match(await protokoll(s), art === 'dumm' ? /klappt nicht[^]*Motorbefehl für flüssig fehlt, Antwort: 0/ : /klappt nicht[^]*er antwortet nicht/);
     assert.equal(await s.isChecked('#versuch'), false);
     await s.ende();
   }
@@ -1722,11 +1726,13 @@ pruefe('Drehen, bis frei ist, und folgen: in Schritten zur Lücke, dann vor und 
 });
 
 pruefe('Beibringen: Der Roboter sagt, dass er übt, und das Protokoll für Eltern, ob es geklappt hat', async () => {
-  for (const [art, satz] of [['gut', /sieht gelernt in \d+ ms/], ['altklug', /sieht gelernt in \d+ ms/], ['stur', /sieht klappt nur aus der Ferne/]]) {
+  // Ohne sagtTrue antwortet er wie der echte mit 1. Dann bleibt es bei der Messung aus der Ferne.
+  for (const [art, satz] of [['gut', /sieht gelernt in \d+ ms/], ['altklug', /sieht gelernt in \d+ ms/], ['stur', /sieht klappt nur aus der Ferne \(Antwort: keine/], ['gut', /sieht klappt nur aus der Ferne \(Antwort: 1\)/]]) {
     const s = await app(art);
     await mitBloecken(s, wenn('wand', fahre(5), fahre(6)), bis('wand'));
     await s.tap('#verbinden');
     await s.meldung('^Verbunden');
+    if (!satz.source.includes('Antwort: 1')) await sagtTrue(s);
     await s.evaluate(gefahren);
     await s.evaluate(() => { R.cm = () => 155 - R.weg(); R.vorUndUnter = () => false; });
     await s.tap('#los');
@@ -1874,6 +1880,7 @@ pruefe('Fahre bis zu einer Farbe am Roboter, danach fragt „wenn“ nach der Fa
   await mitBloecken(s, ...kette);
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
+  await sagtTrue(s);
   // Nach 4 cm liegt Rot.
   await s.evaluate(() => { R.unten = () => (R.befehle.length >= 2 ? 4 : 0); R.vorUndUnter = (was) => was === 'red'; });
   await s.tap('#los');
@@ -1904,6 +1911,7 @@ pruefe('Wenn am Roboter: Er misst selbst, zählt das Klatschen, Stopp gilt auch 
   await mitBloecken(s, mehrmals(2, wenn('rot', drehe('rechts'), wenn('wand', drehe('links'), fahre(20)))), wenn('klatsch2', fahre(5), wenn('klatsch1', fahre(6), fahre(7))));
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
+  await sagtTrue(s);
   await s.evaluate(() => { let n = 0; R.vorUndUnter = () => [false, true, true][n++] ?? false; R.plan = [1, 0]; });
   await s.tap('#los');
   await s.meldung('^Fertig gefahren');
