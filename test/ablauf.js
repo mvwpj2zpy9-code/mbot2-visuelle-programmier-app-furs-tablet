@@ -297,6 +297,21 @@ async function imKasten(s, wort) {
 
 const neu = async (s, art = 'woerter') => { await s.tap('#neu'); await s.tap(`#neu-${art}`); };
 
+// Hochladen hat in der App gerade keinen Knopf. Damit der Weg dorthin nicht verkommt, laden die
+// Tests das Programm direkt über js/roboter.js. Gibt zurück, was am Roboter angekommen ist.
+const hochgeladen = async (s) => {
+  const main = await s.evaluate(async () => {
+    const [{ Roboter }, { programmAus, pythonAus }] = await Promise.all(['js/roboter.js', 'js/programm.js'].map((d) => import(new URL(d, document.baseURI).href)));
+    const roboter = window.LADER = new Roboter();
+    window.ANTEILE = [];
+    await roboter.verbinde();
+    window.NEU = await roboter.lade(pythonAus(programmAus(Blockly.serialization.workspaces.save(Blockly.getMainWorkspace()))), (n) => ANTEILE.push(n));
+    return R.dateien.main;
+  });
+  assert.equal(await s.evaluate(() => R.falsch), undefined);
+  return main;
+};
+
 // Was steht oben rechts?
 const rechts = (s) => s.evaluate(() => [...document.querySelectorAll('.rechts > *')].filter((e) => !e.hidden).map((e) => e.id));
 
@@ -360,11 +375,11 @@ pruefe('Probefahrt ohne Roboter: Quadrat endet am Start, Runden werden gezählt'
 
 pruefe('Verbinden und live fahren: jeder Befehl wartet auf den vorigen', async () => {
   const s = await app();
-  // Ein Platz, der Reihe nach: verbinden, Zustand, erst dann hochladen und losfahren
+  // Ein Platz, der Reihe nach: verbinden, Zustand, erst dann losfahren
   assert.deepEqual(await rechts(s), ['verbinden', 'probefahrt']);
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
-  assert.deepEqual(await rechts(s), ['zustand', 'laden', 'los']);
+  assert.deepEqual(await rechts(s), ['zustand', 'los']);
   assert.equal((await s.textContent('#zustand')).trim(), 'Verbunden');
   await s.tap('#zustand');
   await s.waitForFunction(() => /87 %/.test(document.getElementById('karte-text').textContent));
@@ -403,20 +418,12 @@ pruefe('Stopp hält sofort an und es geht danach weiter', async () => {
 for (const art of ['gut', 'traege']) {
   pruefe(`Laden (${art === 'gut' ? 'Roboter startet selbst neu' : 'Neustart muss befohlen werden'}), danach ohne Auswahl neu verbinden`, async () => {
     const s = await app(art);
-    await s.tap('#verbinden');
-    await s.meldung('^Verbunden');
-    await s.tap('#laden');
-    await s.waitForSelector('#fortschritt:not([hidden])');
-    assert.deepEqual(await rechts(s), ['zustand']);
-    await s.waitForTimeout(400);
-    if (art === 'gut') await s.bild('4-laden');
-    await s.meldung('^Hochgeladen! Drück am Roboter A');
-    const r = await s.evaluate(() => R);
-    assert.equal(r.falsch, undefined);
-    assert.equal(r.neustarts, 1);
-    assert.match(r.dateien.main, /for runde in range\(4\):\n        mbot2\.straight\(30, tempo\)/);
-    await s.tap('#verbinden');
-    await s.meldung('^Verbunden');
+    assert.match(await hochgeladen(s), /for runde in range\(4\):\n        mbot2\.straight\(30, tempo\)/);
+    const [neu, neustarts, anteile] = await s.evaluate(() => [NEU, R.neustarts, ANTEILE]);
+    assert.deepEqual([neu, neustarts, anteile.at(-1)], [true, 1, 1]);
+    assert.deepEqual(anteile, [...anteile].sort((a, b) => a - b));
+    await s.waitForTimeout(300); // Er startet noch neu.
+    await s.evaluate(() => LADER.verbinde());
     assert.deepEqual(await s.evaluate(() => [R.auswahl, R.verbindungen]), [1, 2]);
     await s.ende();
   });
@@ -845,7 +852,7 @@ pruefe('Leeres Programm sagt, was fehlt; loser Block zählt nicht', async () => 
 for (const [name, groesse] of [['8-hochkant', { width: 820, height: 1180 }], ['9-handy', { width: 390, height: 844 }], ['10-klein-quer', { width: 1024, height: 700 }]]) {
   pruefe(`${name}: nichts ragt hinaus`, async () => {
     const s = await app('gut', groesse);
-    const raus = () => s.evaluate(() => (document.querySelector('.unterwegs') ? ['#platz', '#stopp'] : ['#ortsschild', '#neu', '#oeffnen', '#zurueck', '#vor', ...(document.getElementById('los').hidden ? ['#verbinden', '#probefahrt'] : ['#zustand', '#laden', '#los'])]).filter((q) => {
+    const raus = () => s.evaluate(() => (document.querySelector('.unterwegs') ? ['#platz', '#stopp'] : ['#ortsschild', '#neu', '#oeffnen', '#zurueck', '#vor', ...(document.getElementById('los').hidden ? ['#verbinden', '#probefahrt'] : ['#zustand', '#los'])]).filter((q) => {
       const r = document.querySelector(q).getBoundingClientRect();
       return r.left < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.width < 12;
     }));
@@ -1327,13 +1334,7 @@ pruefe('Kann der Roboter nicht selbst horchen, horcht die App über Bluetooth', 
 pruefe('Hochladen mit Licht, Ton und „warte bis“', async () => {
   const s = await app();
   await mitBloecken(s, ...bunt());
-  await s.tap('#verbinden');
-  await s.meldung('^Verbunden');
-  await s.tap('#laden');
-  await s.meldung('^Hochgeladen! Drück am Roboter A');
-  const r = await s.evaluate(() => R);
-  assert.equal(r.falsch, undefined);
-  assert.match(r.dateien.main, /import mbuild\n[\s\S]*    cyberpi\.audio\.play_until\("meow"\)\n    horche\(2\)\n    mbot2\.straight\(20, tempo\)/);
+  assert.match(await hochgeladen(s), /import mbuild\n[\s\S]*    cyberpi\.audio\.play_until\("meow"\)\n    horche\(2\)\n    mbot2\.straight\(20, tempo\)/);
   await s.ende();
 });
 
@@ -1840,13 +1841,7 @@ pruefe('Hochladen mit Piepser, drehen, bis frei ist, folgen und Augen', async ()
   const s = await app();
   await neu(s, 'bilder');
   await mitBloecken(s, ...radar('bild_'));
-  await s.tap('#verbinden');
-  await s.meldung('^Verbunden');
-  await s.tap('#laden');
-  await s.meldung('^Hochgeladen! Drück am Roboter A');
-  const r = await s.evaluate(() => R);
-  assert.equal(r.falsch, undefined);
-  assert.match(r.dateien.main, /import mbuild\n[\s\S]*    mbuild\.ultrasonic2\.play\("dizzy"\)\n    piepser = True\n    piepse\(0\)\n    fahre_bis\("wall", tempo, 10, piept=piepser\)\n    drehe_bis\(1\)\n    folge\(piept=piepser\)\n    mbot2\.EM_stop/);
+  assert.match(await hochgeladen(s), /import mbuild\n[\s\S]*    mbuild\.ultrasonic2\.play\("dizzy"\)\n    piepser = True\n    piepse\(0\)\n    fahre_bis\("wall", tempo, 10, piept=piepser\)\n    drehe_bis\(1\)\n    folge\(piept=piepser\)\n    mbot2\.EM_stop/);
   await s.ende();
 });
 
@@ -1922,13 +1917,7 @@ pruefe('Fahre bis: Abstand nur bei der Wand, Hochladen', async () => {
   await s.tap('#vor');
   await s.waitForTimeout(300);
   assert.ok(Math.abs(await hoch() - mitAbstand) < 1);
-  await s.tap('#verbinden');
-  await s.meldung('^Verbunden');
-  await s.tap('#laden');
-  await s.meldung('^Hochgeladen! Drück am Roboter A');
-  const r = await s.evaluate(() => R);
-  assert.equal(r.falsch, undefined);
-  assert.match(r.dateien.main, /def fahre_bis\([\s\S]*    fahre_bis\("wall", tempo, 10\)\n    mbot2\.EM_stop/);
+  assert.match(await hochgeladen(s), /def fahre_bis\([\s\S]*    fahre_bis\("wall", tempo, 10\)\n    mbot2\.EM_stop/);
   await s.ende();
 });
 
@@ -2033,9 +2022,10 @@ pruefe('Fahre bis zu einer Farbe am Roboter, danach fragt „wenn“ nach der Fa
   await s.tap('#los');
   await s.waitForFunction(() => /^Keine Farbe gefunden/.test(document.getElementById('meldung').textContent), null, { timeout: 30000 });
   await s.waitForFunction(() => !document.body.matches('.unterwegs'));
-  await s.tap('#laden');
-  await s.meldung('^Hochgeladen! Drück am Roboter A');
-  assert.match(await s.evaluate(() => R.dateien.main), /    fahre_bis\("color", tempo\)\n    if sieht\("red"\):/);
+  await s.tap('#zustand');
+  await s.tap('#trennen');
+  await s.meldung('^Der Roboter ist getrennt');
+  assert.match(await hochgeladen(s), /    fahre_bis\("color", tempo\)\n    if sieht\("red"\):/);
   await s.ende();
   s = await app('dumm');
   await mitBloecken(s, ...kette);
@@ -2114,13 +2104,7 @@ pruefe('Wenn … sonst: Abstand nur bei der Wand, aus dem Kasten ziehen, Hochlad
   await s.tap('#zurueck');
   await s.waitForTimeout(300);
   assert.ok(await abstand.isVisible());
-  await s.tap('#verbinden');
-  await s.meldung('^Verbunden');
-  await s.tap('#laden');
-  await s.meldung('^Hochgeladen! Drück am Roboter A');
-  const r = await s.evaluate(() => R);
-  assert.equal(r.falsch, undefined);
-  assert.match(r.dateien.main, /def sieht\([\s\S]*def horche\([\s\S]*    if sieht\("wall", 30\):\n        mbot2\.turn\(90, tempo\)\n    else:\n        mbot2\.straight\(20, tempo\)\n    gehoert = horche\(1, 3000\)\[0\]\n    if gehoert == 1:\n        mbot2\.straight\(5, tempo\)\n    mbot2\.EM_stop/);
+  assert.match(await hochgeladen(s), /def sieht\([\s\S]*def horche\([\s\S]*    if sieht\("wall", 30\):\n        mbot2\.turn\(90, tempo\)\n    else:\n        mbot2\.straight\(20, tempo\)\n    gehoert = horche\(1, 3000\)\[0\]\n    if gehoert == 1:\n        mbot2\.straight\(5, tempo\)\n    mbot2\.EM_stop/);
   // Im Kasten liegt er unter „Ablauf“ und lässt sich herausziehen.
   await neu(s);
   const r2 = await imKasten(s, 'sonst');

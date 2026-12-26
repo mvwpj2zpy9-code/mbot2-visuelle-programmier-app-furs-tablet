@@ -1,7 +1,7 @@
 // Verbindet alles: Blöcke, Übungsplatz, Roboter und gespeicherte Programme.
 
 import { richteEin, lade, speichere, hebeHervor, zeigeRunden, sperre, BEISPIEL, LEER } from './bloecke.js';
-import { programmAus, pythonAus, kurzfassung, tutWas, hatPiepser, ZEICHEN, ZIEL, EINZELN, LAUSCHEN } from './programm.js';
+import { programmAus, kurzfassung, tutWas, hatPiepser, ZEICHEN, ZIEL, EINZELN, LAUSCHEN } from './programm.js';
 import { fahreProgramm, Gestoppt } from './fahrt.js';
 import { weckePiepser, stillePiepser } from './piep.js';
 import { Platz } from './platz.js';
@@ -95,25 +95,24 @@ function element(art, text, klasse = '') {
 // --- Zustand der Knöpfe ----------------------------------------------------
 
 // Zu sehen ist nur, was gerade geht. Es gibt immer nur einen Startknopf: ohne
-// Roboter „Probefahrt“, mit Roboter „Roboter los!“. Hochladen kommt nach dem Verbinden.
+// Roboter „Probefahrt“, mit Roboter „Roboter los!“.
 function zeigeZustand() {
   const z = roboter.zustand;
-  const da = z === 'bereit', laedt = z === 'laedt', sucht = z === 'verbinde';
+  const da = z === 'bereit', sucht = z === 'verbinde';
   const schwach = da && roboter.akkuStand > 0 && roboter.akkuStand <= AKKU_SCHWACH;
   $('zustand').dataset.zustand = z;
   $('zustand').classList.toggle('schwach', schwach);
-  $('zustand').hidden = !da && !laedt;
-  $('zustand').disabled = laedt;
+  $('zustand').hidden = !da;
   // Der Akku steht nur oben, wenn er bald leer ist, sonst auf der Karte.
-  $('zustand-text').textContent = laedt ? 'Wird hochgeladen …' : schwach ? `Akku nur ${roboter.akkuStand} %` : 'Verbunden';
+  $('zustand-text').textContent = schwach ? `Akku nur ${roboter.akkuStand} %` : 'Verbunden';
   $('karte-text').textContent = `Der Roboter ist verbunden.${roboter.akkuStand ? ` Sein Akku hat ${roboter.akkuStand} %.` : ''}${schwach ? ' Lade ihn bald auf.' : ''}`;
-  $('verbinden').hidden = da || laedt;
+  $('verbinden').hidden = da;
   $('verbinden').disabled = sucht;
   $('verbinden').textContent = sucht ? 'Suche Roboter …' : 'Roboter verbinden';
-  $('laden').hidden = $('los').hidden = !da;
-  $('probefahrt').hidden = da || laedt;
+  $('los').hidden = !da;
+  $('probefahrt').hidden = da;
   $('probefahrt').disabled = sucht;
-  for (const id of ['ortsschild', 'neu', 'oeffnen']) $(id).disabled = sucht || laedt;
+  for (const id of ['ortsschild', 'neu', 'oeffnen']) $(id).disabled = sucht;
   if (!da) $('karte').close();
   $('platz-zu').hidden = Boolean(abbruch);
   sperre(flaeche, Boolean(abbruch));
@@ -279,7 +278,7 @@ function stoppe() {
   roboter.stoppe().catch(() => {});
 }
 
-// --- Verbinden und laden ---------------------------------------------------
+// --- Verbinden -------------------------------------------------------------
 
 async function verbinde() {
   try {
@@ -310,32 +309,6 @@ async function trenne() {
   melde('Der Roboter ist getrennt.');
 }
 
-async function ladeAufRoboter() {
-  const programm = programmZumFahren();
-  if (!programm) return;
-  merke();
-  const balken = $('fortschritt');
-  balken.value = 0;
-  balken.hidden = false;
-  melde('Das Programm wandert auf den Roboter. Lass ihn an und bleib in der Nähe.', { bleibt: true });
-  try {
-    const neuGestartet = await roboter.lade(pythonAus(programm), (anteil) => {
-      balken.value = anteil;
-      if (anteil === 1) melde('Alles angekommen. Der Roboter startet neu …', { bleibt: true });
-    });
-    speicher.version('geladen');
-    melde(neuGestartet
-      ? 'Hochgeladen! Drück am Roboter A zum Losfahren und B zum Anhalten.'
-      : 'Hochgeladen. Schalte den Roboter einmal aus und wieder ein, dann drück dort A.', { bleibt: true });
-  } catch (fehler) {
-    melde('Hochladen hat nicht geklappt. Auf dem Roboter ist noch das alte Programm.', { fehler: true });
-    hilf(fehler.grund);
-  } finally {
-    balken.hidden = true;
-    zeigeZustand();
-  }
-}
-
 // --- Programme und Versionen -----------------------------------------------
 
 function merke() {
@@ -356,6 +329,7 @@ function zeigeProgramm() {
 }
 
 const zeitpunkt = (ms) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// „geladen“ steht in Versionen aus der Zeit, als es Hochladen gab.
 const ANLASS = { gestartet: 'gestartet', geladen: 'hochgeladen', ersetzt: 'vor dem Zurückholen' };
 
 // art: woerter | bilder
@@ -500,7 +474,6 @@ $('bloecke').addEventListener('pointerdown', (e) => {
 $('zurueck').addEventListener('click', () => flaeche.undo(false));
 $('vor').addEventListener('click', () => flaeche.undo(true));
 $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
-$('laden').addEventListener('click', ladeAufRoboter);
 $('zustand').addEventListener('click', () => {
   zeigeProtokoll();
   $('versuch').checked = roboter.versuch;

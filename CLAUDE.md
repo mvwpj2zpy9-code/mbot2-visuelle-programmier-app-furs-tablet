@@ -16,7 +16,8 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 ## Entschieden, bitte nicht zurückdrehen
 
 - **Platz:** So viel Bildschirm wie möglich gehört den Blöcken (mindestens zwei Drittel, ein Test prüft das). Alles andere erscheint nur, wenn es gerade etwas nützt. Vor jedem neuen Knopf klären, wann er kommt und wann er geht.
-- **Oben, nicht unten:** keine feste Leiste am unteren Rand, kein Hamburger-Menü. Rechts oben der Reihe nach: verbinden, Zustand, erst dann Hochladen und Losfahren.
+- **Oben, nicht unten:** keine feste Leiste am unteren Rand, kein Hamburger-Menü. Rechts oben der Reihe nach: verbinden, Zustand, erst dann Losfahren.
+- **Hochladen ist zurückgestellt:** Zuerst soll alles vom Tablet aus gut fahren, darum gibt es dafür keinen Knopf. Den Code nicht löschen. Neue Blöcke bekommen weiter ihr Python, aber neue Regeln beim Fahren müssen dort nicht mitziehen. Was vor der Rückkehr zu tun ist, steht in der README unter „Zurückgestellt: Hochladen“.
 - **Kasten links:** drei Gruppen mit Reitern (Fahren, Licht & Ton, Ablauf), immer eine offen. Jede Gruppe passt auf dem iPad quer ganz ins Bild, ein Test prüft das. Ähnliche Wörterblöcke sind ein Block mit Auswahl („wiederhole“ mal oder für immer, „warte“ Sekunden oder bis …), aber nur, wo der Name schon sagt, was drinsteckt. Bilderblöcke bleiben einzeln.
 - **Weniger Zahlen:** Eine Zahl kommt nur in einen Block, wenn man den Unterschied am Roboter sieht.
 - **Beim Fahren** sind nur das Programm, der Übungsplatz (bei der Probefahrt) und Stopp zu sehen. Stopp liegt über den Blöcken und wirkt schon beim Berühren.

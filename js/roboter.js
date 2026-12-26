@@ -705,6 +705,7 @@ export class Roboter {
     return this.neustartGesehen;
   }
 
+  // Hat in der App gerade keinen Knopf, siehe CLAUDE.md unter „Hochladen“.
   // Gibt zurück, ob der Neustart zu sehen war. Danach ist die Verbindung zu,
   // damit das geladene Programm ungestört läuft.
   async lade(quelltext, beiFortschritt = () => {}) {

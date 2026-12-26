@@ -7,7 +7,7 @@ Block-Programmierung für den Makeblock mBot2 auf dem iPad: fahren, drehen, fahr
 1. Die Seite in der App **Bluefy** öffnen (Safari kann kein Bluetooth). Sie braucht eine HTTPS-Adresse.
 2. **Probefahrt** lässt das Programm auf dem Bildschirm fahren, ganz ohne Roboter.
 3. Roboter einschalten, andere Roboter-Apps schließen, **Roboter verbinden**. An der Stelle steht dann der Zustand; ein Tipp darauf zeigt den Akku und **Trennen**.
-4. Erst jetzt gibt es **Roboter los!** (fährt live, statt der Probefahrt) und **Hochladen**. Hochgeladen startet das Programm am Roboter mit A und hält mit B.
+4. Erst jetzt gibt es **Roboter los!**: Das Programm fährt live, statt der Probefahrt. Das Tablet steuert dabei und muss in der Nähe bleiben.
 
 Oben links: neues Programm (Blatt) und Programm öffnen (Ordner), gespeichert wird von selbst. Beim Öffnen zeigt jedes Programm seine Spur als Bild. Ein Tipp auf den Programmnamen klappt **Umbenennen**, **Frühere Versionen** und **Löschen** auf. Der Übungsplatz erscheint für die Probefahrt von selbst und verschwindet beim Weiterbauen.
 
@@ -159,13 +159,18 @@ Alles mit Firmware 44.01.011:
 
 - Ob **Stopp** jede laufende Bewegung sofort abbricht. Vor der Wand hält ihn derselbe Befehl mitten in der Fahrt an, das klappt. Wie lange er danach noch beschäftigt ist, ist nur in der Firmware gelesen.
 - **Versuch: schneller reagieren**: ob er mit dem Motorbefehl genauso weit fährt und dreht wie sonst, ob er nach Stopp gleich wieder losfährt, und ob der kurze Name beim Folgen klappt.
-- Das Hochladen aus Bluefy heraus.
-- **Fahre bis, drehe bis frei und folge meiner Hand als hochgeladenes Programm.** Dort misst der Roboter während der Fahrt. Anders als beim gescheiterten Versuch macht die Schleife kurze Pausen, ob das reicht, ist offen. Beim ersten Mal mit viel Platz und einer Hand am Roboter ausprobieren.
 - Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.
 - Licht, Töne, Hand und Joystick.
 - **Piepser**: ob ein Ton wirklich so kurz ist wie gedacht (`PIEPS` in `js/programm.js`). Am iPad: ob Bluefy den Ton der Probefahrt spielt.
-- **Drehen, bis frei ist**: ob das Drehen im hochgeladenen Programm (`DREHTEMPO` in `js/programm.js`) auf Teppich so schnell ist wie gedacht.
 - **Augen**: ob alle fünf Stimmungen auf jeder Firmware gehen. Weitere gibt es bei Makeblock, aber nicht überall.
 - **Fahre bis**: ob er bei „eine Farbe“ am Rand des Papiers eine falsche sieht und ob Stopp die Suche mittendrin beendet.
 - **Wenn … sonst**: ob der Roboter im Stand sicher misst (`SIEHT`) und ob er ein einzelnes von einem doppelten Klatschen unterscheidet (`EINZELN` in `js/programm.js`).
 - Ob Bluefy beim **Sichern** das Teilen-Menü zeigt.
+
+## Zurückgestellt: Hochladen
+
+Ein Programm so auf den Roboter zu laden, dass es ohne Tablet fährt, hat gerade keinen Knopf. Der Code dafür ist noch da (`pythonAus()` in `js/programm.js`, `lade()` in `js/roboter.js`) und wird mitgeprüft. Bevor der Knopf zurückkommt:
+
+- **Gleiche Regeln:** Blöcke mit Sensor verhalten sich hochgeladen anders als live, zum Beispiel sucht er Farben durchgehend statt in Stücken, und der Hand folgt er schneller und ohne die Regel mit den zwei Messungen.
+- **Festes Ende:** Hochgeladen misst der Roboter während der Fahrt selbst und hält dann an. Ein ähnlicher Versuch fuhr am echten Roboter gegen die Wand. Diese Schleifen machen kurze Pausen, ob das reicht, ist offen.
+- **Am echten Roboter prüfen:** ob das Hochladen aus Bluefy klappt und ob das Drehen (`DREHTEMPO`) auf Teppich so schnell ist wie gedacht.

@@ -1,6 +1,6 @@
 ---
 name: neuer-block
-description: Einen Block für die Roboter-Fahrschule entwerfen, bauen oder umbauen, mit Wörtern und mit Bildern, am Bildschirm, live am Roboter und hochgeladen. Nutzen, sobald ein Block dazukommt, wegfällt, sich ändert oder der Roboter etwas Neues können soll.
+description: Einen Block für die Roboter-Fahrschule entwerfen, bauen oder umbauen, mit Wörtern und mit Bildern, am Bildschirm und live am Roboter. Nutzen, sobald ein Block dazukommt, wegfällt, sich ändert oder der Roboter etwas Neues können soll.
 ---
 
 # Neuer Block
@@ -24,6 +24,8 @@ description: Einen Block für die Roboter-Fahrschule entwerfen, bauen oder umbau
 | `js/platz.js`, `js/spurbild.js` | wenn er den Roboter bewegt: Übungsplatz und Vorschaubild |
 | `js/roboter.js` | wenn der Roboter dabei misst oder fährt, siehe 3 |
 | `js/app.js` | nur, wenn beim Fahren etwas zu sagen ist, etwa „nichts gefunden“ |
+
+Hochladen hat gerade keinen Knopf (README, „Zurückgestellt: Hochladen“). Das Python trotzdem mitschreiben, damit kein Block fehlt, wenn es zurückkommt. Weicht es im Verhalten ab, dort dazuschreiben.
 
 Fällt ein Block weg oder heißt etwas anders: `erneuere()` in `js/programm.js` macht aus dem alten Programm ein neues, das dasselbe tut. Dazu gehört ein Test mit Schleifen und losen Blöcken.
 
