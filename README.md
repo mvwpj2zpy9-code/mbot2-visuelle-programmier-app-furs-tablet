@@ -30,6 +30,18 @@ Kommt nichts, hält er nach 2 Metern an, sagt das in der App und macht mit dem n
 
 Bei der Probefahrt steht auf dem Übungsplatz nur, was das Programm sucht: Streifen als Vierecke um den Start, in der Reihenfolge des Programms, und außen herum eine Mauer. So ein Viereck könnt ihr auch in echt kleben. Sucht das Programm „eine Farbe“, hat jede Seite eine andere, und weiter draußen liegen noch mehr solche Vierecke.
 
+## Tempo nach Abstand
+
+„Tempo“ hat vier Stufen: langsam, normal, schnell und **nach Abstand**. Bei der letzten bestimmt der Ultraschall vorne das Tempo, und das gilt, bis ein anderes Tempo kommt:
+
+| Block | So fährt er |
+|---|---|
+| fahre vorwärts | Ist vorne viel Platz, fährt er „normal“. Ab etwa 30 cm wird er immer langsamer, 15 cm davor steht er, und der nächste Block ist dran. |
+| fahre rückwärts | Er weicht aus, bis wieder 15 cm Platz sind, je näher etwas ist, desto schneller. Ist nichts nah, bleibt er stehen. |
+| fahre bis zur Wand | Er bremst sanft, bis zum eingestellten Abstand. |
+
+Drehen, Linien und Farben gehen dabei mit „normal“. So lässt sich „folge meiner Hand“ selbst bauen: „Tempo nach Abstand, wiederhole für immer: fahre vorwärts 100 cm, fahre rückwärts 100 cm“. Bilder gibt es dafür noch keine. Bleibt er stehen, wo man eine Fahrt erwartet, sagt die App am Ende, warum.
+
 ## Piepser
 
 **Piepser an** ist ein Schalter und gilt, bis **Piepser aus** kommt oder das Programm zu Ende ist. Beim Einschalten piept der Roboter einmal, daran hört man, dass es geht. Danach piept er bei diesen Blöcken mit, je näher, desto schneller:
@@ -39,8 +51,9 @@ Bei der Probefahrt steht auf dem Übungsplatz nur, was das Programm sucht: Strei
 | fahre bis zur Wand | ab 90 cm vor dem Ziel, am Ziel einmal lang |
 | fahre bis zu einer Linie oder Farbe | wenn vorne etwas im Weg steht. Er fährt dabei langsam, denn während er piept, sieht er nichts. |
 | folge meiner Hand | nach dem Abstand der Hand |
+| fahre, mit Tempo „nach Abstand“ | je näher, desto schneller |
 
-Einparken geht also so: „Piepser an, fahre bis zur Wand, Abstand 10 cm“. Bei „fahre 20 cm“ und beim Drehen bleibt es still: Da misst er nicht.
+Einparken geht also so: „Piepser an, fahre bis zur Wand, Abstand 10 cm“. Bei „fahre 20 cm“ mit festem Tempo und beim Drehen bleibt es still: Da misst er nicht.
 
 Bei der Probefahrt piept das Tablett, und am Roboter sieht man Wellen. Ist das iPad auf lautlos gestellt, bleibt es bei den Wellen.
 
@@ -145,6 +158,8 @@ Ein erster Versuch, flüssig zu fahren, ist am echten Roboter gescheitert: Er le
 
 Der Hand folgt er flüssig: Die App schickt alle paar Zehntelsekunden ein neues Tempo, je weiter weg die Hand, desto schneller. Jedes Tempo endet nach 0,6 Sekunden von selbst, das sind höchstens 10 cm. Bremsen darf er sofort, schneller wird er erst, wenn zwei Messungen hintereinander dafür sprechen. Hängt der Sensor, ist Schluss. Antwortet der Roboter dabei nicht, folgt er in Stücken. Im Protokoll steht danach eine Zeile „Flüssig der Hand nach“ mit Abstand und Tempo.
 
+Mit Tempo „nach Abstand“ fährt er wie beim Hand-Folgen, mit derselben Rechnung, aber nur in eine Richtung und höchstens so weit, wie im Block steht. Das letzte Tempo endet genau da. Wie weit er schon ist, schätzt die App aus Tempo und Zeit, das stimmt auf ein paar Zentimeter.
+
 Farben sucht er genauso beim Fahren: Die App erneuert das Tempo und fragt dabei nach der Farbe. Beim ersten Treffer hält er und sieht im Stand nach. War es ein falscher Wert, fährt er weiter. Er steht dann ein paar Zentimeter weit auf dem Papier, es sollte also mindestens 10 cm lang sein, bei schmaleren Streifen hilft „Tempo langsam“. Linien sucht er in Stücken von 2 cm und misst dazwischen im Stand, sie sind zum Durchfahren zu schmal. Im Protokoll steht eine Zeile „Flüssig bis …“ mit allen Messungen.
 
 Fahrten und Drehungen gehen gleich an die Motoren, mit derselben Strecke, Zeit und demselben eigenen Ende wie bei `straight()` und `turn()`. Hält er früher an als geplant, durch Stopp oder vor einer Wand, ist er sofort wieder bereit. Mit `straight()` und `turn()` wartet er sonst noch die ganze geplante Fahrzeit ab. Kennt der Roboter den Motorbefehl nicht, fährt er mit den beiden, ebenso beim Drehen, wenn jemand es in mBlock geeicht hat.
@@ -168,6 +183,7 @@ Alles mit Firmware 44.01.011:
 
 - Ob **Stopp** jede laufende Bewegung sofort abbricht. Vor der Wand hält ihn derselbe Befehl mitten in der Fahrt an, das klappt, und nach Stopp fährt er gleich wieder los.
 - **Flüssig bis zur Farbe**: andere Farben als Rot, „eine Farbe“, und mit Piepser.
+- **Tempo nach Abstand**, auch in der Schleife „vorwärts, rückwärts“. Der Motorbefehl und die Rechnung sind die vom Hand-Folgen, die sind geprüft. Im Protokoll steht eine Zeile „Tempo nach Abstand“.
 - Nachgemessen, ob 100 cm und 90 Grad mit dem Motorbefehl genauso stimmen wie mit `straight()` und `turn()`. Die Rechnung ist dieselbe.
 - Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.
 - Licht, Töne, Hand und Joystick.

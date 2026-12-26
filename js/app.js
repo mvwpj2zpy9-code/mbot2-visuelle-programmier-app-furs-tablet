@@ -1,7 +1,7 @@
 // Verbindet alles: Blöcke, Übungsplatz, Roboter und gespeicherte Programme.
 
 import { richteEin, lade, speichere, hebeHervor, zeigeRunden, sperre, BEISPIEL, LEER } from './bloecke.js';
-import { programmAus, kurzfassung, tutWas, hatPiepser, ZEICHEN, ZIEL, EINZELN, LAUSCHEN } from './programm.js';
+import { programmAus, kurzfassung, tutWas, hatPiepser, ZEICHEN, ZIEL, HANDWEIT, EINZELN, LAUSCHEN } from './programm.js';
 import { fahreProgramm, Gestoppt } from './fahrt.js';
 import { weckePiepser, stillePiepser } from './piep.js';
 import { Platz } from './platz.js';
@@ -235,7 +235,9 @@ async function starte(echt) {
       warteBis: (zeichen, folgt) => warteBis(zeichen, echt, signal, folgt),
       lausche: (horcht) => lausche(horcht, echt, signal),
       beiSchritt: (id) => hebeHervor(flaeche, id),
-      beiNichts({ ziel }) {
+      beiNichts({ tut, ziel, cm }) {
+        // Erst am Ende: In einer Schleife „vorwärts, rückwärts“ ist Stehenbleiben ganz normal.
+        if (tut === 'fahre') { vermisst ||= cm > 0 ? `Tempo nach Abstand: ${HANDWEIT} cm vor einem Hindernis bleibt er stehen.` : `Tempo nach Abstand: Rückwärts fährt er nur, wenn vorne etwas näher als ${HANDWEIT} cm ist.`; return; }
         vermisst = !ziel ? 'Hier ist nirgends genug Platz. Der Roboter hat sich einmal rundherum gedreht.' : `${ZIEL[ziel].fehlt} gefunden. Nach 2 Metern hält der Roboter an.${echt && ZIEL[ziel].sieht ? ' Farben und Linien sieht er am besten auf hellem Boden.' : ''}`;
         hinweisBis = Date.now() + 5000;
         melde(vermisst);

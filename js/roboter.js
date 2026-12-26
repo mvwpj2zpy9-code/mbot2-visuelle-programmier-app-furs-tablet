@@ -6,7 +6,7 @@ import {
 } from './protokoll.js';
 import {
   AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, FREI, LUECKE, DREHTEMPO, MS_PRO_GRAD, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
-  PIEPS, PIEPSWEITE, HORCHE, SIEHT, piepspause, suchtempo, kommtVor,
+  PIEPS, PIEPSWEITE, HORCHE, SIEHT, piepspause, suchtempo, tempoNachAbstand, kommtVor,
 } from './programm.js';
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -243,12 +243,14 @@ export class Roboter {
   // Sensor falsch misst. Einmal ließ die App ihn mit drive_speed() losfahren und das Ende selbst
   // messen. Am echten Roboter fuhr er damit gegen die Wand. test/ablauf.js lässt das nicht mehr zu.
   async fahre(cm, tempo) {
+    this.sah = null;
     if (await this.kannDirekt() && await this.direkt('straight', cm, tempo)) return;
     const sekunden = Math.abs(cm) / (0.34 * tempo);
     await this.frage(`mbot2.straight(${cm},${tempo})`, 4000 + 2000 * sekunden);
   }
 
   async drehe(grad, tempo) {
+    this.sah = null;
     if (await this.kannDirekt() && !this.kann.geeicht && await this.direkt('turn', grad, tempo)) return;
     await this.frage(`mbot2.turn(${grad},${tempo})`, 5000 + (Math.abs(grad) * 60 * 50) / tempo);
   }
@@ -349,7 +351,7 @@ export class Roboter {
   }
 
   // Gibt zurück, ob er etwas gefunden hat.
-  async fahreBis(ziel, tempo, abstand, signal, piept) {
+  async fahreBis(ziel, tempo, abstand, signal, piept, nachAbstand) {
     const { sieht } = ZIEL[ziel];
     this.klingt ||= Boolean(piept);
     // Im Stand messen und dann ein Stück fahren. Wie weit die Wand weg ist, weiß er und fährt
@@ -362,6 +364,12 @@ export class Roboter {
       weg = fahrt.weg;
       this.kann.farbe = false;
       this.protokolliere('Flüssig bis zur Farbe klappt nicht. Ab jetzt wieder in Stücken.');
+    }
+    if (!sieht && nachAbstand) {
+      const fahrt = await this.gleite(SUCHWEITE, abstand, signal, piept);
+      if (fahrt.da && piept) await this.piepse(0, true);
+      if (fahrt.da !== undefined) return fahrt.da;
+      weg = fahrt.weg;
     }
     for (let stueck; ; weg += stueck) {
       if (weg && !sieht) await pause(200); // Der Abstand kommt etwas verzögert.
@@ -380,6 +388,104 @@ export class Roboter {
       stueck = sieht ? 2 : Math.min(piept && !blick ? 10 : FERN, // Sonst piept er nur zwischen den Stücken.
         SUCHWEITE - weg, x > 0 ? Math.round(x - abstand) : FERN);
       await (blick ? this.fahreMitBlick(stueck, tempo, abstand, piept) : this.fahre(stueck, tempo));
+    }
+  }
+
+  // „Fahre“ mit Tempo „nach Abstand“, am echten Roboter noch nicht geprüft. Vorwärts fährt er immer
+  // langsamer, je näher etwas kommt, und bleibt davor stehen. Rückwärts weicht er nur aus. Mit beiden
+  // in einer Schleife hält er also Abstand. Gibt zurück, ob er gefahren ist.
+  async fahreNachAbstand(cm, signal, piept) {
+    this.klingt ||= Boolean(piept);
+    let { da, weg } = await this.gleite(cm, HANDWEIT, signal, piept);
+    if (da === undefined) { // So geht es nicht, also im Stand messen und ein Stück mit festem Ende fahren.
+      if (signal.aborted) throw new RoboterFehler('gestoppt');
+      const x = await this.vorne(), platz = Math.round((x > 0 ? x : cm > 0 ? FERN : HANDWEIT) - HANDWEIT);
+      const rest = Math.sign(cm) * Math.min(Math.abs(cm) - weg, Math.sign(cm) * platz);
+      if (rest * Math.sign(cm) > 2) { await this.fahre(Math.round(rest), TEMPO.normal); weg = 1; }
+      else await pause(200); // Sonst rast eine Schleife.
+    }
+    return weg > 0;
+  }
+
+  // Er rollt wie beim Folgen, aber höchstens cm weit und nur in eine Richtung, und das Tempo hängt
+  // davon ab, wie weit es noch bis abstand ist. Wieder gilt: Jedes Tempo endet von selbst, bremsen
+  // darf er sofort, schneller wird er erst nach zwei passenden Messungen.
+  // Gibt { da, weg } zurück, da: ob er vor etwas hält. Geht es so nicht, fehlt da.
+  async gleite(cm, abstand, signal, piept) {
+    if (this.kann.rollen === undefined) {
+      const kann = await this.miss(KANN_ROLLEN).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
+      this.kann.rollen = ja(kann);
+      if (!this.kann.rollen) this.protokolliere(`Motorbefehl für flüssig fehlt, Antwort: ${kann}`);
+    }
+    if (!this.kann.rollen) return { weg: 0 };
+    const sinn = Math.sign(cm), weit = Math.abs(cm), werte = [], anfang = Date.now();
+    // Kommt der Block gleich nach einem anderen, gilt noch, was der zuletzt sah. Sonst käme in der
+    // Schleife „vorwärts, rückwärts“ eine Hand schon ganz nah, bevor er ausweicht.
+    let x = Date.now() - (this.sah?.um ?? 0) < 400 ? this.sah.x : await this.vorne(), davor = x, kam = 0, fehlt = 0, weg = 0, v = 0, ms = 0, seit = 0, steht = 0, hielt = 0, stumm = 0, frisch = anfang, ende = `nach ${weit} cm`;
+    // Was er seit dem letzten Zählen gefahren ist. ms: So lange gilt das Tempo noch.
+    const zaehle = () => {
+      const jetzt = Date.now(), dauer = Math.min(ms, jetzt - seit);
+      weg += 0.34 * Math.abs(v) * dauer / 1000;
+      ms -= dauer;
+      seit = jetzt;
+    };
+    // So nah, dass der Sensor es nicht mehr sieht? Das merkt er sich auch von einem Block zum nächsten.
+    const zuNah = () => !(x > 0 && x < HANDSICHT) && Date.now() - (this.nahUm ?? 0) < 600;
+    const soll = () => {
+      if (x > 0 && x < 9) this.nahUm = Date.now();
+      if (sinn < 0) return zuNah() ? -TEMPO.normal : x > 0 ? Math.min(0, tempoNachAbstand(x - abstand)) : 0;
+      if (zuNah()) return 0;
+      return x > 0 ? Math.max(0, tempoNachAbstand(Math.min(x, davor) - abstand)) : TEMPO.langsam; // 0: Der Sensor sagt nichts.
+    };
+    try {
+      while (weg < weit && Date.now() - anfang < FOLGEZEIT * 1000) {
+        if (signal.aborted) { ende = 'Stopp'; throw new RoboterFehler('gestoppt'); }
+        const neu = soll();
+        steht = neu ? 0 : steht + 1;
+        if (steht === 1) hielt = Date.now();
+        // Zu Ende ist der Block, wenn er kurz steht. Ist der andere dran, vorwärts oder rückwärts, gleich.
+        if (steht > 1 && (Date.now() - hielt > 250 || tempoNachAbstand(x - abstand) * sinn < 0)) { ende = sinn > 0 ? 'steht davor' : 'genug Platz'; return { da: true, weg }; }
+        // Das letzte Stück endet genau da, wo die Strecke zu Ende ist.
+        const dauer = neu && Math.max(50, Math.min(ROLLT, Math.round((weit - weg) / (0.34 * Math.abs(neu)) * 1000)));
+        const befehl = neu ? `(${rolle(neu, dauer)},${VORNE})[1]` : v ? `(${HALT},${VORNE})[1]` : VORNE;
+        let neues;
+        try {
+          zaehle();
+          [v, ms] = [neu, dauer];
+          neues = await this.frage(befehl, this.zeiten.blick, SOFORT);
+          stumm = Math.max(0, stumm - 0.1);
+        } catch (fehler) {
+          if (fehler.grund !== 'keine-antwort') throw fehler;
+          if (++stumm < 2) continue;
+          ende = 'er antwortet nicht';
+          zaehle();
+          await this.sende(skript(HALT, SOFORT, 0));
+          await this.nebenbei(rolleUndMiss(0), this.zeiten.messen); // Normal gefragt, nennt er den Grund.
+          this.kann.rollen = false;
+          return { weg };
+        }
+        werte.push(`${neues}/${v}`);
+        // 300 heißt: nichts da. Das sagt er ab und zu auch direkt vor der Wand, also erst beim dritten Mal glauben.
+        fehlt = neues > 0 && neues < 300 ? 0 : fehlt + 1;
+        davor = x;
+        if (!fehlt || fehlt > 2) x = neues;
+        // Fährt er und bleibt der Abstand dabei aufs Zehntel gleich, hängt der Sensor.
+        if (!v || fehlt || neues !== kam) frisch = Date.now();
+        kam = neues;
+        if (Date.now() - frisch > 1000) { ende = 'der Abstand hängt'; return { da: false, weg }; }
+        if (piept && x > 0 && this.piepDran(x - abstand)) {
+          this.piep = Date.now();
+          await this.frage(pieps(), this.zeiten.blick, SOFORT).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
+        }
+        await pause(20);
+        zaehle();
+      }
+      return { da: false, weg };
+    } finally {
+      this.sah = { x, um: Date.now() };
+      await this.sende(skript(HALT, SOFORT, 0)).catch(() => {});
+      const mittel = Math.round((Date.now() - anfang) / (werte.length || 1));
+      if (werte.length > 1 || weg) this.protokolliere(`Tempo nach Abstand, ${cm} cm: ${werte.length} Messungen in je ${mittel} ms, etwa ${Math.round(weg)} cm gefahren, ${ende}. Abstand/Tempo ${werte.slice(0, 60).join(' ')}`);
     }
   }
 
@@ -597,7 +703,7 @@ export class Roboter {
         if (da) {
           gesehen = Date.now();
           zuletzt = x;
-          neu = Math.abs(cm) > 2 ? Math.max(-TEMPO.normal, Math.min(TEMPO.normal, Math.round(cm * (cm > 0 ? 3 : 6)))) : 0;
+          neu = tempoNachAbstand(cm);
           if (piept && this.piepDran((x - 5) * 2)) {
             this.piep = Date.now();
             await this.frage(pieps(), this.zeiten.blick, SOFORT).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });

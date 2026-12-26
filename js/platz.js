@@ -3,7 +3,7 @@
 
 import { BILDER } from './bilder.js';
 import { Gestoppt, schlafe } from './fahrt.js';
-import { AUGEN, BUNT, LICHT, SCHALTER, TON, ZIEL, SUCHWEITE, DREHTEMPO, LUECKE, HANDWEIT, PIEPSWEITE, PIEPS, FREI, suchtempo, piepspause, zieleIn, kommtVor } from './programm.js';
+import { AUGEN, BUNT, LICHT, SCHALTER, TON, ZIEL, SUCHWEITE, DREHTEMPO, LUECKE, HANDWEIT, HANDSICHT, tempoNachAbstand, PIEPSWEITE, PIEPS, FREI, suchtempo, piepspause, zieleIn, kommtVor } from './programm.js';
 import { piep } from './piep.js';
 import { teppich, papier, mauer, roboter, blick, wellen, hand, massstab, sprechblase } from './teppich.js';
 
@@ -27,7 +27,7 @@ export class Platz {
   // etwas zu finden. Bei den Maßen hält der Roboter mitten in einem Feld.
   // streifen: { innen, breit, seiten: [oben, rechts, unten, links] }, von innen nach außen
   stelleAuf(programm) {
-    const ziele = zieleIn(programm), dreht = kommtVor(programm, (s) => s.tut === 'drehe_bis'), wand = ziele.includes('wand') || dreht;
+    const ziele = zieleIn(programm), dreht = kommtVor(programm, (s) => s.tut === 'drehe_bis'), wand = ziele.includes('wand') || dreht || kommtVor(programm, (s) => s.nachAbstand);
     const rundum = (ziel, i) => ({ innen: 48 + 20 * i, breit: ziel === 'linie' ? 3 : 6, seiten: Array(4).fill(ziel) });
     let zeigt = -1; // Bis zu diesem Streifen ist von Anfang an alles zu sehen, -1: bis zum letzten.
     if (ziele.includes('farbe')) {
@@ -68,11 +68,12 @@ export class Platz {
 
   // Fährt bis zum Ziel und gibt zurück, ob da eins war. Wie am Roboter gilt: Steht er
   // schon auf der Farbe, sucht er die nächste.
-  async fahreBis(ziel, tempo, abstand, signal, piept) {
+  async fahreBis(ziel, tempo, abstand, signal, piept, nachAbstand) {
     const weg = ziel === 'wand' ? Math.max(0, this.vorne() - abstand) : this.bisStreifen(ziel);
     try {
       if (piept) this.piept = { noch: () => this.vorne() - abstand, zuletzt: 0 };
-      if (weg) await this.fahre(Math.min(weg, SUCHWEITE), suchtempo(ziel, tempo, piept), signal);
+      if (nachAbstand && ziel === 'wand') await this.gleite(Math.min(weg, SUCHWEITE), abstand, signal);
+      else if (weg) await this.fahre(Math.min(weg, SUCHWEITE), suchtempo(ziel, tempo, piept), signal);
     } finally { this.piept = null; }
     if (piept && ziel === 'wand' && weg <= SUCHWEITE) {
       piep(PIEPS.lang);
@@ -80,6 +81,37 @@ export class Platz {
     }
     await schlafe(200, signal);
     return weg <= SUCHWEITE;
+  }
+
+  // Tempo „nach Abstand“: vor einem Hindernis immer langsamer, und rückwärts nur, wenn es zu nah ist.
+  // Gibt zurück, ob er gefahren ist.
+  async fahreNachAbstand(cm, signal, piept) {
+    try {
+      if (piept) this.piept = { noch: () => this.vorne() - HANDWEIT, zuletzt: 0 };
+      if (await this.gleite(cm, HANDWEIT, signal)) return true;
+    } finally { this.piept = null; }
+    await schlafe(200, signal);
+    return false;
+  }
+
+  // Das Tempo ändert sich unterwegs. Darum erst ausrechnen, wo er alle 20 ms ist.
+  async gleite(cm, abstand, signal) {
+    const sinn = Math.sign(cm), platz = this.vorne() - abstand, orte = [];
+    for (let weg = 0; weg < Math.abs(cm);) {
+      const v = tempoNachAbstand(platz - sinn * weg) * sinn;
+      if (v <= 0) break;
+      orte.push(weg = Math.min(Math.abs(cm), weg + CM_PRO_S * v * 0.02));
+    }
+    if (!orte.length) return false;
+    const { x, y } = this, [dx, dy] = this.richtung(sinn);
+    this.spur.push([x, y]);
+    await this.bewege(orte.length * 0.02, signal, (t) => {
+      const weg = orte[Math.min(orte.length, Math.max(1, Math.ceil(t * orte.length))) - 1];
+      this.x = x + dx * weg;
+      this.y = y + dy * weg;
+      this.spur[this.spur.length - 1] = [this.x, this.y];
+    });
+    return true;
   }
 
   // Dreht sich, bis vorne Platz ist, mit derselben Regel wie der echte Roboter. Sein Blick

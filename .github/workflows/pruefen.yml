@@ -13,9 +13,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# Scheitert auf dem Prüfzweig ein Test, gilt der Lauf trotzdem als bestanden: Sonst schickt GitHub
+# jedes Mal eine Mail. Der Schritt selbst bleibt rot, siehe Skill „veroeffentlichen“. Auf main zählt er.
 jobs:
   logik:
     name: Logik
+    continue-on-error: ${{ github.ref == 'refs/heads/pruefung-github' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -26,6 +29,7 @@ jobs:
 
   bedienung:
     name: Bedienung (${{ matrix.browser }})
+    continue-on-error: ${{ github.ref == 'refs/heads/pruefung-github' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     # Bringt beide Browser fertig mit. Die Nummer muss zu playwright in package.json passen.

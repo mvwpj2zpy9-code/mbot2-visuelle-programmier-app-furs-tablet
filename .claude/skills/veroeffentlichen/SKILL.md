@@ -30,8 +30,10 @@ Deutsch einchecken: was sich für die Kinder ändert, warum, und was nur nachges
 git push origin HEAD:refs/heads/pruefung-github
 R=$(git remote get-url origin | sed -E 's#(\.git)?$##; s#.*[:/]([^/]+/[^/]+)$#\1#')
 LAUF=$(gh api "repos/$R/actions/runs?head_sha=$(git rev-parse HEAD)" --jq '.workflow_runs[0].id')
-gh api "repos/$R/actions/runs/$LAUF/jobs" --jq '.jobs[] | [.name,.status,.conclusion] | @tsv'
+gh api "repos/$R/actions/runs/$LAUF/jobs" --jq '.jobs[] | [.name, .status, .conclusion, "rot: " + ([.steps[] | select(.conclusion == "failure") | .name] | join(", "))] | @tsv'
 ```
+
+**Nicht auf das Ergebnis des ganzen Laufs schauen.** Auf diesem Zweig ist es immer grün, damit bei einem roten Test keine Mail verschickt wird. Es zählt, dass hinter „rot:“ bei keinem Teil etwas steht. Und erst wieder pushen, wenn der Lauf fertig ist: Ein neuer Push bricht den alten ab, auch das kann eine Mail auslösen.
 
 Weiter nur, wenn „Logik“ und „Bedienung“ mit Chromium und WebKit grün sind. WebKit ist die Technik im iPad und läuft nur dort. „Online stellen“ wird auf diesem Zweig übersprungen.
 

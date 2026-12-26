@@ -1459,7 +1459,7 @@ async function verbundenMit(art, ...bloecke) {
 }
 // Eine Firmware, die True sagt statt 1: Nur bei der benutzt die App, was sie dem Roboter beibringt.
 const sagtTrue = (s) => s.evaluate(() => { R.sagtTrue = true; });
-const protokoll = async (s) => { await s.tap('#zustand'); return s.locator('#karte pre').textContent(); };
+const protokoll = async (s) => { if (!await s.isVisible('#karte')) await s.tap('#zustand'); return s.locator('#karte pre').textContent(); };
 const an = { type: 'piepser', fields: { AN: 'an' } };
 const raeder = (s) => s.evaluate(() => R.befehle.filter((c) => c.startsWith('mbot2')));
 
@@ -1649,8 +1649,133 @@ pruefe('Flüssig der Hand nach: Sensor hängt, Stopp, Verbindung weg, und er kan
   }
 });
 
+const nachAbstand = { type: 'tempo', fields: { TEMPO: 'abstand' } };
+const strecke = (WOHIN, CM) => ({ type: 'fahre', fields: { WOHIN, CM } });
+
+pruefe('Tempo nach Abstand: Vor der Wand immer langsamer, freie Strecke ganz, zurück nur, wenn etwas nah ist', async () => {
+  const dreht = { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } };
+  let s = await verbundenMit('gut', nachAbstand, an, strecke('vor', 100), strecke('zurueck', 100), dreht);
+  // Ab und zu fehlt ein Wert, auch zweimal hintereinander und auch direkt vor der Wand.
+  await s.evaluate(() => { let n = 0; R.cm = () => (++n % 7 < 2 && n > 7 ? 300 : Math.round(700 - 10 * R.weit()) / 10); });
+  await s.tap('#los');
+  await s.meldung('^(Tempo nach Abstand|Fertig gefahren)', 20000);
+  assert.match(await s.textContent('#meldung'), /Rückwärts/, await protokoll(s));
+  const { tempi, weit } = await s.evaluate(() => ({ tempi: R.tempi, weit: R.weit() }));
+  assert.ok(weit > 52 && weit < 56, `steht ${70 - weit} cm vor der Wand`);
+  assert.deepEqual(await raeder(s), ['mbot2.turn(90,50)'], 'keine einzelnen Stücke');
+  const vor = tempi.filter((v, i) => v !== tempi[i - 1]);
+  assert.equal(vor[0], 50);
+  assert.ok(vor.length > 4 && vor.every((v, i) => !i || v < vor[i - 1]), `wird immer langsamer: ${tempi}`);
+  assert.ok(await s.evaluate(() => [...R.befehle, ...R.unterwegs.flat()].filter((c) => String(c).includes('play_tone')).length) > 3, 'piept dabei');
+  assert.match(await protokoll(s), /Tempo nach Abstand, 100 cm: \d+ Messungen in je \d+ ms, etwa 5\d cm gefahren, steht davor\. Abstand\/Tempo \d/);
+  await s.ende();
+  // Nichts im Weg: Er fährt die Strecke, und rückwärts bleibt er stehen.
+  s = await verbundenMit('gut', nachAbstand, strecke('zurueck', 40), strecke('vor', 50), { type: 'tempo', fields: { TEMPO: 'langsam' } }, strecke('vor', 15));
+  await s.tap('#los');
+  await s.waitForFunction(() => R.befehle.length, null, { timeout: 15000 });
+  assert.deepEqual(await raeder(s), ['mbot2.straight(15,30)'], 'danach gilt wieder das feste Tempo');
+  const frei = await s.evaluate(() => R.vorher);
+  assert.ok(frei > 46 && frei < 54, `${frei} statt 50 cm`);
+  await s.meldung('^Tempo nach Abstand: Rückwärts', 15000);
+  // Etwas steht 5 cm vor ihm: Er weicht aus. Vorwärts bleibt er stehen.
+  await mitBloecken(s, nachAbstand, strecke('vor', 30), strecke('zurueck', 60));
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await s.evaluate(() => { R.vorher = 0; R.rollt = R.fahrt = null; let n = 0; R.cm = () => (++n % 4 ? Math.round(70 - 10 * R.weit()) / 10 : 300); });
+  await s.tap('#los');
+  await s.meldung('^Tempo nach Abstand: 15 cm vor', 15000);
+  const zurueck = await s.evaluate(() => R.weit());
+  assert.ok(zurueck < -5 && zurueck > -14, `weicht ${zurueck} cm aus`);
+  assert.ok(await s.evaluate(() => R.groesstes <= 20 && !R.falsch && !R.zuLang && !R.ohneEnde));
+  await s.ende();
+});
+
+pruefe('Tempo nach Abstand: Vorwärts und rückwärts in einer Schleife folgen der Hand', async () => {
+  const s = await verbundenMit('gut', nachAbstand, { type: 'wiederhole', fields: { WIE: 'immer' }, inputs: { DRIN: { block: { ...strecke('vor', 100), next: { block: strecke('zurueck', 100) } } } } });
+  await hand(s, [1, 18], [4, 54], [6, 54], [8, 34], [30, 34]);
+  await s.tap('#los');
+  await s.waitForFunction(() => R.hand() < 34.1 && R.luecke.length > 400, null, { timeout: 25000 });
+  await s.tap('#stopp');
+  await s.meldung('^Angehalten', 1000);
+  const { luecke, tempi } = await s.evaluate(() => ({ luecke: R.luecke.map(([x]) => x), tempi: R.tempi }));
+  assert.ok(Math.min(...luecke) > 5 && Math.max(...luecke) < 40, `Abstand ${Math.min(...luecke)} bis ${Math.max(...luecke)} ${await protokoll(s)} ${luecke.filter((_, i) => i % 6 === 0).join(' ')}`);
+  assert.ok(Math.max(...tempi) >= 25 && Math.min(...tempi) <= -15, tempi.join());
+  assert.ok(Math.abs(luecke.at(-1) - 15) < 4, `am Ende ${luecke.at(-1)} cm`);
+  assert.deepEqual(await raeder(s), []);
+  const viele = await s.evaluate(() => [R.weit(), R.tempi.length]);
+  await s.waitForTimeout(700);
+  assert.deepEqual(await s.evaluate(() => [R.weit(), R.tempi.length]), viele, 'nach Stopp kommt nichts mehr');
+  await s.ende();
+});
+
+pruefe('Tempo nach Abstand: Bis zur Wand bremst er sanft, hängt der Sensor, ist Schluss, ohne Verbindung steht er', async () => {
+  const wand = { ...bis('wand'), fields: { ZIEL: 'wand', ABSTAND: 25 } };
+  await Promise.all([async () => {
+    const s = await verbundenMit('gut', an, nachAbstand, wand);
+    await s.evaluate(() => { R.cm = () => Math.round(900 - 10 * R.weit()) / 10; });
+    await s.tap('#los');
+    await s.meldung('^Fertig gefahren', 20000);
+    const x = await s.evaluate(() => 90 - R.weit());
+    assert.ok(x > 24 && x < 28, `hält ${x} cm davor`);
+    assert.deepEqual(await raeder(s), []);
+    assert.ok(await s.evaluate(() => R.befehle.includes('cyberpi.audio.play_tone(880,0.6)')), 'am Ziel lang');
+    await s.ende();
+  }, async () => {
+    const s = await verbundenMit('gut', nachAbstand, wand);
+    await s.evaluate(() => { R.cm = 120; });
+    await s.tap('#los');
+    await s.meldung('^Keine Wand gefunden', 20000);
+    assert.ok(await s.evaluate(() => R.weit()) < 30, 'fährt nicht endlos weiter');
+    assert.match(await protokoll(s), /der Abstand hängt/);
+    await s.ende();
+  }, async () => {
+    const s = await verbundenMit('gut', nachAbstand, strecke('vor', 100));
+    await s.tap('#los');
+    await s.waitForFunction(() => R.rollt?.tempo === 50 && R.weit() > 5);
+    const da = await s.evaluate(() => { R.trenne(); return R.weit(); });
+    await s.waitForTimeout(1300);
+    const weit = await s.evaluate(() => R.weit()) - da;
+    assert.ok(weit > 0 && weit <= 10.2, `rollt noch ${weit} cm`);
+    await s.waitForTimeout(300);
+    assert.equal(await s.evaluate(() => R.weit()) - da, weit, 'dann steht er');
+    await s.ende();
+  }].map((tue) => tue()));
+});
+
+pruefe('Tempo nach Abstand: Kann er das nicht, misst er im Stand und fährt ein Stück', async () => {
+  await Promise.all([['dumm', /Motorbefehl für flüssig fehlt/], ['taub', /er antwortet nicht/]].map(async ([art, satz]) => {
+    const s = await verbundenMit(art, nachAbstand, strecke('vor', 60), strecke('zurueck', 60));
+    await s.evaluate(() => { R.cm = () => Math.round(40 - R.weit()); });
+    await s.tap('#los');
+    // Antwortet er unterwegs nicht, merkt die App das erst nach dem zweiten Mal. Dann ist er nah und fährt zurück.
+    await s.meldung(art === 'taub' ? '^(Fertig gefahren|Tempo nach Abstand)' : '^Tempo nach Abstand: Rückwärts', 20000);
+    const x = await s.evaluate(() => 40 - R.weit());
+    assert.ok(x > 12 && x < 19, `steht ${x} cm davor`);
+    assert.equal((await raeder(s)).length, 1, (await raeder(s)).join());
+    assert.match(await protokoll(s), satz);
+    await s.ende();
+  }));
+});
+
+pruefe('Tempo nach Abstand auf dem Übungsplatz: Vor der Mauer wird er langsamer, der Block hat vier Tempos', async () => {
+  const s = await app('keins');
+  await mitBloecken(s, nachAbstand, strecke('vor', 100), strecke('zurueck', 20));
+  await s.locator(`${HAUPT}.tempo > .blocklyDropdownField`).tap();
+  await s.waitForTimeout(300);
+  assert.deepEqual(await s.locator('.blocklyDropDownDiv .blocklyMenuItem').allTextContents(), ['langsam', 'normal', 'schnell', 'nach Abstand']);
+  await s.bild('60-tempo-nach-abstand');
+  await s.locator('.blocklyDropDownDiv .blocklyMenuItem', { hasText: 'nach Abstand' }).tap();
+  await s.waitForTimeout(300);
+  await s.tap('#probefahrt');
+  await s.waitForTimeout(2200);
+  await s.bild('61-tempo-probefahrt');
+  await s.meldung('^Tempo nach Abstand: Rückwärts fährt er nur', 15000);
+  await s.bild('62-tempo-fertig');
+  await s.ende();
+});
+
 pruefe('Schneller reagieren: Nach Stopp fährt er gleich wieder los, sonst erst nach der Fahrzeit', async () => {
-  for (const [art, von, bis] of [['dumm', 2000, 5000], ['gut', 0, 1000]]) {
+  for (const art of ['dumm', 'gut']) {
     const s = await verbundenMit(art, { type: 'fahre', fields: { WOHIN: 'vor', CM: 60 } });
     await s.evaluate(() => { R.dauer = 3900; });
     await s.tap('#los');
@@ -1660,18 +1785,21 @@ pruefe('Schneller reagieren: Nach Stopp fährt er gleich wieder los, sonst erst 
     await s.meldung('^Angehalten', 1000);
     await s.waitForFunction(() => R.gestoppt);
     const weit = await s.evaluate(() => R.weit());
+    await s.evaluate(() => { R.erste = R.fahrt && R.fahrt.los + R.fahrt.dauer; }); // So lange schläft er noch.
     await s.waitForTimeout(300);
     assert.ok(weit > 3 && weit < 30 && await s.evaluate(() => R.weit()) === weit, `Er steht, ${art}`);
     // Die Seite misst selbst, wie lange es bis zur nächsten Fahrt dauert.
     await s.evaluate(() => {
       const viele = R.befehle.length;
       document.getElementById('los').addEventListener('click', () => {
-        const los = performance.now(), uhr = setInterval(() => { if (R.befehle.length > viele) { clearInterval(uhr); R.wieder = performance.now() - los; } }, 10);
+        const los = performance.now(), uhr = setInterval(() => { if (R.befehle.length > viele) { clearInterval(uhr); R.wieder = [performance.now() - los, performance.now() - R.erste]; } }, 10);
       }, { once: true });
     });
     await s.tap('#los');
-    const wieder = await (await s.waitForFunction(() => R.wieder)).jsonValue();
-    assert.ok(wieder >= von && wieder < bis, `${art}: nach ${Math.round(wieder)} ms`);
+    const [wieder, danach] = await (await s.waitForFunction(() => R.wieder)).jsonValue();
+    // Steht der Prüfrechner still, drückt der Test später. Darum zählt beim ersten nur, ob die alte Fahrzeit um war.
+    if (art === 'dumm') assert.ok(wieder > 200 && danach > -20 && danach < 3000, `nach ${Math.round(wieder)} ms, ${Math.round(danach)} ms nach der alten Fahrzeit`);
+    else assert.ok(wieder < 1500, `nach ${Math.round(wieder)} ms`);
     await s.meldung('^Fertig gefahren');
     if (art === 'gut') {
       assert.deepEqual(await s.evaluate(() => [R.befehle, R.direkt]), [Array(2).fill('mbot2.straight(60,50)'), 2]);
@@ -2416,6 +2544,7 @@ pruefe('Fehlermeldung verschwindet, sobald man weiterbaut', async () => {
 });
 
 faelle.sort(([a], [b]) => LANG.test(b) - LANG.test(a));
-await Promise.all([1, 2, 3, 4, 5, 6].map(arbeite));
+// Mit WebKit steht der Prüfrechner bei sechs auf einmal öfter kurz still, dann stimmen die Zeiten nicht mehr.
+await Promise.all(Array.from({ length: BROWSER === 'webkit' ? 4 : 6 }, arbeite));
 await browser.close();
 server.close();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import * as P from '../js/protokoll.js';
 import { APP, MAX_SKRIPT, lehre, skript } from '../js/protokoll.js';
-import { BUNT, programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, erneuere, HORCHE, PIEPSE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, AUGEN, RICHTUNG, SCHALTER, LICHT, TON, ZEICHEN, ZIEL, OB } from '../js/programm.js';
+import { BUNT, programmAus, pythonAus, kurzfassung, tutWas, zaehleSchritte, istLesbar, zieleIn, erneuere, HORCHE, PIEPSE, FAHRE_BIS, DREHE_BIS, FOLGE, SIEHT, AUGEN, RICHTUNG, SCHALTER, LICHT, TON, ZEICHEN, ZIEL, OB, tempoNachAbstand } from '../js/programm.js';
 import { Platz } from '../js/platz.js';
 import { fahreProgramm, Gestoppt } from '../js/fahrt.js';
 import { Speicher } from '../js/speicher.js';
@@ -802,6 +802,34 @@ test('Python: verschachtelte und leere Schleifen, Tempo, Warten, für immer', ()
   const log = python(p, 7);
   assert.deepEqual(log.slice(0, 5), [...Array(4).fill(['straight', -5, 80]), ['sleep', 0.5]]);
   assert.equal(log.length, 7);
+});
+
+test('Tempo nach Abstand: am Übungsplatz, in der Kurzfassung und hochgeladen', async () => {
+  assert.deepEqual([100, 32, 25, 18, 17, 15, 13, 12, 5].map((x) => tempoNachAbstand(x - 15)), [50, 50, 30, 9, 0, 0, 0, -18, -50]);
+  const p = programmAus(stand(b('tempo', { TEMPO: 'abstand' }, null, b('fahre', { WOHIN: 'vor', CM: 100 }, null, b('tempo', { TEMPO: 'schnell' })))));
+  assert.equal(kurzfassung(p), 'Tempo nach Abstand, 100 cm vor, schnell');
+  assert.deepEqual(python(p)[0], ['straight', 100, 50]); // hochgeladen fährt er „normal“
+  const signal = new AbortController().signal;
+  const dauer = [], platz = Object.assign(Object.create(Platz.prototype), { zeichne() {}, bewege: async (s, _, setze) => { dauer.push(s); for (let t = 0; t <= 50; t++) setze(t / 50); } });
+  const nichts = [];
+  platz.stelleAuf(p);
+  const wand = platz.vorne();
+  assert.ok(wand < 100, 'eine Mauer steht da');
+  await fahreProgramm(p, { platz, signal, beiNichts: (s) => nichts.push(s.cm) });
+  assert.ok(platz.vorne() > 14.9 && platz.vorne() < 17.1, `steht ${platz.vorne()} cm davor`);
+  assert.ok(dauer[0] > (wand - 15) / 17 + 0.5, 'bremst vorher');
+  assert.ok(!await platz.fahreNachAbstand(-40, signal), 'zurück nur, wenn etwas nah ist');
+  await platz.fahre(10, 50, signal);
+  const y = platz.y;
+  assert.ok(await platz.fahreNachAbstand(-40, signal));
+  assert.ok(platz.y - y > 5 && platz.y - y < 10, 'weicht aus');
+  await platz.fahreNachAbstand(-3, signal, true);
+  assert.equal(platz.piept, null);
+  assert.ok(await platz.fahreBis('wand', 50, 30, signal, false, true) !== undefined);
+  platz.stelleAuf([]); // ohne Mauer die ganze Strecke
+  await platz.fahreNachAbstand(30, signal);
+  assert.equal(Math.round(platz.y), -30);
+  assert.deepEqual(nichts, []);
 });
 
 test('Fahrt am Bildschirm tut dasselbe wie das Python', async () => {

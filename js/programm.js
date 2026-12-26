@@ -83,6 +83,9 @@ export const MS_PRO_GRAD = 15; // bei DREHTEMPO
 
 // „Folge meiner Hand“: So weit weg (cm) hält er sich, und so weit weg sieht er sie noch.
 export const HANDWEIT = 15, HANDSICHT = 40;
+// Je weiter weg, desto schneller, höchstens „normal“. cm: wie weit es noch bis dahin ist, wo er stehen
+// soll. Unter 0 ist er zu nah und fährt zurück. So folgt er der Hand, und so fährt „Tempo nach Abstand“.
+export const tempoNachAbstand = (cm) => (Math.abs(cm) > 2 ? Math.max(-TEMPO.normal, Math.min(TEMPO.normal, Math.round(cm * (cm > 0 ? 3 : 6)))) : 0);
 export const FOLGEZEIT = 60; // Sekunden: Dann ist Schluss, auch wenn er nur eine Wand für die Hand hält.
 
 // Worauf „wenn“ achtet: was er vor oder unter sich sieht (wie in ZIEL) und Klatschen.
@@ -123,7 +126,8 @@ function schritt(block) {
     case 'augen': return { id, tut: 'augen', augen: aus(AUGEN, block.fields.AUGEN) };
     case 'bild_piepser':
     case 'piepser': return { id, tut: 'piepser', an: aus(SCHALTER, block.fields.AN) === 'an' };
-    case 'tempo': return { id, tut: 'tempo', tempo: TEMPO[block.fields.TEMPO] };
+    // „nach Abstand“ gilt für alles, was geradeaus zur Wand oder ein Stück weit fährt. Der Rest fährt „normal“.
+    case 'tempo': return block.fields.TEMPO === 'abstand' ? { id, tut: 'tempo', tempo: TEMPO.normal, nachAbstand: true } : { id, tut: 'tempo', tempo: TEMPO[aus(TEMPO, block.fields.TEMPO)] };
     case 'warte': // WIE: sekunden oder eins aus ZEICHEN
       if ((block.fields.WIE ?? 'sekunden') === 'sekunden') return { id, tut: 'warte', sekunden: zahl(block, 'SEKUNDEN') };
       return { id, tut: 'warte_bis', zeichen: aus(ZEICHEN, block.fields.WIE) };
@@ -245,7 +249,7 @@ export function kurzfassung(programm) {
       case 'folge': return 'der Hand folgen';
       case 'augen': return `Augen ${AUGEN[s.augen].wort}`;
       case 'piepser': return `Piepser ${s.an ? 'an' : 'aus'}`;
-      case 'tempo': return Object.keys(TEMPO).find((t) => TEMPO[t] === s.tempo);
+      case 'tempo': return s.nachAbstand ? 'Tempo nach Abstand' : Object.keys(TEMPO).find((t) => TEMPO[t] === s.tempo);
       case 'warte': return `${komma(s.sekunden)} s warten`;
       case 'licht': return `Licht ${LICHT[s.farbe].wort.toLowerCase()}`;
       case 'ton': return `Ton ${TON[s.ton].wort}`;

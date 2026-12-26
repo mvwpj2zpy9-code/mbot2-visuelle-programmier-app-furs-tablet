@@ -100,7 +100,7 @@ block('folge', FARBEN.fahren, (b) => b.appendDummyInput().appendField('folge mei
 
 block('tempo', FARBEN.fahren, (b) => b.appendDummyInput()
   .appendField('Tempo')
-  .appendField(auswahl(['langsam', 'langsam'], ['normal', 'normal'], ['schnell', 'schnell']), 'TEMPO'));
+  .appendField(auswahl(['langsam', 'langsam'], ['normal', 'normal'], ['schnell', 'schnell'], ['nach Abstand', 'abstand']), 'TEMPO'));
 
 // „warte 1 Sekunden“ oder „bis es klatscht“, „wiederhole 4 mal“ oder „für immer“: Die Zahl
 // gibt es nur bei der ersten Auswahl. danach(wahl) baut um, was sonst noch davon abhängt.

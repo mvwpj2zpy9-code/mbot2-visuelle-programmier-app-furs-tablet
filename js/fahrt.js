@@ -18,11 +18,12 @@ export function schlafe(ms, signal) {
 // nach innen, in welcher Runde jede Schleife gerade ist. von ist null bei „für immer“.
 // Dazwischen stehen als {id, ja} die „wenn“, in denen er gerade ist.
 // beiNichts(schritt): „fahre bis“ oder „drehe, bis frei“ hat nichts gefunden, danach geht es weiter.
+// Bei „fahre“ mit Tempo „nach Abstand“: Er blieb stehen, weil vorne zu wenig oder genug Platz war.
 // lausche(horcht): wie oft es klatscht, 0 bis 2. horcht wie in programm.js
 // warteBis(zeichen): fertig, wenn die Hand kommt, es klatscht oder der Joystick gedrückt ist.
 // warteBis('hand', true): Gleich folgt er ihr. Dann darf sie auch schon da sein.
 export async function fahreProgramm(programm, { platz, roboter, signal, warteBis, lausche, beiSchritt = () => {}, beiRunde = () => {}, beiNichts = () => {} }) {
-  let tempo = TEMPO.normal, piepser = false;
+  let tempo = TEMPO.normal, nachAbstand = false, piepser = false;
   const runden = [];
   let gehoert = 0;
 
@@ -63,16 +64,19 @@ export async function fahreProgramm(programm, { platz, roboter, signal, warteBis
       if (signal.aborted) throw new Gestoppt();
       if (!s.drin) beiSchritt(s.id);
       switch (s.tut) {
-        case 'fahre': await bewege(platz.fahre(s.cm, tempo, signal), roboter?.fahre(s.cm, tempo)); break;
+        case 'fahre':
+          // Auch hier ist mit Roboter der Übungsplatz nicht zu sehen.
+          if (nachAbstand) { if (!await (roboter ?? platz).fahreNachAbstand(s.cm, signal, piepser)) beiNichts(s); break; }
+          await bewege(platz.fahre(s.cm, tempo, signal), roboter?.fahre(s.cm, tempo)); break;
         case 'drehe': await bewege(platz.drehe(s.grad, tempo, signal), roboter?.drehe(s.grad, tempo)); break;
         // Mit Roboter ist der Übungsplatz nicht zu sehen, und nur der echte weiß, wann er da ist.
-        case 'fahre_bis': if (!await (roboter ?? platz).fahreBis(s.ziel, tempo, s.abstand, signal, piepser)) beiNichts(s); break;
+        case 'fahre_bis': if (!await (roboter ?? platz).fahreBis(s.ziel, tempo, s.abstand, signal, piepser, nachAbstand)) beiNichts(s); break;
         case 'drehe_bis': if (!await (roboter ?? platz).dreheBis(s.sinn, signal)) beiNichts(s); break;
         // Auf dem Übungsplatz kommt die Hand von selbst.
         case 'folge': if (roboter) await warteBis('hand', true); await (roboter ?? platz).folge(signal, piepser); break;
         case 'augen': await bewege(platz.augen(s.augen, signal), roboter?.augen(s.augen)); break;
         case 'piepser': piepser = s.an; await (roboter ?? platz).schalte(s.an, signal); break;
-        case 'tempo': tempo = s.tempo; await schlafe(150, signal); break;
+        case 'tempo': tempo = s.tempo; nachAbstand = Boolean(s.nachAbstand); await schlafe(150, signal); break;
         case 'warte': await schlafe(s.sekunden * 1000, signal); break;
         case 'licht': await bewege(platz.licht(s.farbe, signal), roboter?.licht(s.farbe)); break;
         case 'ton': await bewege(platz.ton(s.ton, signal), roboter?.ton(s.ton)); break;
