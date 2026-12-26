@@ -1528,12 +1528,12 @@ pruefe('Zur Wand: Etwas steht im Weg, der Sensor hängt, Stopp, und er sagt unte
 // Eine Hand, die sich bewegt: [Sekunden, cm vom Startpunkt des Roboters]. Der Sensor sagt wie der
 // echte, was eben noch war, zittert, und ab und zu fehlt ein Wert. Danach ist die Hand weg.
 // Ihre Uhr läuft ab der ersten Messung. Sonst ist sie schon außer Sicht, wenn ein langsamer
-// Prüfrechner eine Sekunde zu spät losfährt.
+// Prüfrechner eine Sekunde zu spät losfährt. Und steht der mittendrin still, wartet die Hand mit.
 const hand = (s, ...wege) => s.evaluate((w) => {
-  let n = 0, anfang = null;
+  let n = 0, uhr = null;
   const alt = [];
   R.hand = () => {
-    const t = anfang === null ? 0 : (performance.now() - anfang) / 1000, i = w.findIndex(([bis]) => t < bis);
+    const t = (uhr ?? 0) / 1000, i = w.findIndex(([bis]) => t < bis);
     if (i < 0) return null;
     if (!i) return w[0][1];
     const [von, a] = w[i - 1], [bis, b] = w[i];
@@ -1545,12 +1545,13 @@ const hand = (s, ...wege) => s.evaluate((w) => {
     // Steht der Prüfrechner selbst still, kommt das Tempo zu spät, und er hält zu Recht an.
     const jetzt = performance.now(), rollt = R.rollt && jetzt - R.rollt.los < R.rollt.ms;
     if (jetzt - zuletzt > 150) stau = jetzt;
+    if (uhr !== null) uhr += Math.min(jetzt - zuletzt, 100);
     zuletzt = jetzt;
     const h = R.hand(), x = h === null ? null : h - R.weit();
     alt.push(x);
     if (x !== null) R.luecke.push([Math.round(x * 10) / 10, rollt || jetzt - stau < 1000 ? R.rollt?.tempo ?? 0 : 0]);
   }, 25);
-  R.cm = () => { anfang ??= performance.now(); const x = alt.at(-5); return ++n % 9 && x != null && x >= 5 ? Math.round(x * 10 + (n % 3) - 1) / 10 : 300; };
+  R.cm = () => { uhr ??= 0; const x = alt.at(-5); return ++n % 9 && x != null && x >= 5 ? Math.round(x * 10 + (n % 3) - 1) / 10 : 300; };
 }, wege);
 
 pruefe('Flüssig der Hand nach: Er fährt durch, je weiter weg, desto schneller, vor und zurück', async () => {
