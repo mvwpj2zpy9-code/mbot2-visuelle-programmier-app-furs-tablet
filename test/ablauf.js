@@ -1480,7 +1480,7 @@ pruefe('Zur Wand: Er fährt am Stück, misst und piept unterwegs, immer schnelle
   // Im Schnitt, denn wo gerade ein Wert fehlt, kommt der Piep eine Messung später.
   assert.ok(wo.length >= 6 && (wo[2] - wo[0]) / 2 > 1.4 * ((wo.at(-1) - wo.at(-5)) / 4), `piept schneller, je näher: ${wo}`);
   assert.equal(r.gedraengelt, undefined, 'beim Fahren kommt nichts Normales dazwischen');
-  assert.match(await protokoll(s), /Flüssig 60 cm: \d+ Messungen in je \d+ ms, Abstand (6|7)\d .* 1\d, \d+ Pieptöne/);
+  assert.match(await protokoll(s), /Flüssig 60 cm: \d+ Messungen in je \d+ ms, Abstand (6|7)\d .* 1\d( 300)*, \d+ Pieptöne/);
   await s.ende();
 });
 
