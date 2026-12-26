@@ -346,7 +346,7 @@ export class Roboter {
     const kann = await this.miss(KANN_ROLLEN).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
     if (kann !== true) return false;
     const anfang = Date.now(), werte = [];
-    let tempo = 0, seit = 0, neu = 0, gesehen = anfang, zuletzt = 99, vorher = 0, frisch = anfang, stumm = 0, grund = '';
+    let tempo = 0, seit = 0, neu = 0, gesehen = anfang, zuletzt = 99, vorher = 0, frisch = anfang, stumm = 0, fehlt = 0, grund = '';
     try {
       while (Date.now() - anfang < FOLGEZEIT * 1000) {
         if (signal.aborted) throw new RoboterFehler('gestoppt');
@@ -368,6 +368,7 @@ export class Roboter {
         werte.push(`${x}/${tempo}`);
         // Dieselben Regeln wie FOLGE im hochgeladenen Programm, nur nicht ganz so schnell
         const da = x > 0 && x < HANDSICHT, weg = da ? 0 : Date.now() - gesehen, cm = x - HANDWEIT;
+        fehlt = da ? 0 : fehlt + 1;
         // Fährt er und bleibt der Abstand dabei aufs Zehntel gleich, hängt der Sensor.
         if (!tempo || !da || x !== vorher) frisch = Date.now();
         vorher = x;
@@ -382,7 +383,7 @@ export class Roboter {
           }
         } else if (zuletzt < 9 && weg < 600) neu = -TEMPO.normal; // so nah, dass er sie nicht mehr sieht
         else if (weg > 1500) return true;
-        else if (weg > 200) neu = 0;
+        else if (weg > 200 && fehlt > 1) neu = 0; // Fehlt nur ein Wert, fährt er weiter.
         await pause(20);
       }
       return true;

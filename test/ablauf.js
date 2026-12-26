@@ -42,6 +42,7 @@ function falscherRoboter(art) {
     if (b[0] === 0x28) {
       const code = new TextDecoder().decode(Uint8Array.from(b.slice(6)));
       const antwort = (wert) => { const t = [...new TextEncoder().encode(`{"ret":${wert}}`)]; sag([0x28, b[1], b[2], b[3], t.length, 0, ...t]); };
+      const spaeter = (wert) => (R.traege ? setTimeout(() => antwort(wert), R.traege) : antwort(wert)); // so lange braucht der echte
       const macht = (befehl, ms) => { R.befehle.push(befehl); warteschlange = warteschlange.then(() => new Promise((ok) => setTimeout(() => { antwort('None'); ok(); }, ms))); };
       // Bei „patzt“ steigt er beim ersten Licht aus, bis man ihn wieder in den Live-Modus holt.
       if (R.taub) return;
@@ -72,9 +73,9 @@ function falscherRoboter(art) {
         // „sammelt“: Die Motoren fahren jedes Tempo zu Ende, statt das neue gleich zu übernehmen.
         if (art === 'sammelt' && R.rollt && (R.weit(), performance.now() - R.rollt.los < R.rollt.ms)) R.schlange.push(neu);
         else { steh(); R.rollt = neu; }
-        antwort(vorne()); return;
+        spaeter(vorne()); return;
       }
-      if (code === '(mbot2.EM_stop("ALL"),cyberpi.ultrasonic2.get(1))[1]') { steh(); R.tempi.push(0); antwort(vorne()); return; }
+      if (code === '(mbot2.EM_stop("ALL"),cyberpi.ultrasonic2.get(1))[1]') { steh(); R.tempi.push(0); spaeter(vorne()); return; }
       if (code.startsWith('mbot2.EM_stop')) steh();
       // Wie der echte: Zu lange Befehle verschwinden ohne Antwort.
       if (b.length - 6 > 255) { R.zuLang = code; return; }
@@ -113,7 +114,7 @@ function falscherRoboter(art) {
       if (code.startsWith('cyberpi.audio.play_until(')) { macht(code, 400); return; }
       if (code.startsWith('cyberpi.audio.play_tone(')) { macht(code, 50); return; }
       if (code.startsWith('cyberpi.ultrasonic2.play(')) { macht(code, 400); return; }
-      if (code === 'cyberpi.ultrasonic2.get(1)') { antwort(vorne()); return; }
+      if (code === 'cyberpi.ultrasonic2.get(1)') { spaeter(vorne()); return; }
       if (code.includes('is_press')) { antwort(Boolean(R.joystick)); return; }
       if (code === 'cyberpi.get_loudness("maximum")') { R.gemessen = (R.gemessen ?? 0) + 1; antwort(R.laut ?? 3); return; }
       const horcht = R.kann?.includes('horche') && code.match(/\["app"\]\["horche"\]\((\d), (\d+), (None|\d+)\)$/);
@@ -1493,6 +1494,7 @@ const hand = (s, ...wege) => s.evaluate((w) => {
 pruefe('Versuch flüssig der Hand nach: Er fährt durch, je weiter weg, desto schneller, vor und zurück', async () => {
   const s = await mitVersuch('gut', an, { type: 'folge' }, { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } });
   await hand(s, [1, 18], [4, 58], [5.5, 58], [7.5, 40], [9, 40]);
+  await s.evaluate(() => { R.traege = 80; });
   await s.tap('#los');
   await s.waitForFunction(() => R.hand() > 30);
   await s.bild('50-folgt-fluessig');
