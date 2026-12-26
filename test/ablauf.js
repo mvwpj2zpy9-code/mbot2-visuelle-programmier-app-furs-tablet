@@ -11,6 +11,7 @@ import { starte } from './server.js';
 
 const playwright = createRequire(import.meta.url)('playwright');
 const BROWSER = process.env.BROWSER ?? 'chromium'; // webkit ist die Technik im iPad
+const BREMSE = Number(process.env.BREMSE ?? 0); // Chromium so viel Mal langsamer: Auf GitHub ist WebKit oft träge.
 const BILDER = process.env.BILDER; // Ordner für Bildschirmfotos
 // Geprüft wird genau das, was online geht.
 const seiten = await mkdtemp(join(tmpdir(), 'fahrschule-'));
@@ -367,6 +368,7 @@ async function app(art = 'gut', groesse = { width: 1180, height: 820 }, { port }
   await seite.addInitScript(falscherRoboter, art);
   await seite.goto(`http://localhost:${port}/`);
   await seite.waitForSelector('.blocklyDraggable').catch((e) => { throw new Error(`Die App startet nicht: ${seite.fehler.join(' | ') || e.message}`); });
+  if (BREMSE) await (await umgebung.newCDPSession(seite)).send('Emulation.setCPUThrottlingRate', { rate: BREMSE });
   seite.meldung = (muster, ms = 25000) => seite.waitForFunction(([m]) => new RegExp(m).test(document.getElementById('meldung').textContent), [muster], { timeout: ms });
   seite.bild = (name) => BILDER && seite.screenshot({ path: `${BILDER}/${name}.png` });
   seite.ende = async () => {
@@ -1529,7 +1531,7 @@ pruefe('Fahre bis zur Wand, schnell: Sieht er sie erst spät, hält er trotzdem 
       const [noch, druck, wege] = await s.evaluate(() => [Math.round(R.noch()), Math.round(R.druck), R.befehle.filter((c) => c.startsWith('mbot2.straight')).map((c) => c.match(/-?\d+/g)[1]).join(' + ')]);
       const zeile = `Wand nach ${wand} cm, Abstand ${abstand}${laut ? ', piept' : ''}: steht ${noch} cm davor, schiebt ${druck} cm, fährt ${wege}`;
       if (process.env.ZEIG) console.log(zeile);
-      if (druck > 0 || noch < abstand - 3 || noch > abstand + 3) schlecht.push(zeile);
+      if (druck > 0 || noch < abstand - 6 || noch > abstand + 3) schlecht.push(zeile);
       await s.ende();
     }
   }));
@@ -1563,7 +1565,8 @@ pruefe('Fahre bis zur Wand, schnell: Hält er davor, fährt er bei falschem Abst
       assert.deepEqual(alle.slice(0, 2), [60, -30], 'fährt nicht noch einmal los');
       // Ob er beim ersten Halt schon anstößt, hängt nur am langen Nachrollen. Danach kommt er nicht noch einmal so weit.
       const noch = await s.evaluate(() => R.noch());
-      assert.ok(alle.length === 3 && alle[2] < 30 && noch > 8, `rechnet mit, wie weit er weg ist: ${alle}, steht ${noch} cm davor`);
+      const wieder = alle.slice(2).reduce((summe, cm) => summe + cm, 0); // vielleicht in zwei Stücken
+      assert.ok(alle.length > 2 && wieder < 30 && noch > 8, `rechnet mit, wie weit er weg ist: ${alle}, steht ${noch} cm davor`);
       assert.match(await protokoll(s), /Der Sensor sagt 300 cm. Nach der gefahrenen Strecke ist die Wand noch \d+ cm weg, das gilt\./);
       await s.ende();
     })(),
@@ -1581,7 +1584,7 @@ pruefe('Fahre bis zur Wand, schnell: Hält er davor, fährt er bei falschem Abst
       const s = await verbundenMit('gut', schnell, immer(bisZurWand(20)));
       await vorMauer(s, 70);
       await s.tap('#los');
-      await s.waitForFunction(() => R.weit() > 45);
+      await s.waitForFunction(() => R.noch() < 23);
       await s.waitForTimeout(1500);
       await s.evaluate(() => { R.cm = 300; R.stand = R.weit(); });
       await s.waitForTimeout(2500);

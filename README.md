@@ -142,6 +142,7 @@ Kein Build-Schritt. Wie ein neuer Block entsteht, steht Schritt für Schritt in 
 |---|---|
 | `NUR='^Stopp' npm run test:app` | nur Fälle, deren Name passt |
 | `MAL=5 …` | jeden Fall fünfmal, um Wackler zu finden |
+| `BREMSE=4 …` | Chromium viermal langsamer, so träge wie WebKit auf GitHub |
 | `BILDER=ordner …` | Bildschirmfotos ablegen |
 | `BROWSER=webkit …` | mit der Technik des iPads statt Chromium |
 

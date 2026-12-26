@@ -17,6 +17,7 @@ Dann die Zeilen in `js/roboter.js` ansehen, die Räder bewegen: `git diff origin
 ## 1. Hier prüfen
 
 - `npm run test:logik` und `npm run test:app`, zusammen etwa vier Minuten. Beide können nebeneinander laufen. Das Ergebnis ansehen, bevor es weitergeht: Bei beiden muss am Ende null Fehler stehen.
+- Ändert sich etwas, das unterwegs misst oder fährt, dieselben Fälle auch ausgebremst: `BREMSE=4 NUR='…' npm run test:app`. WebKit auf GitHub ist oft so träge, und ein altes iPad vielleicht auch. Was nur dort rot ist, zeigt sich so schon hier.
 - Bei sichtbaren Änderungen `BILDER=ordner NUR='…' npm run test:app` und die Bilder ansehen: iPad quer, hochkant und Handy.
 - Bei neuem Python für den Roboter auch in MicroPython 1.11, siehe Skill `neuer-block`.
 - Den Unterschied durchlesen: keine Namen, Altersangaben, Mailadressen, Netzwerkdaten oder Zugänge. Das Repo ist öffentlich.
