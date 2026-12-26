@@ -46,7 +46,12 @@ function falscherRoboter(art) {
       const antwort = (wert) => { const t = [...new TextEncoder().encode(`{"ret":${R.sagtTrue ? wert : { true: 1, false: 0 }[String(wert).toLowerCase()] ?? wert}}`)]; sag([0x28, b[1], b[2], b[3], t.length, 0, ...t]); };
       const eilig = b[1] === 3;
       // Am echten Roboter dauerte eine Frage unterwegs 104 ms, davon gut 80 hier.
-      const spaeter = (wert) => setTimeout(() => antwort(wert), eilig ? R.traege ?? 80 : 0);
+      // Mit R.runde kommt alle so viel ms eine Antwort, egal wie viel der Prüfrechner davon verbraucht.
+      const spaeter = (wert) => {
+        const jetzt = performance.now(), dauert = !eilig ? 0 : R.runde ? Math.max(30, (R.zuletzt ?? -1e9) + R.runde - jetzt) : R.traege ?? 80;
+        if (eilig) R.zuletzt = jetzt + dauert;
+        setTimeout(() => antwort(wert), dauert);
+      };
       const macht = (befehl, ms) => { R.befehle.push(befehl); warteschlange = warteschlange.then(() => new Promise((ok) => setTimeout(() => { antwort('None'); ok(); }, ms))); };
       // Bei „patzt“ steigt er beim ersten Licht aus, bis man ihn wieder in den Live-Modus holt.
       if (R.taub) return;
@@ -1446,7 +1451,8 @@ pruefe('Zur Wand: Er fährt am Stück, misst und piept unterwegs, immer schnelle
   assert.deepEqual(await raeder(s), ['mbot2.straight(60,50)', 'mbot2.turn(90,50)'], 'ein Stück mit festem Ende');
   assert.equal(r.befehle.filter((c) => c === 'cyberpi.audio.play_tone(880,0.6)').length, 1, 'an der Wand ein langer Ton');
   const wo = r.unterwegs.map(([, cm]) => cm);
-  assert.ok(wo.length >= 6 && wo[1] - wo[0] > 2 * (wo.at(-1) - wo.at(-2)), `piept schneller, je näher: ${wo}`);
+  // Im Schnitt, denn wo gerade ein Wert fehlt, kommt der Piep eine Messung später.
+  assert.ok(wo.length >= 6 && (wo[2] - wo[0]) / 2 > 1.4 * ((wo.at(-1) - wo.at(-5)) / 4), `piept schneller, je näher: ${wo}`);
   assert.equal(r.gedraengelt, undefined, 'beim Fahren kommt nichts Normales dazwischen');
   assert.match(await protokoll(s), /Flüssig 60 cm: \d+ Messungen in je \d+ ms, Abstand (6|7)\d .* 1\d, \d+ Pieptöne/);
   await s.ende();
@@ -1507,18 +1513,20 @@ async function mitVersuch(art, ...bloecke) {
 }
 // Eine Hand, die sich bewegt: [Sekunden, cm vom Startpunkt des Roboters]. Der Sensor sagt wie der
 // echte, was eben noch war, zittert, und ab und zu fehlt ein Wert. Danach ist die Hand weg.
+// Ihre Uhr läuft ab der ersten Messung. Sonst ist sie schon außer Sicht, wenn ein langsamer
+// Prüfrechner eine Sekunde zu spät losfährt.
 const hand = (s, ...wege) => s.evaluate((w) => {
-  let n = 0;
-  const alt = [], anfang = performance.now();
+  let n = 0, anfang = null;
+  const alt = [];
   R.hand = () => {
-    const t = (performance.now() - anfang) / 1000, i = w.findIndex(([bis]) => t < bis);
+    const t = anfang === null ? 0 : (performance.now() - anfang) / 1000, i = w.findIndex(([bis]) => t < bis);
     if (i < 0) return null;
     if (!i) return w[0][1];
     const [von, a] = w[i - 1], [bis, b] = w[i];
     return a + ((b - a) * (t - von)) / (bis - von);
   };
   R.luecke = [];
-  let zuletzt = anfang, stau = -1e9;
+  let zuletzt = performance.now(), stau = -1e9;
   setInterval(() => {
     // Steht der Prüfrechner selbst still, kommt das Tempo zu spät, und er hält zu Recht an.
     const jetzt = performance.now(), rollt = R.rollt && jetzt - R.rollt.los < R.rollt.ms;
@@ -1528,13 +1536,13 @@ const hand = (s, ...wege) => s.evaluate((w) => {
     alt.push(x);
     if (x !== null) R.luecke.push([Math.round(x * 10) / 10, rollt || jetzt - stau < 1000 ? R.rollt?.tempo ?? 0 : 0]);
   }, 25);
-  R.cm = () => { const x = alt.at(-5); return ++n % 9 && x != null && x >= 5 ? Math.round(x * 10 + (n % 3) - 1) / 10 : 300; };
+  R.cm = () => { anfang ??= performance.now(); const x = alt.at(-5); return ++n % 9 && x != null && x >= 5 ? Math.round(x * 10 + (n % 3) - 1) / 10 : 300; };
 }, wege);
 
 pruefe('Flüssig der Hand nach: Er fährt durch, je weiter weg, desto schneller, vor und zurück', async () => {
   const s = await verbundenMit('gut', an, { type: 'folge' }, { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } });
   await hand(s, [1, 18], [4, 58], [5.5, 58], [7.5, 40], [9, 40]);
-  await s.evaluate(() => { R.traege = 150; }); // Am echten Roboter dauerte eine Runde 195 ms.
+  await s.evaluate(() => { R.runde = 195; }); // So lange dauerte es am echten Roboter.
   await s.tap('#los');
   await s.waitForFunction(() => R.hand() > 30);
   await s.bild('50-folgt-fluessig');
@@ -1542,7 +1550,8 @@ pruefe('Flüssig der Hand nach: Er fährt durch, je weiter weg, desto schneller,
   const { luecke, tempi, unterwegs, befehle } = await s.evaluate(() => ({ ...R, fahrt: 0, rollt: 0, riegel: 0 }));
   assert.deepEqual(await raeder(s), ['mbot2.turn(90,50)'], 'keine einzelnen Stücke');
   const weiten = luecke.map(([x]) => x);
-  assert.ok(Math.min(...weiten) > 6 && Math.max(...weiten) < 38, `Abstand ${Math.min(...weiten)} bis ${Math.max(...weiten)}`);
+  assert.ok(Math.min(...weiten) > 6 && Math.max(...weiten) < 38, `Abstand ${Math.min(...weiten)} bis ${Math.max(...weiten)}, ${await protokoll(s)}`);
+  await s.keyboard.press('Escape');
   // Solange die Hand weggeht, bleibt er kein einziges Mal stehen.
   const vor = luecke.map(([, tempo]) => tempo), los = vor.findIndex((v) => v > 12), halt = vor.findIndex((v, i) => i > los && v <= 0);
   const zeile = await protokoll(s);
