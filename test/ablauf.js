@@ -56,7 +56,7 @@ function falscherRoboter(art) {
     if (b[0] === 0x28) {
       const code = new TextDecoder().decode(Uint8Array.from(b.slice(6)));
       // Die echte Firmware 44.01.011 macht aus True eine 1 und aus False eine 0, bevor sie antwortet.
-      const antwort = (wert) => { const t = [...new TextEncoder().encode(`{"ret":${R.sagtTrue ? wert : { true: 1, false: 0 }[String(wert).toLowerCase()] ?? wert}}`)]; sag([0x28, b[1], b[2], b[3], t.length, 0, ...t]); };
+      const antwort = (wert) => { const t = [...new TextEncoder().encode(`{"ret":${R.sagtTrue ? wert : { true: 1, false: 0 }[String(wert).toLowerCase()] ?? wert}}`)]; const sagt = () => sag([0x28, b[1], b[2], b[3], t.length, 0, ...t]); R.spaet && strecke ? setTimeout(sagt, R.spaet) : sagt(); };
       const eilig = b[1] === 3;
       // Am echten Roboter dauerte eine Frage unterwegs 104 ms, davon gut 80 hier.
       // Mit R.runde kommt alle so viel ms eine Antwort, egal wie viel der Prüfrechner davon verbraucht.
@@ -1542,9 +1542,11 @@ pruefe('Fahre bis zur Wand, schnell: Hält er davor, fährt er bei falschem Abst
   await Promise.all([
     // Er sieht sie von weitem und hält 20 cm davor. In der Nähe fehlt dann jedes Echo, oder der Abstand
     // von vorhin bleibt stehen. Am echten Roboter fuhr er dort wieder an und schob gegen die Wand.
-    ...[{}, { fehlt: (n, x) => x < 45 }, { haengt: 45 }, { irrt: 45 }].flatMap((fehler) => (fehler.irrt ? [false] : [false, true]).map(async (oft) => {
+    // spaet: Dass er losfährt, erfährt die App erst später.
+    ...[{}, { spaet: 600 }, { fehlt: (n, x) => x < 45 }, { haengt: 45 }, { irrt: 45 }].flatMap((fehler) => (fehler.irrt || fehler.spaet ? [false] : [false, true]).map(async (oft) => {
       const s = await verbundenMit('gut', schnell, oft ? immer(bisZurWand(20)) : bisZurWand(20));
       await vorMauer(s, 95, fehler);
+      await s.evaluate((ms) => { R.spaet = ms; }, fehler.spaet);
       await s.tap('#los');
       if (oft) { await s.waitForFunction(() => R.weit() > 70, null, { timeout: 15000 }); await s.waitForTimeout(4000); } else await s.meldung('^Fertig gefahren', 20000);
       const [noch, druck] = await s.evaluate(() => [R.noch(), R.druck]), alle = await wege(s);
