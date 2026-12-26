@@ -71,6 +71,8 @@ export function strecke(art, wieweit, tempo) { // art: straight | turn, tempo ü
 
 // Ein Tempo, das nach ms von selbst endet, wenn vorher nichts Neues kommt
 export const rolle = (tempo, ms) => platine('car_spd_mode_forward', [tempo, ms, 1, 1]);
+// Dasselbe auf der Stelle. sinn: 1 nach rechts, -1 nach links
+export const drehung = (sinn, tempo, ms) => platine(`car_spd_mode_turn_${sinn < 0 ? 'left' : 'right'}`, [tempo, ms, 1, 1]);
 
 // Eine Funktion ist zu lang für einen Befehl. Darum kommt ihr Text in Stücken an und wird
 // erst auf dem Roboter ausgeführt. Jedes Stück hat eine Nummer: Doppelt geschickt schadet nicht.

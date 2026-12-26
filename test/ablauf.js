@@ -19,7 +19,8 @@ function falscherRoboter(art) {
       R.rollt = { ...R.schlange.shift(), los: R.rollt.los + R.rollt.ms };
     }
     return R.vorher + (R.rollt ? 0.34 * R.rollt.tempo * Math.min(R.rollt.ms, performance.now() - R.rollt.los) / 1000 : 0) + (R.fahrt ? R.fahrt.cm * Math.min(1, ((R.fahrt.halt ?? performance.now()) - R.fahrt.los) / R.fahrt.dauer) : 0);
-  }, befehle: [], dateien: {}, neustarts: 0, verbindungen: 0, auswahl: 0, gestoppt: 0, groesstes: 0, fertig: 0 };
+  }, grad: () => R.gedreht + (R.rollt?.dreht ? R.rollt.dreht * Math.min(R.rollt.ms, performance.now() - R.rollt.los) * 6 * 64.5 / 115 / 1000 : 0), gedreht: 0, drehungen: [],
+  befehle: [], dateien: {}, neustarts: 0, verbindungen: 0, auswahl: 0, gestoppt: 0, groesstes: 0, fertig: 0 };
   let puffer = [], melde = null, verbunden = false, datei = null, warteschlange = Promise.resolve();
   const geraet = new EventTarget();
   const summe = (a) => a.reduce((x, y) => x + y, 0) & 255;
@@ -63,11 +64,14 @@ function falscherRoboter(art) {
       const rolle = kurz ? [code, kurz[1], 600] : code.match(/^\(mbot2\.starter_shield\.neurons_request\("m_starter_shield","car_spd_mode_forward",\((-?\d+),(\d+),1,1\),1\),cyberpi\.ultrasonic2\.get\(1\)\)\[1\]$/);
       // Eine Strecke gleich an die Motoren nur mit einer Zeit, die zu ihr passt (1000 Grad/s², 6 Grad/s je Umdrehung).
       const strecke = code.match(/^mbot2\.starter_shield\.neurons_request\("m_starter_shield","car_pos_mode_(straight|wheel_clockwise)",\((-?\d+),(\d+),(\d+),1\),1\)$/);
-      // Tempo und Farbe in einem: lang oder mit den zwei kurzen Namen aus dem Versuch „flüssig bis zur Farbe“
+      // Tempo und Farbe in einem: lang oder mit den zwei kurzen Namen
       const FARBE = /^(sum\(|max\(map\()\[cyberpi\.quad_rgb_sensor\.get_color_sta\(k,1\)/, LOS = 'setattr(mbot2,"los",lambda t:mbot2.starter_shield.neurons_request("m_starter_shield","car_spd_mode_forward",(t,600,1,1),1))';
       const nachFarbe = code.match(/^\(mbot2\.starter_shield\.neurons_request\("m_starter_shield","car_spd_mode_forward",\((\d+),600,1,1\),1\),((?:sum|max)\(.*\))\)\[1\]$/)
         ?? (R.unterName && code.match(/^\(mbot2\.los\((\d+)\),mbot2\.unten\(\)\)\[1\]$/));
+      // Auf der Stelle drehen und dabei messen, aus dem Versuch „flüssig drehen, bis frei ist“
+      const dreht = code.match(/^\(mbot2\.starter_shield\.neurons_request\("m_starter_shield","car_spd_mode_turn_(left|right)",\((\d+),600,1,1\),1\),cyberpi\.ultrasonic2\.get\(1\)\)\[1\]$/);
       const achteAuf = (text) => {
+        if (dreht && Number(dreht[2]) <= 20) return;
         if (text === LOS || nachFarbe && Number(nachFarbe[1]) <= 50 && (!nachFarbe[2] || FARBE.test(nachFarbe[2]))) return;
         if (rolle && Math.abs(rolle[1]) <= 50 && rolle[2] > 0 && rolle[2] <= 600) return;
         if (strecke && Number(strecke[3]) >= 300 && Number(strecke[3]) <= 1000 + Math.abs(strecke[2]) / 0.18) return;
@@ -92,7 +96,7 @@ function falscherRoboter(art) {
       if (code.startsWith('hasattr(mbot2,"los")')) { antwort(R.unterName ? 'True' : 'False'); return; }
       if (code.startsWith('hasattr(')) { antwort(art === 'dumm' ? 'False' : 'True'); return; }
       if (art === 'taub' && R.rollt && performance.now() - R.rollt.los < R.rollt.ms) return;
-      const steh = () => { if (R.fahrt?.direkt) R.fahrt.fertig(); R.vorher = R.weit(); R.schlange = []; R.rollt = null; };
+      const steh = () => { if (R.fahrt?.direkt) R.fahrt.fertig(); R.vorher = R.weit(); R.gedreht = R.grad(); R.schlange = []; R.rollt = null; };
       if (code === LOS) { antwort('None'); return; }
       const name = code.match(/^setattr\(mbot2,"unten",lambda:(.*)\)$/);
       if (name && FARBE.test(name[1])) { if (art !== 'namenlos') R.unterName = name[1]; antwort('None'); return; }
@@ -102,6 +106,12 @@ function falscherRoboter(art) {
         R.rollt = { tempo: Number(nachFarbe[1]), ms: 600, los: performance.now() };
         R.tempi.push(R.rollt.tempo);
         spaeter(R.unten?.(nachFarbe[2] ?? R.unterName) ?? 0); return;
+      }
+      if (dreht) {
+        steh();
+        R.rollt = { tempo: 0, dreht: dreht[1] === 'left' ? -dreht[2] : Number(dreht[2]), ms: 600, los: performance.now() };
+        R.drehungen.push(R.rollt.dreht);
+        spaeter(vorne()); return;
       }
       if (code === KURZNAME) { if (art !== 'namenlos') R.kurz = true; antwort('None'); return; }
       if (strecke) {
@@ -1402,12 +1412,10 @@ pruefe('Fahre bis am Roboter: Er misst und fährt genau bis davor, Stopp beendet
   const sucht = (n) => s.waitForFunction((k) => R.befehle.length >= k, n);
   await sucht(2);
   assert.deepEqual((await s.evaluate(() => R.befehle)).slice(0, 2), ['mbot2.straight(60,80)', 'mbot2.straight(20,80)'], 'er hält 25 cm vor der Wand');
-  await sucht(3);
-  await s.evaluate(() => { R.dauer = 1; }); // Bis er 2 Meter weit gesucht hat, dauert es sonst zu lange.
   await s.waitForFunction(() => /^Kein Rot gefunden.*hellem Boden/.test(document.getElementById('meldung').textContent), null, { timeout: 30000 });
   await s.waitForFunction(() => !document.getElementById('zustand').hidden && !document.body.matches('.unterwegs'));
   assert.match(await s.locator('#meldung').textContent(), /^Kein Rot gefunden/); // steht auch am Ende noch da
-  assert.deepEqual((await s.evaluate(() => R.befehle)).slice(2), [...Array(100).fill('mbot2.straight(2,80)'), 'mbot2.turn(90,80)']);
+  assert.deepEqual((await s.evaluate(() => R.befehle)).slice(2), ['mbot2.turn(90,80)'], 'die Farbe sucht er beim Fahren');
   await s.evaluate(() => { R.befehle = []; R.gestoppt = 0; R.dauer = 250; });
   await s.tap('#los');
   await sucht(1);
@@ -1416,9 +1424,9 @@ pruefe('Fahre bis am Roboter: Er misst und fährt genau bis davor, Stopp beendet
   await s.waitForFunction(() => R.gestoppt >= 2);
   await s.waitForTimeout(400);
   assert.equal(await s.evaluate(() => R.befehle.length), 1, 'nach Stopp fährt er kein Stück mehr');
-  await s.evaluate(() => { R.befehle = []; });
+  await s.evaluate(() => { R.befehle = []; R.tempi = []; });
   await s.tap('#los');
-  await sucht(3);
+  await s.waitForFunction(() => R.tempi.length > 3);
   await s.tap('#stopp');
   await s.meldung('^Angehalten', 1000);
   assert.ok(await s.evaluate(() => R.groesstes <= 20 && !R.falsch));
@@ -1756,10 +1764,9 @@ const papier = (s, ...lagen) => s.evaluate((lagen) => {
     return da && code.includes(`"${da[0]}"`) ? 4 : 0;
   };
 }, lagen);
-const mitFarbe = (...was) => mitSchalter('versuch-farbe', ...was);
 
-pruefe('Versuch flüssig bis zur Farbe: Er fährt durch und hält auf dem Papier, nicht auf dem falschen', async () => {
-  const s = await mitFarbe('gut', bis('rot'), dreht);
+pruefe('Flüssig bis zur Farbe: Er fährt durch und hält auf dem Papier, nicht auf dem falschen', async () => {
+  const s = await verbundenMit('gut', bis('rot'), dreht);
   await s.evaluate(() => { R.runde = 150; });
   await papier(s, ['blue', 20, 32], ['red', 50, 65]);
   await s.tap('#los');
@@ -1768,11 +1775,11 @@ pruefe('Versuch flüssig bis zur Farbe: Er fährt durch und hält auf dem Papier
   const { weit, tempi } = await s.evaluate(() => ({ weit: R.weit(), tempi: R.tempi }));
   assert.ok(weit > 50 && weit < 60, `hält bei ${weit} cm`);
   assert.ok(tempi.every((v) => v === 50), tempi.join());
-  assert.match(await protokoll(s), /flüssig bis Rot: \d+ Messungen in je \d+ ms, Tempo 50, 5\d cm in [\d.]+ s, kurzer Befehl, steht darauf, 1-mal umsonst angehalten\. Sensoren mit der Farbe 0 [^]*3 \(0\) [^]*4 \(4\)[^]*kurzen Namen für die Farbe sitzen/);
+  assert.match(await protokoll(s), /Flüssig bis Rot: \d+ Messungen in je \d+ ms, Tempo 50, 5\d cm in [\d.]+ s, kurzer Befehl, steht darauf, 1-mal umsonst angehalten\. Sensoren mit der Farbe 0 [^]*3 \(0\) [^]*4 \(4\)[^]*kurzen Namen für die Farbe sitzen/);
   await s.keyboard.press('Escape');
   // Steht er schon auf Rot, sucht er das nächste. Mit Piepser fährt er langsam und misst auch vorne.
   await s.ende();
-  const t = await mitFarbe('gut', an, bis('rot'));
+  const t = await verbundenMit('gut', an, bis('rot'));
   await papier(t, ['red', -5, 6], ['red', 20, 40]);
   await t.evaluate(() => { R.cm = () => 60 - R.weit(); });
   await t.tap('#los');
@@ -1783,8 +1790,8 @@ pruefe('Versuch flüssig bis zur Farbe: Er fährt durch und hält auf dem Papier
   await t.ende();
 });
 
-pruefe('Versuch flüssig bis zur Farbe: Kommt nichts, hält er nach 2 Metern, bei Stopp und ohne Verbindung sofort', async () => {
-  const s = await mitFarbe('gut', bis('farbe'));
+pruefe('Flüssig bis zur Farbe: Kommt nichts, hält er nach 2 Metern, bei Stopp und ohne Verbindung sofort', async () => {
+  const s = await verbundenMit('gut', bis('farbe'));
   // Der Sensor sagt immer dasselbe, weil nichts da liegt oder weil er hängt.
   await s.evaluate(() => { R.unten = () => 0; });
   await s.tap('#los');
@@ -1810,8 +1817,8 @@ pruefe('Versuch flüssig bis zur Farbe: Kommt nichts, hält er nach 2 Metern, be
   await s.ende();
 });
 
-pruefe('Versuch flüssig bis zur Farbe: Ohne kurzen Namen langsam, sonst in Stücken, die Linie immer in Stücken', async () => {
-  let s = await mitFarbe('namenlos', bis('rot'));
+pruefe('Flüssig bis zur Farbe: Ohne kurzen Namen langsam, sonst in Stücken, die Linie immer in Stücken', async () => {
+  let s = await verbundenMit('namenlos', bis('rot'));
   await papier(s, ['red', 15, 30]);
   await s.tap('#los');
   await s.meldung('^Fertig gefahren', 15000);
@@ -1821,13 +1828,90 @@ pruefe('Versuch flüssig bis zur Farbe: Ohne kurzen Namen langsam, sonst in Stü
   assert.match(await protokoll(s), /langer Befehl, steht darauf[^]*kurzen Namen für die Farbe klappen nicht/);
   await s.ende();
   for (const [art, ziel] of [['taub', 'rot'], ['dumm', 'rot'], ['gut', 'linie']]) {
-    s = await mitFarbe(art, bis(ziel));
+    s = await verbundenMit(art, bis(ziel));
     await s.evaluate(() => { R.unten = () => (R.befehle.length >= 2 ? 4 : 0); });
     await s.tap('#los');
     await s.meldung('^Fertig gefahren', 15000);
     assert.deepEqual(await raeder(s), Array(2).fill('mbot2.straight(2,50)'), art);
     if (ziel === 'rot') assert.match(await protokoll(s), art === 'dumm' ? /bis zur Farbe klappt nicht[^]*Motorbefehl für flüssig fehlt/ : /bis zur Farbe klappt nicht[^]*er antwortet nicht/);
     else assert.deepEqual(await s.evaluate(() => R.tempi), []);
+    await s.ende();
+  }
+});
+
+// Was vorne im Weg ist, je nach Richtung. Der Sensor sagt, was vor gut einer Zehntelsekunde da war,
+// und nie zweimal genau dasselbe.
+const ringsum = (s, abstand) => s.evaluate((abstand) => {
+  const alt = [], wie = eval(abstand);
+  setInterval(() => { alt.push(R.grad()); }, 25);
+  R.cm = () => { const x = wie(alt.at(-5) ?? 0); return x < 300 ? x + Math.random() : 300; };
+}, `(${abstand})`);
+const mitDrehen = (...was) => mitSchalter('versuch-drehen', ...was);
+const bisFrei = (WOHIN) => ({ type: 'drehe_bis', fields: { WOHIN } });
+
+pruefe('Versuch flüssig drehen: In einem Zug an der Wand vorbei, nicht in die enge Lücke, nach links und rechts', async () => {
+  const s = await mitDrehen('gut', bisFrei('rechts'), vor10);
+  await s.evaluate(() => { R.runde = 190; });
+  // Durch die Lücke von 25 Grad passt er nicht. Hinter 170 Grad ist Platz, dort fehlt einmal der Wert.
+  await ringsum(s, (g) => (g > 80 && g < 105 || g > 170 ? 300 : 15));
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren', 15000);
+  assert.deepEqual(await raeder(s), ['mbot2.straight(10,50)'], 'keine einzelnen Schritte');
+  const { grad, drehungen, weit } = await s.evaluate(() => ({ grad: R.grad(), drehungen: [...new Set(R.drehungen)], weit: R.weit() }));
+  assert.ok(grad > 200 && grad < 250, `steht bei ${grad} Grad`);
+  assert.deepEqual([drehungen, Math.round(weit)], [[20], 10]);
+  assert.match(await protokoll(s), /Versuch: flüssig drehen: \d+ Messungen in je \d+ ms, etwa 2\d\d Grad in [\d.]+ s, vorne ist frei\. Abstand 15[^]* 300 300 300[^]*\(300\)/);
+  await s.ende();
+  // Nach links. Und ist gleich Platz, bleibt er stehen, auch wenn der Sensor dabei einmal nichts sagt.
+  const t = await mitDrehen('gut', bisFrei('links'), bisFrei('links'));
+  await ringsum(t, (g) => (Math.abs(g) < 45 ? 12 : 90));
+  await t.tap('#los');
+  await t.meldung('^Fertig gefahren', 15000);
+  const links = await t.evaluate(() => ({ grad: R.grad(), drehungen: [...new Set(R.drehungen)] }));
+  assert.ok(links.grad < -80 && links.grad > -125, `steht bei ${links.grad} Grad`);
+  assert.deepEqual([links.drehungen, await raeder(t)], [[-20], []]);
+  assert.match(await protokoll(t), /Es war schon frei, 9\d/);
+  await t.ende();
+});
+
+pruefe('Versuch flüssig drehen: Ist nirgends Platz, hört er nach einer Runde auf, bei Stopp und ohne Verbindung sofort', async () => {
+  const s = await mitDrehen('gut', bisFrei('rechts'));
+  await ringsum(s, () => 20);
+  await s.tap('#los');
+  await s.waitForFunction(() => R.grad() > 40);
+  await s.tap('#stopp');
+  await s.meldung('^Angehalten', 1000);
+  const viele = await s.evaluate(() => [R.grad(), R.drehungen.length]);
+  await s.waitForTimeout(500);
+  assert.deepEqual(await s.evaluate(() => [R.grad(), R.drehungen.length]), viele, 'nach Stopp kommt nichts mehr');
+  await s.tap('#los');
+  await s.waitForFunction(() => /nirgends genug Platz/.test(document.getElementById('meldung').textContent), null, { timeout: 20000 });
+  await s.waitForFunction(() => !document.body.matches('.unterwegs'));
+  const grad = await s.evaluate(() => R.grad()) - viele[0];
+  assert.ok(grad > 360 && grad < 430, `dreht sich ${grad} Grad`);
+  assert.deepEqual(await raeder(s), []);
+  // Verbindung weg: Er dreht höchstens das kurze Stück zu Ende.
+  await s.evaluate(() => { R.start = R.grad(); });
+  await s.tap('#los');
+  await s.waitForFunction(() => R.grad() > R.start + 20);
+  const da = await s.evaluate(() => { R.trenne(); return R.grad(); });
+  await s.waitForTimeout(1500);
+  const rest = await s.evaluate(() => R.grad()) - da;
+  assert.ok(rest >= 0 && rest <= 41, `dreht noch ${rest} Grad`);
+  await s.ende();
+});
+
+pruefe('Versuch flüssig drehen: Klappt es nicht oder hängt der Sensor, dreht er wie bisher in Schritten', async () => {
+  for (const [art, grund] of [['dumm', /Motorbefehl für flüssig fehlt/], ['taub', /er antwortet nicht/], ['gut', /der Abstand hängt/]]) {
+    const s = await mitDrehen(art, bisFrei('rechts'));
+    // Bei „gut“ hängt der Sensor: genau derselbe Wert, solange er flüssig dreht. Nach zwei Schritten ist vorne Platz.
+    await s.evaluate((haengt) => { R.cm = () => (R.befehle.length < 2 ? 15 + (haengt ? 0 : Math.random()) : 60); }, art === 'gut');
+    await s.tap('#los');
+    await s.meldung('^Fertig gefahren', 15000);
+    assert.deepEqual(await raeder(s), Array(3).fill('mbot2.turn(30,30)'), art);
+    const text = await protokoll(s);
+    assert.match(text, /Flüssig drehen klappt nicht\. Ab jetzt wieder in Schritten/);
+    assert.match(text, grund);
     await s.ende();
   }
 });
@@ -2120,12 +2204,12 @@ pruefe('Fahre bis zu einer Farbe am Roboter, danach fragt „wenn“ nach der Fa
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
   await sagtTrue(s);
-  // Nach 4 cm liegt Rot.
-  await s.evaluate(() => { R.unten = () => (R.befehle.length >= 2 ? 4 : 0); R.vorUndUnter = (was) => was === 'red'; });
+  // Nach 10 cm liegt Rot.
+  await s.evaluate(() => { R.unten = () => (R.weit() > 10 ? 4 : 0); R.vorUndUnter = (was) => was === 'red'; });
   await s.tap('#los');
   await s.meldung('^Fertig gefahren');
-  assert.deepEqual(await s.evaluate(() => [R.befehle, R.gefragt]), [['mbot2.straight(2,50)', 'mbot2.straight(2,50)', 'mbot2.turn(-90,50)'], ['sieht("red",30)']]);
-  await s.evaluate(() => { R.dauer = 1; R.unten = () => 0; });
+  assert.deepEqual(await s.evaluate(() => [R.befehle, R.gefragt]), [['mbot2.turn(-90,50)'], ['sieht("red",30)']]);
+  await s.evaluate(() => { R.unten = () => 0; });
   await s.tap('#los');
   await s.waitForFunction(() => /^Keine Farbe gefunden/.test(document.getElementById('meldung').textContent), null, { timeout: 30000 });
   await s.waitForFunction(() => !document.body.matches('.unterwegs'));

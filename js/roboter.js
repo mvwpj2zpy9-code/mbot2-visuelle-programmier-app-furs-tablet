@@ -2,10 +2,10 @@
 
 import {
   DIENST, SCHREIBEN, LESEN, LADE_MODUS, LIVE_MODUS, VORBEREITEN, NEUSTART,
-  AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, strecke, rolle, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, ja, Leser,
+  AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, strecke, rolle, drehung, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, ja, Leser,
 } from './protokoll.js';
 import {
-  AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, FREI, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
+  AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, FREI, LUECKE, DREHTEMPO, MS_PRO_GRAD, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
   PIEPS, PIEPSWEITE, HORCHE, SIEHT, piepspause, suchtempo, kommtVor,
 } from './programm.js';
 
@@ -68,7 +68,7 @@ export class Roboter {
     this.leuchtet = this.klingt = false; // muss Stopp auch das beenden?
     this.kann = {}; // was die App ihm schon beigebracht hat, false: klappt bei ihm nicht
     this.versuch = false; // „schneller reagieren“, siehe direkt()
-    this.versuchFarbe = false; // „flüssig bis zur Farbe“, siehe rolleZurFarbe()
+    this.versuchDrehen = false; // „flüssig drehen, bis frei ist“, siehe dreheMitBlick()
     this.unterwegs = null; // die Fahrt, die im Versuch gerade läuft
   }
 
@@ -359,15 +359,15 @@ export class Roboter {
     const { sieht } = ZIEL[ziel];
     this.klingt ||= Boolean(piept);
     // Im Stand messen und dann ein Stück fahren. Wie weit die Wand weg ist, weiß er und fährt
-    // am Stück hin. Farben sucht er alle 2 cm.
+    // am Stück hin. Eine Linie ist nur 2 cm breit, die sucht er alle 2 cm. Farben sucht er beim
+    // Fahren und nur dann in Stücken, wenn das nicht klappt.
     let frei = !sieht, weg = 0;
-    // Eine Linie ist nur 2 cm breit, die sucht er weiter in Stücken.
-    if (sieht && ziel !== 'linie' && this.versuchFarbe && this.kann.farbe !== false) {
+    if (sieht && ziel !== 'linie' && this.kann.farbe !== false) {
       const fahrt = await this.rolleZurFarbe(ziel, tempo, abstand, signal, piept);
       if (fahrt.da !== undefined) return fahrt.da;
       weg = fahrt.weg;
       this.kann.farbe = false;
-      this.protokolliere('Versuch: Flüssig bis zur Farbe klappt nicht. Ab jetzt wieder in Stücken.');
+      this.protokolliere('Flüssig bis zur Farbe klappt nicht. Ab jetzt wieder in Stücken.');
     }
     for (let stueck; ; weg += stueck) {
       if (weg && !sieht) await pause(200); // Der Abstand kommt etwas verzögert.
@@ -389,12 +389,11 @@ export class Roboter {
     }
   }
 
-  // Versuch „flüssig bis zur Farbe“, am echten Roboter noch nicht geprüft und am Anfang aus. Er
-  // rollt wie beim Folgen: Jedes Tempo endet nach ROLLT Millisekunden von selbst, und die App
+  // Er rollt wie beim Folgen: Jedes Tempo endet nach ROLLT Millisekunden von selbst, und die App
   // schickt es rechtzeitig neu und fragt dabei nach der Farbe. Beim ersten Treffer hält er und
   // sieht im Stand nach. So zählt ein einzelner falscher Wert nicht, und er steht auf dem Papier.
-  // Ob unterwegs frische Farben kommen, ist nicht gemessen. Bleiben sie alt, ist nach SUCHWEITE
-  // Schluss. Gibt { da } zurück oder, wenn es so nicht geht, nur { weg } bis hierher.
+  // Am echten Roboter geprüft (44.01.011, bis Rot). Kommt nichts, ist nach SUCHWEITE Schluss.
+  // Gibt { da } zurück oder, wenn es so nicht geht, nur { weg } bis hierher.
   async rolleZurFarbe(ziel, tempo, abstand, signal, piept) {
     const farbe = messung(ZIEL[ziel].sieht), werte = [], anfang = Date.now();
     const kann = await this.miss(KANN_ROLLEN).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
@@ -419,7 +418,7 @@ export class Roboter {
           if (fehler.grund !== 'keine-antwort') throw fehler;
           if (kurz) {
             kurz = this.kann.farbeKurz = false;
-            this.protokolliere('Versuch: Der kurze Name für die Farbe klappt nicht, weiter mit dem langen Befehl.');
+            this.protokolliere('Der kurze Name für die Farbe klappt nicht, weiter mit dem langen Befehl.');
           } else if (++stumm >= 2) {
             ende = 'er antwortet nicht';
             zaehle();
@@ -457,7 +456,7 @@ export class Roboter {
       await this.sende(skript(HALT, SOFORT, 0)).catch(() => {});
       zaehle();
       const zahl = werte.filter(Number.isFinite).length;
-      this.protokolliere(`Versuch: flüssig bis ${ZIEL[ziel].wort}: ${zahl} Messungen in je ${Math.round(zeit / (zahl || 1))} ms, Tempo ${v}, ${Math.round(weg)} cm in ${((Date.now() - anfang) / 1000).toFixed(1)} s, ${kurz ? 'kurzer' : 'langer'} Befehl, ${ende}${daneben ? `, ${daneben}-mal umsonst angehalten` : ''}. Sensoren mit der Farbe ${werte.slice(-60).join(' ')}`);
+      this.protokolliere(`Flüssig bis ${ZIEL[ziel].wort}: ${zahl} Messungen in je ${Math.round(zeit / (zahl || 1))} ms, Tempo ${v}, ${Math.round(weg)} cm in ${((Date.now() - anfang) / 1000).toFixed(1)} s, ${kurz ? 'kurzer' : 'langer'} Befehl, ${ende}${daneben ? `, ${daneben}-mal umsonst angehalten` : ''}. Sensoren mit der Farbe ${werte.slice(-60).join(' ')}`);
     }
   }
 
@@ -474,15 +473,23 @@ export class Roboter {
       }
     }
     const sitzt = Number.isFinite(x);
-    if (this.kann.farbeKurz !== sitzt) this.protokolliere(`Versuch: Die kurzen Namen für die Farbe ${sitzt ? 'sitzen' : 'klappen nicht'}`);
+    if (this.kann.farbeKurz !== sitzt) this.protokolliere(`Die kurzen Namen für die Farbe ${sitzt ? 'sitzen' : 'klappen nicht'}`);
     this.kann.farbeKurz = sitzt;
     return sitzt;
   }
 
   // Dreht sich, bis vorne Platz ist. sinn: 1 nach rechts, -1 nach links
   async dreheBis(sinn, signal) {
+    let weg = 0;
+    if (this.versuchDrehen && this.kann.drehen !== false) {
+      const fahrt = await this.dreheMitBlick(sinn, signal);
+      if (fahrt.da !== undefined) return fahrt.da;
+      weg = fahrt.weg;
+      this.kann.drehen = false;
+      this.protokolliere('Versuch: Flüssig drehen klappt nicht. Ab jetzt wieder in Schritten.');
+    }
     // In Schritten einmal herum, bis zwei Messungen hintereinander frei sind
-    for (let schritte = 0, offen = 1; ; schritte++) {
+    for (let schritte = Math.min(12, Math.floor(weg / 30)), offen = 1; ; schritte++) {
       if (schritte) await pause(200);
       if (signal.aborted) throw new RoboterFehler('gestoppt');
       const x = await this.miss(VORNE);
@@ -490,6 +497,66 @@ export class Roboter {
       if (offen > 1) return true;
       if (schritte === 12) return false;
       await this.drehe(30 * sinn, TEMPO.langsam);
+    }
+  }
+
+  // Versuch „flüssig drehen, bis frei ist“, am echten Roboter noch nicht geprüft und am Anfang aus.
+  // Wie bei der Farbe endet jedes Tempo von selbst, und die App erneuert es und misst dabei. Frei
+  // ist es wie im hochgeladenen Programm erst, wenn LUECKE Grad lang nichts im Weg war. Wie weit er
+  // sich gedreht hat, schätzt sie aus der Zeit. Am Ende sieht er im Stand nach. Gibt { da } zurück
+  // oder, wenn es so nicht geht, nur { weg }: so viele Grad hat er sich schon umgesehen.
+  async dreheMitBlick(sinn, signal) {
+    const kann = await this.miss(KANN_ROLLEN).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
+    if (!ja(kann)) { this.protokolliere(`Motorbefehl für flüssig fehlt, Antwort: ${kann}`); return { weg: 0 }; }
+    const eng = (x) => x > 0 && x < FREI, befehl = (tempo) => `(${drehung(sinn, tempo, ROLLT)},${VORNE})[1]`;
+    let vorher = await this.vorne();
+    if (!eng(vorher)) { this.protokolliere(`Versuch: flüssig drehen: Es war schon frei, ${vorher} cm`); return { da: true }; }
+    const werte = [], anfang = Date.now();
+    // zuletzt: bei wie viel Grad noch etwas im Weg war, frei: wie viele Messungen seitdem
+    let grad = 0, dreht = 0, zuletzt = 0, frei = 0, frisch = anfang, stumm = 0, daneben = 0, ende = 'nirgends Platz';
+    const winkel = () => grad + (dreht && Math.min(ROLLT, Date.now() - dreht) / MS_PRO_GRAD);
+    const halt = async () => { grad = winkel(); dreht = 0; await this.sende(skript(HALT, SOFORT, 0)); };
+    try {
+      while (grad < 360 + LUECKE) {
+        if (signal.aborted) { ende = 'Stopp'; throw new RoboterFehler('gestoppt'); }
+        grad = winkel();
+        dreht = Date.now();
+        let x;
+        try {
+          x = await this.frage(befehl(DREHTEMPO), this.zeiten.blick, SOFORT);
+          stumm = Math.max(0, stumm - 0.1);
+        } catch (fehler) {
+          if (fehler.grund !== 'keine-antwort') throw fehler;
+          if (++stumm < 2) continue;
+          ende = 'er antwortet nicht';
+          await halt();
+          // Bei „sofort“ verschweigt er Fehler. Normal gefragt, nennt er den Grund. Tempo 0: Er steht.
+          await this.nebenbei(befehl(0), this.zeiten.messen);
+          return { weg: grad };
+        }
+        werte.push(x);
+        // Dreht er sich und bleibt der Abstand dabei aufs Zehntel gleich, hängt der Sensor.
+        if (!eng(x) || x !== vorher) frisch = Date.now();
+        vorher = x;
+        if (Date.now() - frisch > 1500) { ende = 'der Abstand hängt'; return { weg: 0 }; }
+        if (eng(x)) { zuletzt = winkel(); frei = 0; } else frei++;
+        if (frei > 2 && winkel() - zuletzt >= LUECKE) {
+          await halt();
+          await pause(250); // Bis dahin steht er.
+          const steht = await this.miss(VORNE);
+          werte.push(`(${steht})`);
+          if (!eng(steht)) { ende = 'vorne ist frei'; return { da: true }; }
+          daneben++;
+          zuletzt = grad;
+          frei = 0;
+        }
+        await pause(5);
+      }
+      return { da: false };
+    } finally {
+      await halt().catch(() => {});
+      const zahl = werte.filter(Number.isFinite).length, dauer = Date.now() - anfang;
+      this.protokolliere(`Versuch: flüssig drehen: ${zahl} Messungen in je ${Math.round(dauer / (zahl || 1))} ms, etwa ${Math.round(grad)} Grad in ${(dauer / 1000).toFixed(1)} s, ${ende}${daneben ? `, ${daneben}-mal umsonst angehalten` : ''}. Abstand ${werte.slice(0, 60).join(' ')}`);
     }
   }
 
