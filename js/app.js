@@ -21,14 +21,14 @@ await Promise.race([
 const speicher = new Speicher({ beispiel: BEISPIEL });
 const flaeche = richteEin($('bloecke'));
 const platz = new Platz($('platz'));
+const STAND = new URL(import.meta.url).searchParams.get('v') ?? 'ohne Nummer'; // kommt beim Veröffentlichen dazu, siehe werkzeug/seite.js
 const protokoll = [];
-const roboter = new Roboter({
-  beiZustand: zeigeZustand,
-  protokolliere(zeile) {
-    protokoll.push(`${new Date().toLocaleTimeString('de-DE')} ${zeile}`);
-    protokoll.splice(0, protokoll.length - 60);
-  },
-});
+const roboter = new Roboter({ beiZustand: zeigeZustand, protokolliere: notiere });
+
+function notiere(zeile) {
+  protokoll.push(`${new Date().toLocaleTimeString('de-DE')} ${zeile}`);
+  protokoll.splice(0, protokoll.length - 60);
+}
 
 let abbruch = null; // läuft gerade eine Fahrt?
 let hinweisBis = 0; // so lange bleibt ein Hinweis stehen
@@ -70,15 +70,19 @@ const HILFE = {
     'Geh mit dem iPad näher an den Roboter.',
     'Tipp auf „Roboter verbinden“ und versuch es noch einmal.',
   ]],
+  app: ['Das war ein Fehler in der App', [
+    'Der Roboter kann nichts dafür. Lade die Seite neu und versuch es noch einmal.',
+    'Kommt das wieder, hilft das Protokoll hier unten beim Suchen.',
+  ]],
 };
 
 // Das Neueste oben, damit es auf ein Bildschirmfoto passt
 function zeigeProtokoll() {
-  for (const e of document.querySelectorAll('pre')) e.textContent = [...protokoll].reverse().join('\n') || 'Noch keine Einträge';
+  for (const e of document.querySelectorAll('pre')) e.textContent = [...protokoll.length ? [...protokoll].reverse() : ['Noch keine Einträge'], `App-Stand ${STAND}`].join('\n');
 }
 
 function hilf(grund) {
-  const [titel, schritte] = HILFE[grund] ?? HILFE.getrennt;
+  const [titel, schritte] = HILFE[grund] ?? HILFE.app;
   $('hilfe-titel').textContent = titel;
   $('hilfe-schritte').replaceChildren(...schritte.map((s) => element('li', s)));
   zeigeProtokoll();
@@ -259,6 +263,8 @@ async function starte(echt) {
     } else {
       abbruch.abort();
       roboter.stoppe().catch(() => {});
+      // Ohne Zeile im Protokoll ließe sich von außen nicht finden, woran es lag.
+      notiere(`Abgebrochen: ${fehler.grund === 'keine-antwort' ? `keine Antwort auf ${roboter.gefragt.slice(0, 80)}` : fehler.grund ?? `${fehler.name}, ${fehler.message}`}`);
       melde('Die Fahrt ist abgebrochen.', { fehler: true });
       hilf(fehler.grund);
     }
@@ -289,7 +295,7 @@ async function verbinde() {
     await leseAkku();
   } catch (fehler) {
     if (fehler.grund === 'abgebrochen') melde('Kein Roboter ausgewählt.');
-    else { melde('Verbinden hat nicht geklappt.', { fehler: true }); hilf(fehler.grund); }
+    else { notiere(`Verbinden geht nicht: ${fehler.grund}`); melde('Verbinden hat nicht geklappt.', { fehler: true }); hilf(fehler.grund); }
   }
 }
 

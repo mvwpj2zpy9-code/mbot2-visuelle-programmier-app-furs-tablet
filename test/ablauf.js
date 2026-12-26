@@ -2,13 +2,20 @@
 // Bluetooth. Er ist streng: falsche Prüfsumme, falsche Blockgröße oder zu langer Befehl,
 // keine Antwort.
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { baue } from '../werkzeug/seite.js';
 import { starte } from './server.js';
 
 const playwright = createRequire(import.meta.url)('playwright');
 const BROWSER = process.env.BROWSER ?? 'chromium'; // webkit ist die Technik im iPad
 const BILDER = process.env.BILDER; // Ordner für Bildschirmfotos
-const server = await starte(Number(process.env.PORT ?? 8124));
+// Geprüft wird genau das, was online geht.
+const seiten = await mkdtemp(join(tmpdir(), 'fahrschule-'));
+for (const stand of ['geprueft', 'alt', 'neu']) await baue(join(seiten, stand), stand);
+const server = await starte(Number(process.env.PORT ?? 8124), () => join(seiten, 'geprueft'));
 const browser = await playwright[BROWSER].launch();
 
 function falscherRoboter(art) {
@@ -343,7 +350,7 @@ const hochgeladen = async (s) => {
 // Was steht oben rechts?
 const rechts = (s) => s.evaluate(() => [...document.querySelectorAll('.rechts > *')].filter((e) => !e.hidden).map((e) => e.id));
 
-async function app(art = 'gut', groesse = { width: 1180, height: 820 }) {
+async function app(art = 'gut', groesse = { width: 1180, height: 820 }, { port } = server.address()) {
   const umgebung = await browser.newContext({ viewport: groesse, hasTouch: true, deviceScaleFactor: 2, locale: 'de-DE' });
   const seite = await umgebung.newPage();
   seite.setDefaultTimeout(10000); // Hängt etwas, soll es schnell auffallen.
@@ -353,7 +360,7 @@ async function app(art = 'gut', groesse = { width: 1180, height: 820 }) {
   seite.on('requestfailed', (r) => seite.fehler.push(`fehlt: ${r.url()}`));
   seite.on('response', (r) => { if (r.status() >= 400) seite.fehler.push(`${r.status()} ${r.url()}`); });
   await seite.addInitScript(falscherRoboter, art);
-  await seite.goto(`http://localhost:${server.address().port}/`);
+  await seite.goto(`http://localhost:${port}/`);
   await seite.waitForSelector('.blocklyDraggable').catch((e) => { throw new Error(`Die App startet nicht: ${seite.fehler.join(' | ') || e.message}`); });
   seite.meldung = (muster, ms = 25000) => seite.waitForFunction(([m]) => new RegExp(m).test(document.getElementById('meldung').textContent), [muster], { timeout: ms });
   seite.bild = (name) => BILDER && seite.screenshot({ path: `${BILDER}/${name}.png` });
@@ -479,6 +486,50 @@ pruefe('Abriss während der Fahrt', async () => {
   assert.match(await s.textContent('#hilfe-titel'), /abgerissen/);
   await s.tap('#hilfe-zu');
   assert.equal(await s.textContent('#verbinden'), 'Roboter verbinden');
+  await s.ende();
+});
+
+pruefe('Neue Version: Nach dem Neuladen ist keine alte Datei mehr dabei', async () => {
+  // Wie bei GitHub Pages: Der Browser darf sich alles zehn Minuten lang merken.
+  let online = 'alt';
+  const pages = await starte(0, () => join(seiten, online), 'max-age=600');
+  const s = await app('gut', undefined, pages.address());
+  const dateien = () => s.evaluate(() => [...new Set(performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => /\.(js|css)$/.test(u.pathname)).map((u) => u.pathname + u.search))].sort());
+  const alt = await dateien();
+  assert.ok(alt.length > 15 && alt.every((d) => d.endsWith('?v=alt')), alt.join(' '));
+  online = 'neu';
+  await s.reload();
+  await s.waitForSelector('.blocklyDraggable');
+  assert.deepEqual(await dateien(), alt.map((d) => d.replace('?v=alt', '?v=neu')));
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await s.tap('#zustand');
+  assert.match(await s.textContent('#karte pre'), /Firmware [^]*\nApp-Stand neu$/);
+  await s.ende();
+  pages.close();
+});
+
+pruefe('Bricht eine Fahrt ab, steht im Protokoll, woran es lag', async () => {
+  let s = await verbundenMit('gut', { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } });
+  await s.evaluate(async () => {
+    const { Roboter } = await import(performance.getEntriesByType('resource').find((r) => r.name.includes('/roboter.js')).name);
+    Roboter.prototype.drehe = async () => { throw new TypeError('gibt es nicht'); };
+  });
+  await s.tap('#los');
+  await s.waitForSelector('#hilfe[open]');
+  assert.match(await s.textContent('#hilfe-titel'), /Fehler in der App/);
+  assert.match(await s.textContent('#hilfe pre'), /Abgebrochen: TypeError, gibt es nicht/);
+  await s.bild('63-fehler-in-der-app');
+  await s.ende();
+  s = await verbundenMit('gut', { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } });
+  await s.evaluate(async () => {
+    const { Roboter } = await import(performance.getEntriesByType('resource').find((r) => r.name.includes('/roboter.js')).name);
+    Roboter.prototype.drehe = function () { return this.frage('cyberpi.get_battery()', NaN); };
+  });
+  await s.tap('#los');
+  await s.waitForSelector('#hilfe[open]');
+  assert.match(await s.textContent('#hilfe-titel'), /sagt nichts/);
+  assert.match(await s.textContent('#hilfe pre'), /Abgebrochen: keine Antwort auf cyberpi\.get_battery\(\)/);
   await s.ende();
 });
 
@@ -2178,7 +2229,7 @@ pruefe('Beibringen: Der Roboter sagt, dass er übt, und das Protokoll für Elter
     await s.locator('#karte summary').tap();
     const text = await s.locator('#karte pre').textContent();
     assert.match(text, satz);
-    assert.match(text.split('\n').at(-1), /Firmware/, 'das Neueste steht oben');
+    assert.match(text, /Firmware [\d.]+\nApp-Stand geprueft$/, 'das Neueste steht oben');
     if (art === 'stur') await s.bild('46-protokoll');
     assert.equal(await s.evaluate(() => R.zuLang), undefined, 'kein Befehl ist zu lang');
     await s.ende();
@@ -2548,3 +2599,4 @@ faelle.sort(([a], [b]) => LANG.test(b) - LANG.test(a));
 await Promise.all(Array.from({ length: BROWSER === 'webkit' ? 4 : 6 }, arbeite));
 await browser.close();
 server.close();
+await rm(seiten, { recursive: true });

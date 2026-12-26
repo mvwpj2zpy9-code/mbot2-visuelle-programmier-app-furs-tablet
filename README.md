@@ -130,6 +130,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/roboter.js`, `js/protokoll.js` | Bluetooth und das Fahren live |
 | `js/piep.js` | Der Piepser bei der Probefahrt |
 | `js/speicher.js` | Programme, frühere Versionen, Kopie und Sicherung |
+| `werkzeug/seite.js` | stellt zusammen, was online geht, und stempelt den Stand darauf |
 
 Kein Build-Schritt. Wie ein neuer Block entsteht, steht Schritt für Schritt in `.claude/skills/neuer-block/SKILL.md`, wie ein Stand online geht, in `.claude/skills/veroeffentlichen/SKILL.md`. Claude Code liest beides von selbst, und `CLAUDE.md` sagt, was entschieden ist.
 
@@ -146,9 +147,11 @@ Kein Build-Schritt. Wie ein neuer Block entsteht, steht Schritt für Schritt in 
 
 GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pruefen.yml`). Online geht `main` nur, wenn alles grün ist. Dafür muss in **Settings → Pages** als Source **GitHub Actions** stehen.
 
+Beim Veröffentlichen hängt `werkzeug/seite.js` den Stand (Datum und Commit) an die Adresse jeder Datei: `js/app.js?v=2026-12-26-abc1234`. Ohne das mischt das iPad nach einer neuen Version bis zu zehn Minuten lang neue Dateien mit gemerkten alten. Genau so brach „Tempo nach Abstand“ beim ersten Versuch wahrscheinlich ab: Die Blöcke waren neu, der Rest noch alt. Die Tests im Browser laufen mit derselben fertigen Seite. Beim Entwickeln braucht es den Schritt nicht.
+
 ## Wenn am Roboter etwas nicht klappt
 
-Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das Neueste steht oben. „gelernt“ heißt: Der Roboter horcht oder misst selbst. „klappt nur aus der Ferne“ oder „klappt nicht“ heißt: Die App misst für ihn, das ist langsamer, und kurze Klatscher können dabei verloren gehen.
+Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das Neueste steht oben, ganz unten steht der App-Stand, also welche Version das iPad gerade benutzt. Bricht eine Fahrt ab, steht in der Zeile „Abgebrochen“, woran es lag. „gelernt“ heißt: Der Roboter horcht oder misst selbst. „klappt nur aus der Ferne“ oder „klappt nicht“ heißt: Die App misst für ihn, das ist langsamer, und kurze Klatscher können dabei verloren gehen.
 
 ## So fährt er live
 

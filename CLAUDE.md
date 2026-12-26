@@ -30,7 +30,7 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 
 ## Technik
 
-- Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Framework. Fremdes liegt fest in `vendor/` und steht in `LIZENZEN.md`.
+- Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Framework. Nur beim Veröffentlichen stempelt `werkzeug/seite.js` den Stand an jede Adresse, damit nach einer neuen Version nie alte und neue Dateien zusammenkommen. Darum Dateien nur so einbinden: `import … from './datei.js'` und in `index.html` mit `src` oder `href`. Fremdes liegt fest in `vendor/` und steht in `LIZENZEN.md`.
 - Die App lädt nichts von anderen Servern und schickt nichts weg.
 - Gespeicherte Programme sind das Wertvollste hier. Alte Stände müssen lesbar bleiben: Blocktypen und Feldnamen nicht umbenennen, sonst in `erneuere()` in `js/programm.js` umsetzen und testen.
 - Ein neuer oder geänderter Block berührt viele Dateien. Welche, und was der Roboter dabei kann, steht im Skill `neuer-block`.

@@ -61,6 +61,7 @@ export class Roboter {
     this.wartende = new Set();
     this.schreibkette = Promise.resolve();
     this.nr = 0;
+    this.gefragt = ''; // das Letzte, wenn eine Antwort ausbleibt
     this.ausgabe = '';
     this.neustartGesehen = false;
     this.leuchtet = this.klingt = false; // muss Stopp auch das beenden?
@@ -223,6 +224,7 @@ export class Roboter {
   async frage(ausdruck, ms = 3000, art = AUSWERTEN) {
     this.nr = (this.nr % 0xfffe) + 1;
     const { nr } = this;
+    this.gefragt = ausdruck;
     const warten = this.warteAuf((b) => antwort.istSkript(b) && antwort.nr(b) === nr, ms);
     try {
       await this.sende(skript(ausdruck, art, nr));

@@ -78,7 +78,7 @@ jobs:
             echo "::warning::Noch ungeprüft online: In Settings → Pages als Source „GitHub Actions“ wählen."
           fi
       - if: steps.quelle.outputs.art == 'workflow'
-        run: mkdir seite && cp -r index.html stil.css js vendor LIZENZEN.md seite/
+        run: node werkzeug/seite.js seite "$(git log -1 --format=%cd-%h --date=format:%Y-%m-%d)"
       - if: steps.quelle.outputs.art == 'workflow'
         uses: actions/upload-pages-artifact@v5
         with: { path: seite }

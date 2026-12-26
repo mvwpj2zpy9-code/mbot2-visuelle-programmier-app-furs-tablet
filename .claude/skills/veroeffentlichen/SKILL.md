@@ -45,12 +45,13 @@ gh api "repos/$R/deployments?per_page=1" --jq '.[] | [.id,.sha[0:7]] | @tsv'
 gh api "repos/$R/deployments/NUMMER/statuses" --jq '.[0].state'
 ```
 
-Online ist es erst, wenn dort der eigene Stand mit `success` steht. Solange in Settings → Pages nicht „GitHub Actions“ als Quelle steht, geht `main` auch ohne grüne Prüfung online.
+Online ist es erst, wenn dort der eigene Stand mit `success` steht. In Settings → Pages steht seit dem 26.12.2026 „GitHub Actions“ als Quelle: `main` geht erst online, wenn dort alles grün ist, also gut fünf Minuten nach dem Push. Erst dann melden, dass es online ist.
 
 ## 4. Berichten
 
 - Was sich ändert, in den Worten der Blöcke.
 - Was nur nachgestellt geprüft ist, und womit man es am Roboter am schnellsten merkt. Die Seite in Bluefy dafür neu laden. Neue Bewegungen zuerst mit viel Platz und Stopp ausprobieren.
+- Klappt etwas nicht: Steht unten im Protokoll der App-Stand, den du gerade veröffentlicht hast? Sonst erst die Seite neu laden lassen.
 - Welche Zeile im Protokoll („Für Eltern: technisches Protokoll“) zeigt, ob es klappt.
 
 ## 5. Wenn es am echten Roboter schlechter ist als vorher
