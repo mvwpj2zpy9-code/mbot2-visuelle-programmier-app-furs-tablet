@@ -346,21 +346,21 @@ export class Roboter {
     const kann = await this.miss(KANN_ROLLEN).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
     if (kann !== true) return false;
     const anfang = Date.now(), werte = [];
-    let tempo = 0, seit = 0, neu = 0, gesehen = anfang, zuletzt = 99, vorher = 0, frisch = anfang, stumm = 0, fehlt = 0, grund = '';
+    let tempo = 0, neu = 0, gesehen = anfang, zuletzt = 99, vorher = 0, frisch = anfang, stumm = 0, fehlt = 0, grund = '';
     try {
       while (Date.now() - anfang < FOLGEZEIT * 1000) {
         if (signal.aborted) throw new RoboterFehler('gestoppt');
         // Zwischen vor und zurück bleibt er einmal stehen.
         if (neu * tempo < 0) neu = 0;
-        const befehl = neu === tempo && (!neu || Date.now() - seit < ROLLT / 3) ? '' : neu ? rolle(neu) : HALT;
-        if (befehl) { tempo = neu; seit = Date.now(); }
+        // Das Tempo jedes Mal neu, auch das gleiche: So bleibt Zeit, falls das Tablett kurz stockt.
+        const befehl = neu ? rolle(neu) : tempo ? HALT : '';
+        tempo = neu;
         let x;
         try {
           x = await this.frage(befehl ? `(${befehl},${VORNE})[1]` : VORNE, this.zeiten.blick, SOFORT);
           stumm = Math.max(0, stumm - 0.1);
         } catch (fehler) {
           if (fehler.grund !== 'keine-antwort') throw fehler;
-          seit = 0; // Kam das Tempo an? Lieber noch einmal schicken.
           if (++stumm < 2) continue;
           grund = 'er antwortet nicht';
           return false;
