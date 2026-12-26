@@ -2,7 +2,7 @@
 
 import {
   DIENST, SCHREIBEN, LESEN, LADE_MODUS, LIVE_MODUS, VORBEREITEN, NEUSTART,
-  AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, ja, Leser,
+  AUSWERTEN, AUSFUEHREN, SOFORT, APP, skript, lehre, strecke, rolle, dateiKopf, dateiBlock, auffuellen, bloecke, antwort, ja, Leser,
 } from './protokoll.js';
 import {
   AUGEN, BUNTE, LICHT, TON, ZEICHEN, ZIEL, OB, TEMPO, SUCHWEITE, FREI, HAND, HANDWEIT, HANDSICHT, FOLGEZEIT, LAUT, EINZELN, KNUEPPEL,
@@ -13,12 +13,11 @@ const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 const FERN = 60; // cm: So weit fährt er höchstens, bis die App im Stand wieder nach der Wand schaut.
 
-// Versuch „flüssig der Hand nach“: Tempo mit festem Ende. Die Motorplatine hält nach ROLLT
-// Millisekunden von selbst an, wenn nichts Neues kommt. Das sind höchstens 10 cm und nie mehr als
-// zwei Drittel des Wegs zur Hand. Es ist derselbe Befehl, den mbot2.forward(tempo, sekunden)
-// schickt, nur ohne dessen Warten: So bleibt der Roboter ansprechbar (Firmware 44.01.011).
+// Der Hand nach: Tempo mit festem Ende. Die Motorplatine hält nach ROLLT Millisekunden von selbst
+// an, wenn nichts Neues kommt. Das sind höchstens 10 cm und nie mehr als zwei Drittel des Wegs zur
+// Hand. Es ist derselbe Befehl, den mbot2.forward(tempo, sekunden) schickt, nur ohne dessen
+// Warten: So bleibt der Roboter ansprechbar (Firmware 44.01.011).
 const ROLLT = 600;
-const rolle = (tempo) => `mbot2.starter_shield.neurons_request("m_starter_shield","car_spd_mode_forward",(${tempo},${ROLLT},1,1),1)`;
 const HALT = 'mbot2.EM_stop("ALL")';
 const KANN_ROLLEN = 'hasattr(getattr(mbot2,"starter_shield",0),"neurons_request")';
 
@@ -37,6 +36,10 @@ export class RoboterFehler extends Error {
 // "color": dieselbe, egal welche) oder, ohne Farbe, wie viele Zentimeter vorne frei sind
 const UNTEN = 'cyberpi.quad_rgb_sensor.get_color_sta(k,1)', VIER = 'for k in ("L2","L1","R1","R2")]';
 const VORNE = 'cyberpi.ultrasonic2.get(1)';
+// Tempo setzen und dabei messen. Der Befehl ist lang, sieben Bluetooth-Pakete. Im Versuch bekommt
+// er auf dem Roboter einen kurzen Namen, dann sind es zwei.
+const rolleUndMiss = (tempo) => `(${rolle(tempo, ROLLT)},${VORNE})[1]`;
+const KURZNAME = `setattr(mbot2,"rolle",lambda t:${rolleUndMiss('t')})`;
 const pieps = (lang) => `cyberpi.audio.play_tone(${PIEPS.hoehe},${lang ? PIEPS.lang : PIEPS.kurz})`;
 const messung = (farbe) => (!farbe ? VORNE
   : farbe === 'color' ? `max(map([${UNTEN} ${VIER}.count,${BUNTE}))`
@@ -64,7 +67,8 @@ export class Roboter {
     this.neustartGesehen = false;
     this.leuchtet = this.klingt = false; // muss Stopp auch das beenden?
     this.kann = {}; // was die App ihm schon beigebracht hat, false: klappt bei ihm nicht
-    this.versuch = false; // „flüssig der Hand nach“, siehe folgeMitBlick()
+    this.versuch = false; // „schneller reagieren“, siehe direkt()
+    this.unterwegs = null; // die Fahrt, die im Versuch gerade läuft
   }
 
   static get moeglich() { return Boolean(globalThis.navigator?.bluetooth?.requestDevice); }
@@ -232,22 +236,72 @@ export class Roboter {
     const b = await warten.versprechen, fehler = antwort.fehler(b);
     if (!fehler) return antwort.wert(b);
     this.protokolliere(`${fehler}: ${ausdruck.slice(0, 60)}`);
-    throw new RoboterFehler('keine-antwort');
+    throw Object.assign(new RoboterFehler('keine-antwort'), { genannt: fehler });
   }
 
   // --- Live fahren ---------------------------------------------------------
 
-  // Live bewegen nur straight(), turn() und im Versuch rolle() die Räder: Der Roboter kennt vorher
-  // das Ende und hält von selbst an, auch wenn die Verbindung abreißt oder ein Sensor falsch misst.
-  // Einmal ließ die App ihn mit drive_speed() losfahren und das Ende selbst messen. Am echten
-  // Roboter fuhr er damit gegen die Wand. test/ablauf.js lässt das nicht mehr zu.
-  fahre(cm, tempo) {
+  // Live bewegen nur straight(), turn() und rolle() die Räder, im Versuch dazu strecke(): Der
+  // Roboter kennt vorher das Ende und hält von selbst an, auch wenn die Verbindung abreißt oder ein
+  // Sensor falsch misst. Einmal ließ die App ihn mit drive_speed() losfahren und das Ende selbst
+  // messen. Am echten Roboter fuhr er damit gegen die Wand. test/ablauf.js lässt das nicht mehr zu.
+  async fahre(cm, tempo) {
+    if (await this.kannDirekt() && await this.direkt('straight', cm, tempo)) return;
     const sekunden = Math.abs(cm) / (0.34 * tempo);
-    return this.frage(`mbot2.straight(${cm},${tempo})`, 4000 + 2000 * sekunden);
+    await this.frage(`mbot2.straight(${cm},${tempo})`, 4000 + 2000 * sekunden);
   }
 
-  drehe(grad, tempo) {
-    return this.frage(`mbot2.turn(${grad},${tempo})`, 5000 + (Math.abs(grad) * 60 * 50) / tempo);
+  async drehe(grad, tempo) {
+    if (await this.kannDirekt() && !this.kann.geeicht && await this.direkt('turn', grad, tempo)) return;
+    await this.frage(`mbot2.turn(${grad},${tempo})`, 5000 + (Math.abs(grad) * 60 * 50) / tempo);
+  }
+
+  // --- Versuch „schneller reagieren“, am echten Roboter noch nicht geprüft und am Anfang aus ---
+
+  // Nach straight() und turn() schläft der Roboter, bis die Fahrzeit um ist, auch wenn ihn jemand
+  // früher anhält. So lange nimmt er nichts Normales an, nach Stopp also oft mehrere Sekunden.
+  // Hier geht dieselbe Fahrt gleich an die Motorplatine, und die App wartet, bis sie zu Ende ist.
+  async kannDirekt() {
+    if (!this.versuch) return false;
+    if (this.kann.direkt === undefined) {
+      this.kann.direkt = ja(await this.miss(KANN_ROLLEN));
+      // Hat jemand das Drehen in mBlock geeicht, rechnet turn() anders. Dann bleibt es dabei.
+      const eicht = this.kann.direkt && ja(await this.miss('hasattr(mbot2,"_get_use_cail_para")'));
+      this.kann.geeicht = eicht && await this.miss('mbot2._get_use_cail_para()') !== 0;
+      this.protokolliere(`Versuch: ${this.kann.direkt ? `Fahrten gehen gleich an die Motoren${this.kann.geeicht ? ', das Drehen nicht, es ist geeicht' : ''}` : 'Der Motorbefehl fehlt, er fährt wie bisher'}`);
+    }
+    return this.kann.direkt;
+  }
+
+  // Gibt false zurück, wenn er den Befehl sicher nicht ausgeführt hat.
+  async direkt(art, wieweit, tempo) {
+    if (!wieweit) return true;
+    const { befehl, ms } = strecke(art, wieweit, tempo), fahrt = this.unterwegs = { haelt: false, zuEnde() {} };
+    try {
+      // Normal, nicht SOFORT: Nur so nennt er einen Fehler beim Namen.
+      await this.frage(befehl, this.zeiten.antwort);
+      if (fahrt.haelt) return true;
+      const ende = this.warteAuf(() => false, ms + 20); // So lange schläft auch straight().
+      fahrt.zuEnde = () => ende.scheitert('keine-antwort');
+      await ende.versprechen.catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
+      return true;
+    } catch (fehler) {
+      if (!fehler.genannt) throw fehler;
+      this.kann.direkt = false;
+      await this.wecke(befehl);
+      this.protokolliere('Versuch klappt nicht. Ab jetzt wieder wie bisher.');
+      return false;
+    } finally {
+      this.unterwegs = null;
+    }
+  }
+
+  // Hält mitten in der Fahrt an. Im Versuch ist sie damit vorbei, sonst schläft er noch zu Ende.
+  async halteFrueher() {
+    await this.sende(skript(HALT, SOFORT, 0));
+    if (!this.unterwegs) return;
+    await pause(200); // Bis dahin steht er.
+    if (this.unterwegs) { this.unterwegs.haelt = true; this.unterwegs.zuEnde(); }
   }
 
   // Ein Stück mit festem Ende. Solange er fährt, fragt die App an der Warteschlange vorbei nach dem
@@ -256,6 +310,7 @@ export class Roboter {
   // frischer Abstand. Nichts Normales dazwischen schicken: Das hinge in der Schlange fest und mit
   // ihm alles danach, auch Stopp.
   async fahreMitBlick(cm, tempo, abstand, piept) {
+    await this.kannDirekt(); // vorher, damit ein früher Halt nie vor der Fahrt ankommt
     const werte = [], zeiten = [], haelt = abstand + 2;
     let faehrt = true, toene = 0, stumm = 0, frueher = false;
     const fahrt = this.fahre(cm, tempo).finally(() => { faehrt = false; });
@@ -267,7 +322,7 @@ export class Roboter {
         werte.push(x);
         if (!faehrt) break;
         frueher = x > 0 && x < haelt;
-        if (frueher) await this.sende(skript(HALT, SOFORT, 0));
+        if (frueher) await this.halteFrueher();
         else if (piept && x > 0 && this.piepDran(x - abstand)) {
           this.piep = Date.now();
           await this.frage(pieps(), this.zeiten.blick, SOFORT);
@@ -280,7 +335,7 @@ export class Roboter {
         stumm++;
       }
     }
-    await fahrt; // Auch nach dem frühen Halt antwortet er erst, wenn die Fahrzeit um wäre.
+    await fahrt; // Ohne den Versuch antwortet er auch nach dem frühen Halt erst, wenn die Fahrzeit um wäre.
     const mittel = Math.round(zeiten.reduce((a, b) => a + b, 0) / zeiten.length);
     this.protokolliere(`Flüssig ${cm} cm: ${werte.length} Messungen${werte.length ? ` in je ${mittel} ms, Abstand ${werte.join(' ')}` : ''}, ${toene} Pieptöne${frueher ? ', früher angehalten' : ''}`);
     if (stumm < 2) return;
@@ -339,37 +394,47 @@ export class Roboter {
     }
   }
 
-  // Versuch, am echten Roboter noch nicht geprüft und darum am Anfang aus: Je weiter die Hand weg
-  // ist, desto schneller fährt er. Die App misst und schickt das passende Tempo hinterher, bevor
-  // das letzte zu Ende ist. Gibt false zurück, wenn es so nicht geht.
+  // Je weiter die Hand weg ist, desto schneller fährt er. Die App misst und schickt das passende
+  // Tempo hinterher, bevor das letzte zu Ende ist. Am echten Roboter geprüft (44.01.011: flüssig,
+  // von 7 bis 50 vorwärts und bis 50 rückwärts). Gibt false zurück, wenn es so nicht geht.
   async folgeMitBlick(signal, piept) {
     const kann = await this.miss(KANN_ROLLEN).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
     if (!ja(kann)) { this.protokolliere(`Motorbefehl für flüssig fehlt, Antwort: ${kann}`); return false; }
+    let kurz = this.versuch && await this.kannKurz();
     const anfang = Date.now(), werte = [];
-    let tempo = 0, neu = 0, gesehen = anfang, zuletzt = 99, vorher = 0, frisch = anfang, stumm = 0, fehlt = 0, grund = '';
+    let tempo = 0, neu = 0, davor = 0, gesehen = anfang, zuletzt = 99, vorher = 0, frisch = anfang, stumm = 0, fehlt = 0, grund = '';
     try {
       while (Date.now() - anfang < FOLGEZEIT * 1000) {
         if (signal.aborted) throw new RoboterFehler('gestoppt');
         // Zwischen vor und zurück bleibt er einmal stehen.
         if (neu * tempo < 0) neu = 0;
         // Das Tempo jedes Mal neu, auch das gleiche: So bleibt Zeit, falls das Tablett kurz stockt.
-        const befehl = neu ? rolle(neu) : tempo ? HALT : '';
+        const befehl = neu ? (kurz ? `mbot2.rolle(${neu})` : rolleUndMiss(neu)) : tempo ? `(${HALT},${VORNE})[1]` : VORNE;
         tempo = neu;
         let x;
         try {
-          x = await this.frage(befehl ? `(${befehl},${VORNE})[1]` : VORNE, this.zeiten.blick, SOFORT);
+          x = await this.frage(befehl, this.zeiten.blick, SOFORT);
           stumm = Math.max(0, stumm - 0.1);
         } catch (fehler) {
           if (fehler.grund !== 'keine-antwort') throw fehler;
+          if (kurz) {
+            kurz = this.kann.kurz = false;
+            this.protokolliere('Versuch: Der kurze Name klappt nicht, weiter mit dem langen Befehl.');
+            continue;
+          }
           if (++stumm < 2) continue;
           grund = 'er antwortet nicht';
           // Bei „sofort“ verschweigt er Fehler. Normal gefragt, nennt er den Grund. Tempo 0: Er steht.
-          await this.nebenbei(`(${rolle(0)},${VORNE})[1]`, this.zeiten.messen);
+          await this.nebenbei(rolleUndMiss(0), this.zeiten.messen);
           return false;
         }
         werte.push(`${x}/${tempo}`);
-        // Dieselben Regeln wie FOLGE im hochgeladenen Programm, nur nicht ganz so schnell
-        const da = x > 0 && x < HANDSICHT, weg = da ? 0 : Date.now() - gesehen, cm = x - HANDWEIT;
+        // Dieselben Regeln wie FOLGE im hochgeladenen Programm, nur nicht ganz so schnell. Und
+        // vorwärts zählt der nähere der letzten zwei Werte: Am echten Roboter kam einmal 22, 29, 7.
+        // Auf die 29 gab er Gas, obwohl die Hand schon fast da war. Bremsen darf er sofort.
+        const da = x > 0 && x < HANDSICHT, weg = da ? 0 : Date.now() - gesehen;
+        const cm = (x > HANDWEIT ? Math.max(HANDWEIT, Math.min(x, davor)) : x) - HANDWEIT;
+        if (da) davor = x;
         fehlt = da ? 0 : fehlt + 1;
         // Fährt er und bleibt der Abstand dabei aufs Zehntel gleich, hängt der Sensor.
         if (!tempo || !da || x !== vorher) frisch = Date.now();
@@ -396,12 +461,22 @@ export class Roboter {
     }
   }
 
+  // Im Versuch: Der lange Motorbefehl bekommt auf dem Roboter einen kurzen Namen.
+  async kannKurz() {
+    if (this.kann.kurz === undefined) {
+      await this.nebenbei(KURZNAME, this.zeiten.antwort);
+      this.kann.kurz = ja(await this.miss('hasattr(mbot2,"rolle")'));
+      this.protokolliere(`Versuch: Der kurze Name für das Tempo ${this.kann.kurz ? 'sitzt' : 'klappt nicht'}`);
+    }
+    return this.kann.kurz;
+  }
+
   // Folgt der Hand, bis sie weg ist.
   async folge(signal, piept) {
     this.klingt ||= Boolean(piept);
-    if (this.versuch) {
+    if (this.kann.rollen !== false) {
       if (await this.folgeMitBlick(signal, piept)) return;
-      this.versuch = false;
+      this.kann.rollen = false;
       this.protokolliere('Flüssig der Hand nach klappt nicht. Ab jetzt wieder in Stücken.');
     }
     // Messen und in kleinen Stücken hinterher

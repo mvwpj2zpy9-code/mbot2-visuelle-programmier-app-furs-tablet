@@ -143,16 +143,22 @@ Die App misst im Stand und schickt dann ein Stück mit festem Ende. Der Roboter 
 
 Ein erster Versuch, flüssig zu fahren, ist am echten Roboter gescheitert: Er lenkte in einer Schleife und sollte während der Fahrt selbst messen, hielt aber nicht vor der Wand, sondern fuhr weiter. Bewiesen ist die Ursache nicht. Wahrscheinlich bekam die Schleife immer denselben alten Abstand, denn `get()` liest nur den zuletzt gemeldeten Wert, und ohne Pause in der Schleife kam wohl kein neuer an.
 
-**Neuer Versuch, am Anfang ausgeschaltet:** Auf der Karte unter **Verbunden** steht der Schalter „Versuch: flüssig der Hand nach“. Ohne ihn folgt der Roboter der Hand in Stücken. Mit ihm schickt die App alle paar Zehntelsekunden ein neues Tempo, je weiter weg die Hand, desto schneller. Jedes Tempo endet nach 0,6 Sekunden von selbst, das sind höchstens 10 cm. Hängt der Sensor oder antwortet der Roboter nicht, ist Schluss. Nach dem Neuladen der Seite ist der Versuch wieder aus. Im Protokoll steht danach eine Zeile „Flüssig der Hand nach“ mit Abstand und Tempo.
+Der Hand folgt er flüssig: Die App schickt alle paar Zehntelsekunden ein neues Tempo, je weiter weg die Hand, desto schneller. Jedes Tempo endet nach 0,6 Sekunden von selbst, das sind höchstens 10 cm. Bremsen darf er sofort, schneller wird er erst, wenn zwei Messungen hintereinander dafür sprechen. Hängt der Sensor, ist Schluss. Antwortet der Roboter dabei nicht, folgt er in Stücken. Im Protokoll steht danach eine Zeile „Flüssig der Hand nach“ mit Abstand und Tempo.
+
+**Versuch „schneller reagieren“, am Anfang ausgeschaltet:** Hält der Roboter früher an als geplant, durch Stopp oder vor einer Wand, wartet er sonst noch die ganze geplante Fahrzeit ab, bevor er wieder etwas tut. Mit dem Schalter auf der Karte unter **Verbunden** gehen dieselben Fahrten gleich an seine Motoren, mit gleicher Strecke, gleicher Zeit und eigenem Ende, und er ist sofort wieder bereit. Beim Folgen bekommt der lange Motorbefehl dazu einen kurzen Namen auf dem Roboter, dann misst er wohl öfter. Klappt etwas davon nicht, fährt er wie bisher. Nach dem Neuladen der Seite ist der Versuch wieder aus.
 
 ## Am echten Roboter geprüft
 
-Fahren, bis zur Wand durchfahren und dort halten, dabei messen und piepsen (Firmware 44.01.011: zehn Messungen, etwa alle 0,1 Sekunden, von 49 bis 10 cm), Farben erkennen, Klatschen, der Piepser und der Hand folgen (in Stücken).
+Alles mit Firmware 44.01.011:
+
+- Fahren, Farben erkennen, Klatschen, der Piepser.
+- Bis zur Wand durchfahren und dort halten, dabei messen und piepsen: zehn Messungen, etwa alle 0,1 Sekunden, von 49 bis 10 cm.
+- Der Hand flüssig folgen: 51 Messungen, etwa alle 0,2 Sekunden, Tempo von 7 bis 50 vorwärts und bis 50 rückwärts. Die Regel mit den zwei Messungen kam danach dazu.
 
 ## Noch nicht am echten Roboter geprüft
 
-- Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
-- **Versuch: flüssig der Hand nach**: ob die Motoren ein neues Tempo sofort übernehmen, auch wenn das vorige noch läuft. Dass jedes nach 0,6 Sekunden von selbst endet, steht so in der Firmware, gemessen ist es nicht.
+- Ob **Stopp** jede laufende Bewegung sofort abbricht. Vor der Wand hält ihn derselbe Befehl mitten in der Fahrt an, das klappt. Wie lange er danach noch beschäftigt ist, ist nur in der Firmware gelesen.
+- **Versuch: schneller reagieren**: ob er mit dem Motorbefehl genauso weit fährt und dreht wie sonst, ob er nach Stopp gleich wieder losfährt, und ob der kurze Name beim Folgen klappt.
 - Das Hochladen aus Bluefy heraus.
 - **Fahre bis, drehe bis frei und folge meiner Hand als hochgeladenes Programm.** Dort misst der Roboter während der Fahrt. Anders als beim gescheiterten Versuch macht die Schleife kurze Pausen, ob das reicht, ist offen. Beim ersten Mal mit viel Platz und einer Hand am Roboter ausprobieren.
 - Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.

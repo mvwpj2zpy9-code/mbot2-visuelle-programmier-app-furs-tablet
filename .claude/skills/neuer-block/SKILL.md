@@ -29,7 +29,7 @@ Fällt ein Block weg oder heißt etwas anders: `erneuere()` in `js/programm.js` 
 
 ## 3. Was der Roboter live kann
 
-**Regel:** Live bewegen nur `mbot2.straight()` und `mbot2.turn()` die Räder, dazu im Versuch „flüssig der Hand nach“ `rolle()`. Alle haben ein festes Ende im Roboter selbst. `drive_speed()` läuft weiter, bis jemand Stopp schickt, auch ohne Verbindung.
+**Regel:** Live bewegen nur `mbot2.straight()` und `mbot2.turn()` die Räder, dazu beim Folgen `rolle()` und im Versuch „schneller reagieren“ `strecke()`, beide in `js/protokoll.js`. Alle haben ein festes Ende im Roboter selbst. `drive_speed()` läuft weiter, bis jemand Stopp schickt, auch ohne Verbindung.
 
 Gemessen am echten Roboter, von anderen Projekten oder in der Firmware nachgelesen:
 
@@ -37,7 +37,9 @@ Gemessen am echten Roboter, von anderen Projekten oder in der Firmware nachgeles
 - `ultrasonic2.get()` misst nicht, es liest den zuletzt gemeldeten Wert. Gibt es keinen, kommt 0. Neue Werte bringt ein Hintergrundprogramm auf dem Roboter. In einer Schleife ohne Pause kommt es wohl nicht dran, dann bleibt der Abstand stehen. Unter 5 cm sieht der Sensor nichts.
 - Eine Schleife mit `drive_speed()` als einzelner Befehl, die am Sensor anhalten soll, ist am echten Roboter gescheitert: Er fuhr gegen die Wand, die Räder liefen weiter, der Piepser kam nur einmal.
 - **Überholspur:** Normale Befehle warten in einer Schlange, bis der laufende fertig ist. Mit `SOFORT` rechnet er einen Ausdruck gleich und antwortet auch, während er fährt, denn `straight()` startet die Motoren und wartet dann nur (Firmware 44.01.011: `common_online.py`, `starter_shield.py`). Während er fährt, darf nur `SOFORT` hinaus. Ein normaler Befehl hängt fest und mit ihm alles danach, auch Stopp. Hält man ihn früher an, meldet er sich trotzdem erst, wenn die Fahrzeit um wäre. So fährt `fahreMitBlick()` zur Wand. Am echten Roboter geprüft: etwa alle 0,1 Sekunden kam ein frischer Abstand, dazwischen einmal 300, also kein Echo. Einem einzelnen „nichts da“ darum nie glauben: Im Stand fragt `vorne()` nach.
-- **Tempo mit Ende:** `mbot2.forward(tempo, sekunden)` schickt der Motorplatine das Tempo samt Dauer und wartet dann nur. `rolle()` schickt dasselbe ohne das Warten, so bleibt der Roboter ansprechbar, und die App kann das Tempo ändern, bevor es endet. Gelesen in `mbot2.py` und `starter_shield.py`. Ob die Motoren das neue Tempo sofort übernehmen, ist am echten Roboter noch nicht geprüft.
+- **Tempo mit Ende:** `mbot2.forward(tempo, sekunden)` schickt der Motorplatine das Tempo samt Dauer und wartet dann nur. `rolle()` schickt dasselbe ohne das Warten, so bleibt der Roboter ansprechbar, und die App kann das Tempo ändern, bevor es endet. Am echten Roboter geprüft: Er folgt der Hand flüssig, eine Runde dauert 195 ms statt 104, wohl weil der Befehl sieben Bluetooth-Pakete lang ist. Einzelne Werte sind falsch (22, **29**, 7,5 cm): Schneller werden darf er erst nach zwei passenden, bremsen sofort.
+- **Strecke ohne Warten (Versuch):** `straight()` und `turn()` rechnen Winkel und Zeit aus, schicken sie der Motorplatine und schlafen dann. `strecke()` rechnet dasselbe und schickt es direkt, das Warten übernimmt die App. So ist er nach einem frühen Halt gleich wieder bereit, statt die ganze Fahrzeit abzuwarten. Die Rechnung ist in MicroPython 1.11 für 1376 Fahrten verglichen, gefahren ist sie noch nicht. Der nächste Fahrbefehl bricht die laufende Fahrt ab, darum erst nach der Zeit schicken.
+- Einen kurzen Namen bekommt etwas Langes mit `setattr(mbot2,"name",lambda …)`. Texte so ablegen klappt am echten Roboter (Projekt d57udy/mbot2-control, 44.01.013), Funktionen sind noch Versuch.
 - Kein `import` live, dabei starten manche neu. Höchstens 240 Bytes je Befehl.
 - **Ja heißt 1:** Aus `True` und `False` macht er `1` und `0`, bevor er antwortet (`common_online.py`). Antworten mit `ja()` aus `js/protokoll.js` prüfen. Ein `=== true` ließ den Versuch „flüssig der Hand nach“ am echten Roboter gar nicht erst starten, während hier alles grün war.
 - Bei `SOFORT` verschweigt er Fehler, es kommt nur keine Antwort. Den Namen des Fehlers nennt er, wenn man dasselbe normal schickt.
@@ -61,7 +63,7 @@ $(.claude/skills/neuer-block/micropython.sh /tmp/mp111) datei.py
 ## 4. Tests
 
 - `test/einheiten.test.js`: Wörter und Bilder ergeben dasselbe Python. Fahrten im Modell: Ziel erreicht, Stopp, nichts da. Der nachgestellte Sensor muss schlechter sein als der echte: Er kommt zu spät, rauscht, bleibt hängen, meldet 0.
-- `test/ablauf.js`: `falscherRoboter()` muss den neuen Befehl kennen. Unbekanntes beantwortet er mit `None`, dann ist ein Test leicht grün, ohne etwas zu prüfen. Räder ohne festes Ende lässt er nicht durchgehen, diese Prüfung nicht aufweichen. Dazu die Zahl der Blöcke im Fall „Reiter“ und die Liste `ALLE` anpassen.
+- `test/ablauf.js`: `falscherRoboter()` muss den neuen Befehl kennen. Auf Unbekanntes antwortet er nicht, und der Fall wird rot. Räder ohne festes Ende lässt er nicht durchgehen, diese Prüfung nicht aufweichen. Unterwegs braucht er wie der echte etwa 0,1 Sekunden je Frage, und alles Normale hängt fest, bis die Fahrzeit um ist. Dazu die Zahl der Blöcke im Fall „Reiter“ und die Liste `ALLE` anpassen.
 - Immer beide Wege: Der Roboter kann es selbst, und er kann es nicht (`'dumm'`, `'stur'`).
 - Grüne Tests zeigen nur, dass die App zum nachgestellten Roboter passt. Wer beides schreibt, macht in beidem denselben Denkfehler.
 

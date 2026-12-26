@@ -51,6 +51,27 @@ export const NEUSTART = skript('import machine\nmachine.reset()');
 // Hier liegen auf dem Roboter die Funktionen, die ihm die App beibringt.
 export const APP = '__import__("sys").modules["app"]';
 
+// --- Räder -----------------------------------------------------------------
+
+// Was straight() und turn() der Motorplatine schicken, nur ohne danach zu warten: So nimmt der
+// Roboter unterwegs und gleich nach dem Anhalten den nächsten Befehl an. Die Platine kennt Winkel
+// und Zeit und hält von selbst. Nachgerechnet wie in mbot2.py der Firmware 44.01.011: Ein cm sind
+// 17,76613 Grad am Rad, ein Grad am Roboter 115/64,5, und er beschleunigt mit 1000 Grad/s².
+const platine = (befehl, werte) => `mbot2.starter_shield.neurons_request("m_starter_shield","${befehl}",(${werte}),1)`;
+
+export function strecke(art, wieweit, tempo) { // art: straight | turn, tempo über 0
+  const grad = wieweit * (art === 'straight' ? 17.76613 : 115 / 64.5), v = tempo * 6;
+  const kurz = Math.abs(grad) <= (v * v) / 1000; // Zu kurz für volles Tempo
+  const zehntel = (s) => Math.round(s * 10) * 100;
+  const an = Math.max(100, zehntel(kurz ? Math.sqrt(Math.abs(grad) / 1000) : v / 1000));
+  let ms = zehntel(kurz ? 2 * Math.sqrt(Math.abs(grad) / 1000) : Math.abs(grad) / v + v / 1000);
+  if (ms <= 2 * an) ms = 2 * an + 100;
+  return { befehl: platine(art === 'straight' ? 'car_pos_mode_straight' : 'car_pos_mode_wheel_clockwise', [Math.trunc(grad), ms, an, 1]), ms };
+}
+
+// Ein Tempo, das nach ms von selbst endet, wenn vorher nichts Neues kommt
+export const rolle = (tempo, ms) => platine('car_spd_mode_forward', [tempo, ms, 1, 1]);
+
 // Eine Funktion ist zu lang für einen Befehl. Darum kommt ihr Text in Stücken an und wird
 // erst auf dem Roboter ausgeführt. Jedes Stück hat eine Nummer: Doppelt geschickt schadet nicht.
 export function lehre(code) {

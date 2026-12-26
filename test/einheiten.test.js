@@ -49,6 +49,17 @@ test('Antworten in JSON und in Python-Schreibweise', () => {
   assert.deepEqual(['{"ret":1}', '{"ret":True}', '{"ret":0}', '{"ret":False}', '{"ret":None}', '{"ret":300}'].map((x) => P.ja(a(x))), [true, true, false, false, false, false]);
 });
 
+test('Eine Strecke gleich an die Motoren: Winkel und Zeit wie straight() und turn() der Firmware', () => {
+  const werte = (...a) => { const { befehl, ms } = P.strecke(...a); return [befehl.match(/"car_\w+",\(.*?\)/)[0], ms]; };
+  // In MicroPython 1.11 mit der Rechnung aus mbot2.py (44.01.011) bestimmt
+  assert.deepEqual(werte('straight', 30, 50), ['"car_pos_mode_straight",(532,2100,300,1)', 2100]);
+  assert.deepEqual(werte('straight', 2, 50), ['"car_pos_mode_straight",(35,500,200,1)', 500]);
+  assert.deepEqual(werte('straight', -3, 50), ['"car_pos_mode_straight",(-53,500,200,1)', 500]);
+  assert.deepEqual(werte('straight', 100, 30), ['"car_pos_mode_straight",(1776,10100,200,1)', 10100]);
+  assert.deepEqual(werte('turn', 90, 50), ['"car_pos_mode_wheel_clockwise",(160,800,300,1)', 800]);
+  assert.ok(P.skript(P.strecke('turn', -360, 80).befehl).length < P.MAX_SKRIPT);
+});
+
 test('nur Blöcke unter Start zählen', () => {
   const p = programmAus(quadrat);
   assert.equal(zaehleSchritte(p), 3);

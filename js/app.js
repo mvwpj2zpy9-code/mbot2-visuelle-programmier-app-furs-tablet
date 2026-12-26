@@ -503,7 +503,7 @@ $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
 $('laden').addEventListener('click', ladeAufRoboter);
 $('zustand').addEventListener('click', () => {
   zeigeProtokoll();
-  $('versuch').checked = roboter.versuch; // Er schaltet es selbst ab, wenn es nicht klappt.
+  $('versuch').checked = roboter.versuch;
   klappeAuf($('karte'), $('zustand'));
   leseAkku();
 });
