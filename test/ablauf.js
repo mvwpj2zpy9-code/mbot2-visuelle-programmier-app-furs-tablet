@@ -12,7 +12,14 @@ const server = await starte(Number(process.env.PORT ?? 8124));
 const browser = await playwright[BROWSER].launch();
 
 function falscherRoboter(art) {
-  const R = window.R = { vorher: 0, unterwegs: [], weit: () => R.vorher + (R.fahrt ? R.fahrt.cm * Math.min(1, ((R.fahrt.halt ?? performance.now()) - R.fahrt.los) / R.fahrt.dauer) : 0), befehle: [], dateien: {}, neustarts: 0, verbindungen: 0, auswahl: 0, gestoppt: 0, groesstes: 0, fertig: 0 };
+  const R = window.R = { vorher: 0, unterwegs: [], tempi: [], schlange: [], weit: () => {
+    // Wartet noch ein Tempo, kommt es dran, wenn das vorige zu Ende ist.
+    while (R.schlange.length && performance.now() - R.rollt.los >= R.rollt.ms) {
+      R.vorher += (0.34 * R.rollt.tempo * R.rollt.ms) / 1000;
+      R.rollt = { ...R.schlange.shift(), los: R.rollt.los + R.rollt.ms };
+    }
+    return R.vorher + (R.rollt ? 0.34 * R.rollt.tempo * Math.min(R.rollt.ms, performance.now() - R.rollt.los) / 1000 : 0) + (R.fahrt ? R.fahrt.cm * Math.min(1, ((R.fahrt.halt ?? performance.now()) - R.fahrt.los) / R.fahrt.dauer) : 0);
+  }, befehle: [], dateien: {}, neustarts: 0, verbindungen: 0, auswahl: 0, gestoppt: 0, groesstes: 0, fertig: 0 };
   let puffer = [], melde = null, verbunden = false, datei = null, warteschlange = Promise.resolve();
   const geraet = new EventTarget();
   const summe = (a) => a.reduce((x, y) => x + y, 0) & 255;
@@ -22,6 +29,7 @@ function falscherRoboter(art) {
     for (let i = 0; i < r.length; i += 20) melde(r.slice(i, i + 20));
   };
   const trenne = () => { if (verbunden) { verbunden = false; geraet.dispatchEvent(new Event('gattserverdisconnected')); } };
+  R.trenne = trenne;
   const neustart = () => {
     R.neustarts++;
     if (datei) { R.dateien.main = new TextDecoder().decode(Uint8Array.from(datei.daten)); datei = null; }
@@ -39,7 +47,9 @@ function falscherRoboter(art) {
       if (R.taub) return;
       // Live darf nur etwas die Räder bewegen, das von selbst aufhört. Sonst fährt der echte Roboter
       // gegen die Wand, sobald ein Sensor in der Schleife etwas anderes sagt als hier nachgestellt.
-      const achteAuf = (text) => { if (/drive_|forward|backward|turn_|EM_(?!stop)/.test(text)) R.ohneEnde = text; };
+      // Ein Tempo darf nur in genau dieser Form kommen, mit einem Ende nach höchstens 600 ms.
+      const rolle = code.match(/^\(mbot2\.starter_shield\.neurons_request\("m_starter_shield","car_spd_mode_forward",\((-?\d+),(\d+),1,1\),1\),cyberpi\.ultrasonic2\.get\(1\)\)\[1\]$/);
+      const achteAuf = (text) => { if (rolle && Math.abs(rolle[1]) <= 50 && rolle[2] > 0 && rolle[2] <= 600) return; if (/neurons_request\(|_mode_|drive_|forward|backward|turn_|EM_(?!stop)/.test(text)) R.ohneEnde = text; };
       achteAuf(code);
       // SOFORT geht an der Warteschlange vorbei, auch während er fährt. Etwas Normales hängt
       // dann fest, und mit ihm alles, was danach kommt (so steht es in der Firmware 44.01.011).
@@ -51,6 +61,21 @@ function falscherRoboter(art) {
         if (code === 'mbot2.EM_stop("ALL")') { R.fahrt.halt ??= performance.now(); R.gestoppt++; antwort('None'); return; }
         if (code.startsWith('cyberpi.audio.play_tone(')) { R.unterwegs.push([code, Math.round(R.weit())]); setTimeout(() => antwort('None'), 50); return; }
       }
+      // Rollt er mit einem Tempo, bleibt er ansprechbar. Nach der Zeit steht er von selbst.
+      const vorne = () => (typeof R.cm === 'function' ? R.cm() : R.cm) ?? 300;
+      if (code.startsWith('hasattr(')) { antwort(art === 'dumm' ? 'False' : 'True'); return; }
+      if (art === 'taub' && R.rollt && performance.now() - R.rollt.los < R.rollt.ms) return;
+      const steh = () => { R.vorher = R.weit(); R.schlange = []; R.rollt = null; };
+      if (rolle) {
+        const neu = { tempo: Number(rolle[1]), ms: Number(rolle[2]), los: performance.now() };
+        R.tempi.push(neu.tempo);
+        // „sammelt“: Die Motoren fahren jedes Tempo zu Ende, statt das neue gleich zu übernehmen.
+        if (art === 'sammelt' && R.rollt && (R.weit(), performance.now() - R.rollt.los < R.rollt.ms)) R.schlange.push(neu);
+        else { steh(); R.rollt = neu; }
+        antwort(vorne()); return;
+      }
+      if (code === '(mbot2.EM_stop("ALL"),cyberpi.ultrasonic2.get(1))[1]') { steh(); R.tempi.push(0); antwort(vorne()); return; }
+      if (code.startsWith('mbot2.EM_stop')) steh();
       // Wie der echte: Zu lange Befehle verschwinden ohne Antwort.
       if (b.length - 6 > 255) { R.zuLang = code; return; }
       // Er lernt eine Funktion in Stücken. „dumm“ kann sie nicht zusammensetzen, „altklug“
@@ -88,7 +113,7 @@ function falscherRoboter(art) {
       if (code.startsWith('cyberpi.audio.play_until(')) { macht(code, 400); return; }
       if (code.startsWith('cyberpi.audio.play_tone(')) { macht(code, 50); return; }
       if (code.startsWith('cyberpi.ultrasonic2.play(')) { macht(code, 400); return; }
-      if (code === 'cyberpi.ultrasonic2.get(1)') { antwort((typeof R.cm === 'function' ? R.cm() : R.cm) ?? 300); return; }
+      if (code === 'cyberpi.ultrasonic2.get(1)') { antwort(vorne()); return; }
       if (code.includes('is_press')) { antwort(Boolean(R.joystick)); return; }
       if (code === 'cyberpi.get_loudness("maximum")') { R.gemessen = (R.gemessen ?? 0) + 1; antwort(R.laut ?? 3); return; }
       const horcht = R.kann?.includes('horche') && code.match(/\["app"\]\["horche"\]\((\d), (\d+), (None|\d+)\)$/);
@@ -1359,31 +1384,25 @@ pruefe('Fahre bis zur Wand mit kaputtem Sensor: Ob er nichts meldet oder hängt,
   }
 });
 
-// Der Versuch steht offen auf der Karte unter „Verbunden“ und ist am Anfang aus.
-async function mitVersuch(art, ...bloecke) {
+async function verbundenMit(art, ...bloecke) {
   const s = await app(art);
   await mitBloecken(s, ...bloecke);
   await s.tap('#verbinden');
   await s.meldung('^Verbunden');
-  await s.tap('#zustand');
-  assert.equal(await s.isChecked('#fluessig'), false, 'am Anfang aus');
-  await s.tap('.schalter');
-  assert.equal(await s.isChecked('#fluessig'), true);
-  assert.ok((await s.locator('.schalter').boundingBox()).height >= 44);
-  if (art === 'gut') await s.bild('49-versuch');
-  await s.keyboard.press('Escape');
   return s;
 }
 const protokoll = async (s) => { await s.tap('#zustand'); return s.locator('#karte pre').textContent(); };
 const an = { type: 'piepser', fields: { AN: 'an' } };
+const raeder = (s) => s.evaluate(() => R.befehle.filter((c) => c.startsWith('mbot2')));
 
-pruefe('Versuch flüssig zur Wand: Er fährt am Stück, misst und piept unterwegs, immer schneller', async () => {
-  const s = await mitVersuch('gut', an, bis('wand'), { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } });
-  await s.evaluate(() => { R.dauer = 3000; R.cm = () => Math.max(3, Math.round(70 - R.weit())); });
+pruefe('Zur Wand: Er fährt am Stück, misst und piept unterwegs, immer schneller', async () => {
+  const s = await verbundenMit('gut', an, bis('wand'), { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } });
+  // Wie am echten Roboter fehlt ab und zu ein Wert, dann kommt 300.
+  await s.evaluate(() => { let n = 0; R.dauer = 3000; R.cm = () => (++n % 7 ? Math.max(3, Math.round(70 - R.weit())) : 300); });
   await s.tap('#los');
   await s.meldung('^Fertig gefahren');
   const r = await s.evaluate(() => ({ ...R, fahrt: 0, riegel: 0 }));
-  assert.deepEqual(r.befehle.filter((c) => c.startsWith('mbot2')), ['mbot2.straight(60,50)', 'mbot2.turn(90,50)'], 'ein Stück mit festem Ende');
+  assert.deepEqual(await raeder(s), ['mbot2.straight(60,50)', 'mbot2.turn(90,50)'], 'ein Stück mit festem Ende');
   assert.equal(r.befehle.filter((c) => c === 'cyberpi.audio.play_tone(880,0.6)').length, 1, 'an der Wand ein langer Ton');
   const wo = r.unterwegs.map(([, cm]) => cm);
   assert.ok(wo.length >= 6 && wo[1] - wo[0] > 2 * (wo.at(-1) - wo.at(-2)), `piept schneller, je näher: ${wo}`);
@@ -1392,16 +1411,16 @@ pruefe('Versuch flüssig zur Wand: Er fährt am Stück, misst und piept unterweg
   await s.ende();
 });
 
-pruefe('Versuch flüssig zur Wand: Etwas steht im Weg, der Sensor hängt, Stopp, und er sagt unterwegs nichts', async () => {
+pruefe('Zur Wand: Etwas steht im Weg, der Sensor hängt, Stopp, und er sagt unterwegs nichts', async () => {
   // Nach 20 cm steht jemand vor ihm.
-  let s = await mitVersuch('gut', bis('wand'));
+  let s = await verbundenMit('gut', bis('wand'));
   await s.evaluate(() => { R.dauer = 2000; R.cm = () => (R.weit() < 20 ? 100 : 9); });
   await s.tap('#los');
   await s.meldung('^Fertig gefahren');
   assert.ok(await s.evaluate(() => R.weit() < 32), 'er hält früher an');
   assert.match(await protokoll(s), /früher angehalten/);
   await s.keyboard.press('Escape');
-  // Stopp mitten im Fahren, mit Piepser und ohne
+  // Stopp mitten im Fahren
   await s.evaluate(() => { R.cm = 100; R.befehle = []; R.gestoppt = 0; R.gedraengelt = undefined; });
   await s.tap('#los');
   await s.waitForFunction(() => R.fahrt);
@@ -1414,22 +1433,131 @@ pruefe('Versuch flüssig zur Wand: Etwas steht im Weg, der Sensor hängt, Stopp,
   await s.ende();
   // Der Abstand hängt oder fehlt: Das feste Ende gilt trotzdem.
   for (const cm of [0, 150]) {
-    s = await mitVersuch('gut', an, bis('wand'));
+    s = await verbundenMit('gut', an, bis('wand'));
     await s.evaluate((x) => { R.dauer = 300; R.cm = x; }, cm);
     await s.tap('#los');
     await s.waitForFunction(() => /^Keine Wand gefunden/.test(document.getElementById('meldung').textContent), null, { timeout: 30000 });
     assert.equal(await s.evaluate(() => Math.round(R.weit())), 200);
     await s.ende();
   }
-  // Antwortet er beim Fahren nicht, schaltet sich der Versuch ab, und er fährt wieder in Stücken.
-  s = await mitVersuch('taub', an, bis('wand'));
+  // Antwortet er beim Fahren nicht, fährt er ab da in Stücken und piept dazwischen, am Ziel lang.
+  s = await verbundenMit('taub', an, bis('wand'));
   await s.evaluate(() => { R.dauer = 1500; R.cm = () => Math.round(95 - R.weit()); });
   await s.tap('#los');
   await s.meldung('^Fertig gefahren');
-  assert.deepEqual((await s.evaluate(() => R.befehle)).filter((c) => c.startsWith('mbot2')), ['mbot2.straight(60,50)', ...Array(2).fill('mbot2.straight(10,50)'), 'mbot2.straight(5,50)']);
+  assert.deepEqual(await raeder(s), ['mbot2.straight(60,50)', ...Array(2).fill('mbot2.straight(10,50)'), 'mbot2.straight(5,50)']);
+  const toene = (await s.evaluate(() => R.befehle)).filter((c) => c.includes('play_tone'));
+  assert.ok(toene.length >= 5 && toene.at(-1) === 'cyberpi.audio.play_tone(880,0.6)', toene.join());
   assert.match(await protokoll(s), /Flüssig klappt nicht/);
-  assert.equal(await s.isChecked('#fluessig'), false);
   await s.ende();
+});
+
+// Der Versuch steht offen auf der Karte unter „Verbunden“ und ist am Anfang aus.
+async function mitVersuch(art, ...bloecke) {
+  const s = await verbundenMit(art, ...bloecke);
+  await s.tap('#zustand');
+  assert.equal(await s.isChecked('#versuch'), false, 'am Anfang aus');
+  await s.tap('.schalter');
+  assert.equal(await s.isChecked('#versuch'), true);
+  assert.ok((await s.locator('.schalter').boundingBox()).height >= 44);
+  if (art === 'gut') await s.bild('49-versuch');
+  await s.keyboard.press('Escape');
+  return s;
+}
+// Eine Hand, die sich bewegt: [Sekunden, cm vom Startpunkt des Roboters]. Der Sensor sagt wie der
+// echte, was eben noch war, zittert, und ab und zu fehlt ein Wert. Danach ist die Hand weg.
+const hand = (s, ...wege) => s.evaluate((w) => {
+  let n = 0;
+  const alt = [], anfang = performance.now();
+  R.hand = () => {
+    const t = (performance.now() - anfang) / 1000, i = w.findIndex(([bis]) => t < bis);
+    if (i < 0) return null;
+    if (!i) return w[0][1];
+    const [von, a] = w[i - 1], [bis, b] = w[i];
+    return a + ((b - a) * (t - von)) / (bis - von);
+  };
+  R.luecke = [];
+  setInterval(() => {
+    const h = R.hand(), x = h === null ? null : h - R.weit();
+    alt.push(x);
+    if (x !== null) R.luecke.push([Math.round(x * 10) / 10, R.rollt && performance.now() - R.rollt.los < R.rollt.ms ? R.rollt.tempo : 0]);
+  }, 25);
+  R.cm = () => { const x = alt.at(-5); return ++n % 9 && x != null && x >= 5 ? Math.round(x * 10 + (n % 3) - 1) / 10 : 300; };
+}, wege);
+
+pruefe('Versuch flüssig der Hand nach: Er fährt durch, je weiter weg, desto schneller, vor und zurück', async () => {
+  const s = await mitVersuch('gut', an, { type: 'folge' }, { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } });
+  await hand(s, [1, 18], [4, 58], [5.5, 58], [7.5, 40], [9, 40]);
+  await s.tap('#los');
+  await s.waitForFunction(() => R.hand() > 30);
+  await s.bild('50-folgt-fluessig');
+  await s.meldung('^Fertig gefahren', 20000);
+  const { luecke, tempi, unterwegs, befehle } = await s.evaluate(() => ({ ...R, fahrt: 0, rollt: 0, riegel: 0 }));
+  assert.deepEqual(await raeder(s), ['mbot2.turn(90,50)'], 'keine einzelnen Stücke');
+  const weiten = luecke.map(([x]) => x);
+  assert.ok(Math.min(...weiten) > 6 && Math.max(...weiten) < 38, `Abstand ${Math.min(...weiten)} bis ${Math.max(...weiten)}`);
+  // Solange die Hand weggeht, bleibt er kein einziges Mal stehen.
+  const vor = luecke.map(([, tempo]) => tempo), los = vor.findIndex((v) => v > 12), halt = vor.findIndex((v, i) => i > los && v <= 0);
+  assert.ok(halt - los > 80, `am Stück ${(halt - los) * 25} ms`);
+  assert.ok(Math.max(...tempi) >= 30 && Math.min(...tempi) <= -20 && Math.max(...tempi) <= 50, tempi.join());
+  assert.ok(Math.abs(weiten.at(-1) - 15) < 4, `am Ende ${weiten.at(-1)} cm`);
+  assert.ok(befehle.filter((c) => c.includes('play_tone')).length + unterwegs.length > 8, 'piept dabei');
+  assert.match(await protokoll(s), /Flüssig der Hand nach: \d+ Messungen in je \d+ ms\. Abstand\/Tempo 1\d/);
+  await s.ende();
+});
+
+pruefe('Versuch flüssig der Hand nach: Sensor hängt, Stopp, Verbindung weg, und er kann es nicht', async () => {
+  const folgt = { type: 'folge' };
+  let s = await mitVersuch('gut', folgt);
+  // Los geht es erst, wenn die Hand nah ist. Danach gilt, was cm sagt.
+  const folge = async (cm) => {
+    await s.evaluate(() => { R.cm = 16; });
+    await s.tap('#los');
+    await s.meldung('^Der Roboter folgt deiner Hand');
+    await s.evaluate(cm);
+  };
+  // Der Abstand bleibt stehen, obwohl er fährt: Schluss.
+  await folge(() => { R.cm = 30; });
+  await s.meldung('^Fertig gefahren', 15000);
+  assert.ok(await s.evaluate(() => R.weit()) < 30, 'er fährt nicht endlos weiter');
+  assert.match(await protokoll(s), /der Abstand hängt/);
+  await s.keyboard.press('Escape');
+  // Stopp
+  await folge(() => { R.cm = () => 28 + Math.random(); });
+  await s.waitForFunction(() => R.rollt?.tempo > 20);
+  await s.tap('#stopp');
+  await s.meldung('^Angehalten', 1000);
+  const viele = await s.evaluate(() => [R.weit(), R.tempi.length]);
+  await s.waitForTimeout(500);
+  assert.deepEqual(await s.evaluate(() => [R.weit(), R.tempi.length]), viele, 'nach Stopp kommt nichts mehr');
+  // Verbindung weg: Er rollt höchstens das kurze Stück zu Ende.
+  await folge(() => { R.cm = () => 28 + Math.random(); });
+  await s.waitForFunction(() => R.rollt?.tempo > 20);
+  const da = await s.evaluate(() => { R.trenne(); return R.weit(); });
+  await s.waitForTimeout(1200);
+  const weit = await s.evaluate(() => R.weit()) - da;
+  assert.ok(weit > 0 && weit <= 10.2, `rollt noch ${weit} cm`);
+  await s.waitForTimeout(300);
+  assert.equal(await s.evaluate(() => R.weit()) - da, weit, 'dann steht er');
+  await s.ende();
+  // Fahren die Motoren jedes Tempo erst zu Ende, ruckelt es vielleicht, aber er fährt niemanden an.
+  s = await mitVersuch('sammelt', folgt);
+  await hand(s, [1, 18], [4, 58], [8, 58]);
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren', 15000);
+  const nah = Math.min(...await s.evaluate(() => R.luecke.map(([x]) => x)));
+  assert.ok(nah > 3, `kommt bis auf ${nah} cm heran`);
+  await s.ende();
+  // Er antwortet unterwegs nicht oder kennt den Befehl nicht: wie bisher in Stücken
+  for (const art of ['taub', 'dumm']) {
+    s = await mitVersuch(art, folgt);
+    await folge(() => { R.cm = () => (R.befehle.length ? 300 : 24 + Math.random() / 10); });
+    await s.meldung('^Fertig gefahren', 15000);
+    assert.deepEqual(await raeder(s), ['mbot2.straight(9,50)']);
+    assert.match(await protokoll(s), /Flüssig der Hand nach klappt nicht/);
+    assert.equal(await s.isChecked('#versuch'), false);
+    await s.ende();
+  }
 });
 
 pruefe('Fahre bis: zur Wand am Stück, zur Linie in kleinen Schritten', async () => {
@@ -1501,7 +1629,7 @@ pruefe('Piepser, drehen, bis frei ist, und folgen am Roboter: Er wartet auf die 
   await wartet(s, 'Hand');
   await s.waitForFunction(() => document.getElementById('pegel').value > 0.4);
   const vorher = await s.evaluate(() => R.befehle);
-  assert.deepEqual(vorher.filter((c) => !c.includes('play_tone')), ['cyberpi.ultrasonic2.play("dizzy")', 'mbot2.straight(10,50)', 'mbot2.straight(5,50)', ...Array(3).fill('mbot2.turn(30,30)')]);
+  assert.deepEqual(vorher.filter((c) => !c.includes('play_tone')), ['cyberpi.ultrasonic2.play("dizzy")', 'mbot2.straight(15,50)', ...Array(3).fill('mbot2.turn(30,30)')]);
   assert.equal(vorher[1], 'cyberpi.audio.play_tone(880,0.05)', 'beim Einschalten ein Piep');
   assert.equal(vorher.filter((c) => c === 'cyberpi.audio.play_tone(880,0.6)').length, 1, 'an der Wand ein langer');
   await s.waitForTimeout(300);
@@ -1533,21 +1661,6 @@ pruefe('Piepser, drehen, bis frei ist, und folgen am Roboter: Er wartet auf die 
     assert.equal(await s.evaluate(() => R.befehle.length), viele, 'nach Stopp kommt nichts mehr');
   }
   assert.ok(await s.evaluate(() => R.groesstes <= 20 && !R.falsch && !R.zuLang));
-  await s.ende();
-});
-
-pruefe('Piepser zur Wand: Er piept nach jedem Stück und am Ziel lang', async () => {
-  const s = await app();
-  await mitBloecken(s, ...radar().slice(1, 3));
-  await s.tap('#verbinden');
-  await s.meldung('^Verbunden');
-  await s.evaluate(() => { R.cm = () => 45 - R.befehle.reduce((weg, c) => weg + Number(c.match(/straight\((\d+)/)?.[1] ?? 0), 0); });
-  await s.tap('#los');
-  await s.meldung('^Fertig gefahren');
-  const befehle = await s.evaluate(() => R.befehle);
-  assert.deepEqual(befehle.filter((c) => c.startsWith('mbot2')), [...Array(3).fill('mbot2.straight(10,50)'), 'mbot2.straight(5,50)']);
-  assert.deepEqual([befehle[0], befehle.at(-1)], ['cyberpi.audio.play_tone(880,0.05)', 'cyberpi.audio.play_tone(880,0.6)']);
-  assert.ok(befehle.filter((c) => c.includes('0.05')).length >= 4, befehle.join());
   await s.ende();
 });
 

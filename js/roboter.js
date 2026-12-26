@@ -11,7 +11,16 @@ import {
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-const FERN = 60; // cm: So weit fährt er höchstens, bis die App wieder nach der Wand schaut.
+const FERN = 60; // cm: So weit fährt er höchstens, bis die App im Stand wieder nach der Wand schaut.
+
+// Versuch „flüssig der Hand nach“: Tempo mit festem Ende. Die Motorplatine hält nach ROLLT
+// Millisekunden von selbst an, wenn nichts Neues kommt. Das sind höchstens 10 cm und nie mehr als
+// zwei Drittel des Wegs zur Hand. Es ist derselbe Befehl, den mbot2.forward(tempo, sekunden)
+// schickt, nur ohne dessen Warten: So bleibt der Roboter ansprechbar (Firmware 44.01.011).
+const ROLLT = 600;
+const rolle = (tempo) => `mbot2.starter_shield.neurons_request("m_starter_shield","car_spd_mode_forward",(${tempo},${ROLLT},1,1),1)`;
+const HALT = 'mbot2.EM_stop("ALL")';
+const KANN_ROLLEN = 'hasattr(getattr(mbot2,"starter_shield",0),"neurons_request")';
 
 // 20 Bytes passen immer in ein Bluetooth-Paket.
 const STUECK = 20;
@@ -55,7 +64,7 @@ export class Roboter {
     this.neustartGesehen = false;
     this.leuchtet = this.klingt = false; // muss Stopp auch das beenden?
     this.kann = {}; // was die App ihm schon beigebracht hat, false: klappt bei ihm nicht
-    this.fluessig = false; // Versuch: siehe fahreMitBlick()
+    this.versuch = false; // „flüssig der Hand nach“, siehe folgeMitBlick()
   }
 
   static get moeglich() { return Boolean(globalThis.navigator?.bluetooth?.requestDevice); }
@@ -228,8 +237,8 @@ export class Roboter {
 
   // --- Live fahren ---------------------------------------------------------
 
-  // Live bewegen nur straight() und turn() die Räder: Der Roboter kennt vorher das Ende und
-  // hält von selbst an, auch wenn die Verbindung abreißt oder ein Sensor falsch misst.
+  // Live bewegen nur straight(), turn() und im Versuch rolle() die Räder: Der Roboter kennt vorher
+  // das Ende und hält von selbst an, auch wenn die Verbindung abreißt oder ein Sensor falsch misst.
   // Einmal ließ die App ihn mit drive_speed() losfahren und das Ende selbst messen. Am echten
   // Roboter fuhr er damit gegen die Wand. test/ablauf.js lässt das nicht mehr zu.
   fahre(cm, tempo) {
@@ -241,11 +250,11 @@ export class Roboter {
     return this.frage(`mbot2.turn(${grad},${tempo})`, 5000 + (Math.abs(grad) * 60 * 50) / tempo);
   }
 
-  // Versuch, am echten Roboter noch nicht geprüft und darum am Anfang aus: Das Stück hat dasselbe
-  // feste Ende wie immer. Solange er fährt, fragt die App an der Warteschlange vorbei nach dem
-  // Abstand, piept dazu und hält früher an, wenn etwas im Weg ist. Laut Firmware (44.01.011) wartet
-  // sein Python beim Fahren nur, also kommt das durch. Nichts Normales dazwischen schicken: Das
-  // hinge in der Schlange fest und mit ihm alles danach, auch Stopp.
+  // Ein Stück mit festem Ende. Solange er fährt, fragt die App an der Warteschlange vorbei nach dem
+  // Abstand, piept dazu und hält früher an, wenn etwas im Weg ist. Sein Python wartet beim Fahren
+  // nur, darum kommt das durch: Am echten Roboter (44.01.011) kam etwa alle 0,1 Sekunden ein
+  // frischer Abstand. Nichts Normales dazwischen schicken: Das hinge in der Schlange fest und mit
+  // ihm alles danach, auch Stopp.
   async fahreMitBlick(cm, tempo, abstand, piept) {
     const werte = [], zeiten = [], haelt = abstand + 2;
     let faehrt = true, toene = 0, stumm = 0, frueher = false;
@@ -258,7 +267,7 @@ export class Roboter {
         werte.push(x);
         if (!faehrt) break;
         frueher = x > 0 && x < haelt;
-        if (frueher) await this.sende(skript('mbot2.EM_stop("ALL")', SOFORT, 0));
+        if (frueher) await this.sende(skript(HALT, SOFORT, 0));
         else if (piept && x > 0 && this.piepDran(x - abstand)) {
           this.piep = Date.now();
           await this.frage(pieps(), this.zeiten.blick, SOFORT);
@@ -275,8 +284,8 @@ export class Roboter {
     const mittel = Math.round(zeiten.reduce((a, b) => a + b, 0) / zeiten.length);
     this.protokolliere(`Flüssig ${cm} cm: ${werte.length} Messungen${werte.length ? ` in je ${mittel} ms, Abstand ${werte.join(' ')}` : ''}, ${toene} Pieptöne${frueher ? ', früher angehalten' : ''}`);
     if (stumm < 2) return;
-    this.fluessig = false;
-    this.protokolliere('Flüssig klappt nicht: Beim Fahren antwortet er nicht. Ab jetzt wieder in Stücken.');
+    this.kann.blick = false;
+    this.protokolliere('Flüssig klappt nicht: Beim Fahren antwortet er nicht. Ab jetzt in Stücken.');
   }
 
   // Gibt zurück, ob er etwas gefunden hat.
@@ -299,7 +308,7 @@ export class Roboter {
       if (da && frei) return true;
       frei ||= !da;
       if (weg >= SUCHWEITE) return false;
-      const blick = this.fluessig && !sieht;
+      const blick = !sieht && this.kann.blick !== false;
       stueck = sieht ? 2 : Math.min(piept && !blick ? 10 : FERN, // Sonst piept er nur zwischen den Stücken.
         SUCHWEITE - weg, x > 0 ? Math.round(x - abstand) : FERN);
       await (blick ? this.fahreMitBlick(stueck, tempo, abstand, piept) : this.fahre(stueck, tempo));
@@ -320,9 +329,68 @@ export class Roboter {
     }
   }
 
+  // Versuch, am echten Roboter noch nicht geprüft und darum am Anfang aus: Je weiter die Hand weg
+  // ist, desto schneller fährt er. Die App misst und schickt das passende Tempo hinterher, bevor
+  // das letzte zu Ende ist. Gibt false zurück, wenn es so nicht geht.
+  async folgeMitBlick(signal, piept) {
+    const kann = await this.miss(KANN_ROLLEN).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
+    if (kann !== true) return false;
+    const anfang = Date.now(), werte = [];
+    let tempo = 0, seit = 0, neu = 0, gesehen = anfang, zuletzt = 99, vorher = 0, frisch = anfang, stumm = 0, grund = '';
+    try {
+      while (Date.now() - anfang < FOLGEZEIT * 1000) {
+        if (signal.aborted) throw new RoboterFehler('gestoppt');
+        // Zwischen vor und zurück bleibt er einmal stehen.
+        if (neu * tempo < 0) neu = 0;
+        const befehl = neu === tempo && (!neu || Date.now() - seit < ROLLT / 3) ? '' : neu ? rolle(neu) : HALT;
+        if (befehl) { tempo = neu; seit = Date.now(); }
+        let x;
+        try {
+          x = await this.frage(befehl ? `(${befehl},${VORNE})[1]` : VORNE, this.zeiten.blick, SOFORT);
+          stumm = Math.max(0, stumm - 0.1);
+        } catch (fehler) {
+          if (fehler.grund !== 'keine-antwort') throw fehler;
+          seit = 0; // Kam das Tempo an? Lieber noch einmal schicken.
+          if (++stumm < 2) continue;
+          grund = 'er antwortet nicht';
+          return false;
+        }
+        werte.push(`${x}/${tempo}`);
+        // Dieselben Regeln wie FOLGE im hochgeladenen Programm, nur nicht ganz so schnell
+        const da = x > 0 && x < HANDSICHT, weg = da ? 0 : Date.now() - gesehen, cm = x - HANDWEIT;
+        // Fährt er und bleibt der Abstand dabei aufs Zehntel gleich, hängt der Sensor.
+        if (!tempo || !da || x !== vorher) frisch = Date.now();
+        vorher = x;
+        if (Date.now() - frisch > 1000) { grund = 'der Abstand hängt'; return true; }
+        if (da) {
+          gesehen = Date.now();
+          zuletzt = x;
+          neu = Math.abs(cm) > 2 ? Math.max(-TEMPO.normal, Math.min(TEMPO.normal, Math.round(cm * (cm > 0 ? 3 : 6)))) : 0;
+          if (piept && this.piepDran((x - 5) * 2)) {
+            this.piep = Date.now();
+            await this.frage(pieps(), this.zeiten.blick, SOFORT).catch((fehler) => { if (fehler.grund !== 'keine-antwort') throw fehler; });
+          }
+        } else if (zuletzt < 9 && weg < 600) neu = -TEMPO.normal; // so nah, dass er sie nicht mehr sieht
+        else if (weg > 1500) return true;
+        else if (weg > 200) neu = 0;
+        await pause(20);
+      }
+      return true;
+    } finally {
+      await this.sende(skript(HALT, SOFORT, 0)).catch(() => {});
+      const mittel = Math.round((Date.now() - anfang) / (werte.length || 1));
+      this.protokolliere(`Flüssig der Hand nach: ${werte.length} Messungen in je ${mittel} ms${grund && `, ${grund}`}. Abstand/Tempo ${werte.slice(0, 60).join(' ')}`);
+    }
+  }
+
   // Folgt der Hand, bis sie weg ist.
   async folge(signal, piept) {
     this.klingt ||= Boolean(piept);
+    if (this.versuch) {
+      if (await this.folgeMitBlick(signal, piept)) return;
+      this.versuch = false;
+      this.protokolliere('Flüssig der Hand nach klappt nicht. Ab jetzt wieder in Stücken.');
+    }
     // Messen und in kleinen Stücken hinterher
     const anfang = Date.now();
     for (let weg = 0; weg < 4 && Date.now() - anfang < FOLGEZEIT * 1000;) {
@@ -504,8 +572,8 @@ export class Roboter {
   async stoppe() {
     for (const w of [...this.wartende]) w.scheitert('gestoppt');
     if (!this.kanal || this.zustand === 'laedt') return;
-    await this.sende(skript('mbot2.EM_stop("ALL")', SOFORT, 0));
-    await this.sende(skript('mbot2.EM_stop("ALL")', 0x00, 0));
+    await this.sende(skript(HALT, SOFORT, 0));
+    await this.sende(skript(HALT, 0x00, 0));
     if (this.klingt) await this.sende(skript('cyberpi.audio.stop()', SOFORT, 0));
     if (this.leuchtet) await this.sende(skript('cyberpi.led.on(0,0,0)', 0x00, 0));
     this.klingt = this.leuchtet = false;

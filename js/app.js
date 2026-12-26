@@ -503,11 +503,11 @@ $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
 $('laden').addEventListener('click', ladeAufRoboter);
 $('zustand').addEventListener('click', () => {
   zeigeProtokoll();
-  $('fluessig').checked = roboter.fluessig; // Er schaltet es selbst ab, wenn es nicht klappt.
+  $('versuch').checked = roboter.versuch; // Er schaltet es selbst ab, wenn es nicht klappt.
   klappeAuf($('karte'), $('zustand'));
   leseAkku();
 });
-$('fluessig').addEventListener('change', () => { roboter.fluessig = $('fluessig').checked; });
+$('versuch').addEventListener('change', () => { roboter.versuch = $('versuch').checked; });
 for (const id of ['karte', 'programmkarte', 'neukarte']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
 $('trennen').addEventListener('click', trenne);
 $('neu').addEventListener('click', () => klappeAuf($('neukarte'), $('neu')));

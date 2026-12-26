@@ -139,20 +139,20 @@ Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das 
 
 ## So fährt er live
 
-Die App misst im Stand und schickt dann ein Stück mit festem Ende. Der Roboter hält also von selbst an, auch wenn die Verbindung abreißt. Der Preis: Mit Piepser hält er bei jedem Piep kurz an, und der Hand folgt er in Stücken.
+Die App misst im Stand und schickt dann ein Stück mit festem Ende. Der Roboter hält also von selbst an, auch wenn die Verbindung abreißt. Bis zur Wand fährt er so am Stück, höchstens 60 cm. Unterwegs fragt die App etwa zehnmal in der Sekunde nach dem Abstand, lässt ihn piepsen und hält ihn früher an, wenn etwas im Weg ist. Das geht an der Warteschlange der Befehle vorbei. Antwortet er unterwegs nicht, fährt er in kleinen Stücken und piept dazwischen.
 
-Ein Versuch, das flüssig zu machen, ist am echten Roboter gescheitert: Er lenkte in einer Schleife und sollte während der Fahrt selbst messen, hielt aber nicht vor der Wand, sondern fuhr weiter. Bewiesen ist die Ursache nicht. Wahrscheinlich bekam die Schleife immer denselben alten Abstand, denn `get()` liest nur den zuletzt gemeldeten Wert, und ohne Pause in der Schleife kam wohl kein neuer an.
+Ein erster Versuch, flüssig zu fahren, ist am echten Roboter gescheitert: Er lenkte in einer Schleife und sollte während der Fahrt selbst messen, hielt aber nicht vor der Wand, sondern fuhr weiter. Bewiesen ist die Ursache nicht. Wahrscheinlich bekam die Schleife immer denselben alten Abstand, denn `get()` liest nur den zuletzt gemeldeten Wert, und ohne Pause in der Schleife kam wohl kein neuer an.
 
-**Neuer Versuch, am Anfang ausgeschaltet:** Auf der Karte unter **Verbunden** steht der Schalter „Versuch: flüssig zur Wand“. Damit fährt der Roboter auch mit Piepser in großen Stücken mit festem Ende. Währenddessen fragt die App nach dem Abstand, lässt ihn piepsen und hält ihn früher an, wenn etwas im Weg ist. Das geht an der Warteschlange der Befehle vorbei, so steht es in der Firmware 44.01.011. Antwortet er unterwegs nicht, schaltet sich der Versuch ab. Nach dem Neuladen der Seite ist er wieder aus. Im Protokoll steht danach eine Zeile mit „Flüssig“ und allen gemessenen Abständen: Werden sie kleiner, bekommt er beim Fahren frische Werte.
+**Neuer Versuch, am Anfang ausgeschaltet:** Auf der Karte unter **Verbunden** steht der Schalter „Versuch: flüssig der Hand nach“. Ohne ihn folgt der Roboter der Hand in Stücken. Mit ihm schickt die App alle paar Zehntelsekunden ein neues Tempo, je weiter weg die Hand, desto schneller. Jedes Tempo endet nach 0,6 Sekunden von selbst, das sind höchstens 10 cm. Hängt der Sensor oder antwortet der Roboter nicht, ist Schluss. Nach dem Neuladen der Seite ist der Versuch wieder aus. Im Protokoll steht danach eine Zeile „Flüssig der Hand nach“ mit Abstand und Tempo.
 
 ## Am echten Roboter geprüft
 
-Fahren, bis zur Wand durchfahren und dort halten, Farben erkennen, Klatschen, der Piepser und der Hand folgen (in Stücken).
+Fahren, bis zur Wand durchfahren und dort halten, dabei messen und piepsen (Firmware 44.01.011: zehn Messungen, etwa alle 0,1 Sekunden, von 49 bis 10 cm), Farben erkennen, Klatschen, der Piepser und der Hand folgen (in Stücken).
 
 ## Noch nicht am echten Roboter geprüft
 
 - Ob **Stopp** eine laufende Bewegung mittendrin abbricht oder erst danach wirkt. Deshalb fährt ein Block höchstens 100 cm.
-- **Versuch: flüssig zur Wand**: ob er beim Fahren antwortet, ob die Abstände frisch sind und ob ein Ton die Motoren stört.
+- **Versuch: flüssig der Hand nach**: ob die Motoren ein neues Tempo sofort übernehmen, auch wenn das vorige noch läuft. Dass jedes nach 0,6 Sekunden von selbst endet, steht so in der Firmware, gemessen ist es nicht.
 - Das Hochladen aus Bluefy heraus.
 - **Fahre bis, drehe bis frei und folge meiner Hand als hochgeladenes Programm.** Dort misst der Roboter während der Fahrt. Anders als beim gescheiterten Versuch macht die Schleife kurze Pausen, ob das reicht, ist offen. Beim ersten Mal mit viel Platz und einer Hand am Roboter ausprobieren.
 - Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.

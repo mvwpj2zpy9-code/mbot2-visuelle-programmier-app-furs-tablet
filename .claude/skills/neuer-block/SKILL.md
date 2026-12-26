@@ -29,14 +29,15 @@ Fällt ein Block weg oder heißt etwas anders: `erneuere()` in `js/programm.js` 
 
 ## 3. Was der Roboter live kann
 
-**Regel:** Live bewegen nur `mbot2.straight()` und `mbot2.turn()` die Räder. Beide haben ein festes Ende im Roboter selbst. `drive_speed()` läuft weiter, bis jemand Stopp schickt, auch ohne Verbindung.
+**Regel:** Live bewegen nur `mbot2.straight()` und `mbot2.turn()` die Räder, dazu im Versuch „flüssig der Hand nach“ `rolle()`. Alle haben ein festes Ende im Roboter selbst. `drive_speed()` läuft weiter, bis jemand Stopp schickt, auch ohne Verbindung.
 
 Gemessen am echten Roboter, von anderen Projekten oder in der Firmware nachgelesen:
 
 - Einmal fragen und antworten dauert etwa 0,1 Sekunden.
 - `ultrasonic2.get()` misst nicht, es liest den zuletzt gemeldeten Wert. Gibt es keinen, kommt 0. Neue Werte bringt ein Hintergrundprogramm auf dem Roboter. In einer Schleife ohne Pause kommt es wohl nicht dran, dann bleibt der Abstand stehen. Unter 5 cm sieht der Sensor nichts.
 - Eine Schleife mit `drive_speed()` als einzelner Befehl, die am Sensor anhalten soll, ist am echten Roboter gescheitert: Er fuhr gegen die Wand, die Räder liefen weiter, der Piepser kam nur einmal.
-- **Überholspur:** Normale Befehle warten in einer Schlange, bis der laufende fertig ist. Mit `SOFORT` rechnet er einen Ausdruck gleich und antwortet auch, während er fährt, denn `straight()` startet die Motoren und wartet dann nur (Firmware 44.01.011: `common_online.py`, `starter_shield.py`). Während er fährt, darf nur `SOFORT` hinaus. Ein normaler Befehl hängt fest und mit ihm alles danach, auch Stopp. Hält man ihn früher an, meldet er sich trotzdem erst, wenn die Fahrzeit um wäre. So fährt der Versuch in `fahreMitBlick()`. Gelesen, am echten Roboter noch nicht geprüft.
+- **Überholspur:** Normale Befehle warten in einer Schlange, bis der laufende fertig ist. Mit `SOFORT` rechnet er einen Ausdruck gleich und antwortet auch, während er fährt, denn `straight()` startet die Motoren und wartet dann nur (Firmware 44.01.011: `common_online.py`, `starter_shield.py`). Während er fährt, darf nur `SOFORT` hinaus. Ein normaler Befehl hängt fest und mit ihm alles danach, auch Stopp. Hält man ihn früher an, meldet er sich trotzdem erst, wenn die Fahrzeit um wäre. So fährt `fahreMitBlick()` zur Wand. Am echten Roboter geprüft: etwa alle 0,1 Sekunden kam ein frischer Abstand, dazwischen einmal 300, also kein Echo. Einem einzelnen Wert darum nie glauben.
+- **Tempo mit Ende:** `mbot2.forward(tempo, sekunden)` schickt der Motorplatine das Tempo samt Dauer und wartet dann nur. `rolle()` schickt dasselbe ohne das Warten, so bleibt der Roboter ansprechbar, und die App kann das Tempo ändern, bevor es endet. Gelesen in `mbot2.py` und `starter_shield.py`. Ob die Motoren das neue Tempo sofort übernehmen, ist am echten Roboter noch nicht geprüft.
 - Kein `import` live, dabei starten manche neu. Höchstens 240 Bytes je Befehl.
 - Lange Funktionen hat er live nicht gelernt, warum, ist ungeklärt. Nichts Neues darauf bauen.
 - Nach einem Fehler schweigt er, bis er neu in den Live-Modus kommt, und die Räder laufen weiter.
