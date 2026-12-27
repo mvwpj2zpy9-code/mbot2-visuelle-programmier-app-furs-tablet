@@ -10,7 +10,7 @@ description: Einen Block für die Roboter-Fahrschule entwerfen, bauen oder umbau
 - **Geht es ohne Lesen?** Jeder Block bekommt eine Bildversion. Einzige Ausnahme ist „wenn … sonst“.
 - **Braucht er einen eigenen Platz?** Ist es dasselbe mit anderer Auswahl, gehört es in einen bestehenden Block. Der Kasten zeigt jede Gruppe ganz, am vollsten ist „Fahren“.
 - **Braucht er eine Zahl?** Nur, wenn man den Unterschied am Roboter sieht. Vorher ausrechnen, was zum Beispiel 40 statt 100 cm ändert. Oft reichen zwei oder drei Kacheln.
-- **Was passiert, wenn nichts kommt, die Verbindung abreißt oder jemand Stopp drückt?** Jede Bewegung braucht ein festes Ende.
+- **Was passiert, wenn nichts kommt, die Verbindung abreißt oder jemand Stopp drückt?** Jede Bewegung braucht ein festes Ende. Fahrbefehle nur über `frage()` schicken und in `BEWEGT` (`js/roboter.js`) erfassen: Nur so kommt nach Stopp keiner mehr durch.
 - **Gibt es das wirklich?** Namen von Farben, Tönen und Stimmungen in fremdem Code oder der Doku von Makeblock nachsehen, nicht raten.
 
 ## 2. Die Stellen

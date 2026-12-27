@@ -1481,11 +1481,14 @@ pruefe('Fahre bis am Roboter: Er misst und fährt genau bis davor, Stopp beendet
   await neueWand();
   await s.tap('#los');
   await sucht(1);
+  // Ist der Prüfrechner träge, fährt er bis zum Tipp vielleicht schon das zweite Stück.
+  await s.evaluate(() => document.getElementById('stopp').addEventListener('click', () => { R.vorStopp = R.befehle.length; }, { capture: true, once: true }));
   await s.tap('#stopp');
   await s.meldung('^Angehalten', 1000);
   await s.waitForFunction(() => R.gestoppt >= 2);
   await s.waitForTimeout(400);
-  assert.equal(await s.evaluate(() => R.befehle.length), 1, 'nach Stopp fährt er kein Stück mehr');
+  const [vorher, danach] = await s.evaluate(() => [R.vorStopp, R.befehle.length]);
+  assert.equal(danach, vorher, 'nach Stopp fährt er kein Stück mehr');
   await s.evaluate(() => { R.befehle = []; R.tempi = []; });
   await neueWand();
   await s.tap('#los');
@@ -1677,6 +1680,43 @@ pruefe('Versuch in einem Zug bis zur Wand: Ein Stück ohne Halt, und blind fähr
       await sieh(s, 'ausgeschaltet', ([a, b, ...rest], noch) => a === 60 && b >= 18 && b <= 20 && !rest.length && noch > 17 && noch < 23);
     })(),
   ]);
+  assert.deepEqual(schlecht, []);
+});
+
+pruefe('Stopp beim Messen im Stand: Danach fährt und dreht er bei keinem Block mehr los', async () => {
+  const immer = (drin) => ({ type: 'wiederhole', fields: { WIE: 'immer' }, inputs: { DRIN: { block: drin } } });
+  const vor = { type: 'fahre', fields: { WOHIN: 'vor', CM: 40 } }, sanft = { type: 'tempo', fields: { TEMPO: 'abstand' } };
+  // [Name, was der Sensor sagt, Blöcke]. Ohne Echo fragt die App dreimal nach, mit Pausen dazwischen.
+  const faelle = [
+    ['bis zur Wand', 300, schnell, bisZurWand(20)],
+    ['mit Piepser', 300, an, schnell, bisZurWand(20)],
+    ['in einem Zug', 150, schnell, bisZurWand(20)],
+    ['für immer', 300, schnell, immer(bisZurWand(20))],
+    ['Tempo nach Abstand', 300, sanft, vor],
+    ['drehe bis frei', 20, bisFrei('rechts')],
+    ['folge', 30, { type: 'folge' }],
+  ];
+  const schlecht = [], alle = faelle.flatMap((f) => [30, 130].map((ms) => [ms, ...f]));
+  await Promise.all([0, 1, 2, 3, 4].map(async (k) => {
+    for (const [ms, name, cm, ...bloecke] of alle.filter((_, i) => i % 5 === k)) {
+      const s = await (name === 'in einem Zug' ? mitVersuch : verbundenMit)('gut', ...bloecke);
+      // Stopp kommt so viel ms nach der ersten Messung.
+      await s.evaluate(([ms, cm]) => {
+        let nr = 0;
+        R.cm = () => { if (!nr++) setTimeout(() => { document.getElementById('stopp').click(); R.gedrueckt = true; }, ms); return cm; };
+      }, [ms, cm]);
+      await s.tap('#los');
+      await s.waitForFunction(() => R.gedrueckt);
+      await s.meldung('^Angehalten', 6000);
+      const wo = () => s.evaluate(() => [R.weit(), R.grad()]);
+      await s.waitForTimeout(500);
+      const [weit, grad] = await wo();
+      await s.waitForTimeout(1200);
+      const [weit2, grad2] = await wo();
+      if (Math.abs(weit) > 12 || Math.abs(weit2 - weit) > 0.5 || Math.abs(grad2 - grad) > 1) schlecht.push(`${name}, Stopp nach ${ms} ms: ${weit.toFixed(1)}, dann ${weit2.toFixed(1)} cm, ${grad.toFixed(0)}, dann ${grad2.toFixed(0)} Grad`);
+      await s.ende();
+    }
+  }));
   assert.deepEqual(schlecht, []);
 });
 

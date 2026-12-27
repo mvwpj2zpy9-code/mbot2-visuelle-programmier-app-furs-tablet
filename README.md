@@ -170,6 +170,8 @@ Farben sucht er genauso beim Fahren: Die App erneuert das Tempo und fragt dabei 
 
 Fahrten und Drehungen gehen gleich an die Motoren, mit derselben Strecke, Zeit und demselben eigenen Ende wie bei `straight()` und `turn()`. Hält er früher an als geplant, durch Stopp oder vor einer Wand, ist er sofort wieder bereit. Mit `straight()` und `turn()` wartet er sonst noch die ganze geplante Fahrzeit ab. Kennt der Roboter den Motorbefehl nicht, fährt er mit den beiden, ebenso beim Drehen, wenn jemand es in mBlock geeicht hat.
 
+Nach **Stopp** geht bis zum nächsten Start kein Fahrbefehl mehr hinaus, egal wo im Programm er gerade war. Vorher gab es eine Lücke: Sah der Sensor im Stand nichts, fragte die App dreimal nach, und kam Stopp genau dann, fuhr er nachgestellt noch 60 cm.
+
 Bis frei ist, dreht er sich in einem Zug, mit einem Tempo, das wie beim Folgen nach 0,6 Sekunden von selbst endet, und die App misst dabei. War 40 Grad lang nichts im Weg, hält er und sieht im Stand nach. Klappt es nicht oder hängt der Sensor, dreht er in Schritten von 30 Grad. Im Protokoll steht eine Zeile „Flüssig drehen“ mit allen Abständen.
 
 Neues Fahrverhalten kommt zuerst als Versuch dazu, mit einem Schalter auf der Karte unter **Verbunden**, am Anfang ausgeschaltet. Gerade gibt es einen:

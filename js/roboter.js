@@ -36,6 +36,8 @@ export class RoboterFehler extends Error {
 // "color": dieselbe, egal welche) oder, ohne Farbe, wie viele Zentimeter vorne frei sind
 const UNTEN = 'cyberpi.quad_rgb_sensor.get_color_sta(k,1)', VIER = 'for k in ("L2","L1","R1","R2")]';
 const VORNE = 'cyberpi.ultrasonic2.get(1)';
+// Jeder Befehl, der die Räder bewegt
+const BEWEGT = /"car_|mbot2\.(straight|turn)\(/;
 // Tempo setzen und dabei messen
 const rolleUndMiss = (tempo) => `(${rolle(tempo, ROLLT)},${VORNE})[1]`;
 const pieps = (lang) => `cyberpi.audio.play_tone(${PIEPS.hoehe},${lang ? PIEPS.lang : PIEPS.kurz})`;
@@ -67,6 +69,7 @@ export class Roboter {
     this.leuchtet = this.klingt = false; // muss Stopp auch das beenden?
     this.kann = {}; // was die App ihm schon beigebracht hat, false: klappt bei ihm nicht
     this.unterwegs = null; // die Fahrt, die gerade läuft, siehe direkt()
+    this.gestoppt = false; // Nach Stopp bewegt ihn bis zum nächsten Start kein Befehl mehr, siehe frage().
     this.versuch = false; // „in einem Zug bis zur Wand“, siehe fahreBis()
   }
 
@@ -224,6 +227,8 @@ export class Roboter {
 
   // Lässt den Roboter etwas ausrechnen oder tun und wartet, bis er fertig ist.
   async frage(ausdruck, ms = 3000, art = AUSWERTEN) {
+    // Stopp trifft das Programm irgendwo, auch in einer Pause zwischen Messen und Fahren. Hier kommt jede Fahrt vorbei.
+    if (this.gestoppt && BEWEGT.test(ausdruck)) throw new RoboterFehler('gestoppt');
     this.nr = (this.nr % 0xfffe) + 1;
     const { nr } = this;
     this.gefragt = ausdruck;
@@ -977,6 +982,7 @@ export class Roboter {
 
   // Erst "sofort", dann noch einmal normal, falls die Firmware "sofort" nicht kennt.
   async stoppe() {
+    this.gestoppt = true;
     for (const w of [...this.wartende]) w.scheitert('gestoppt');
     if (!this.kanal || this.zustand === 'laedt') return;
     await this.sende(skript(HALT, SOFORT, 0));
