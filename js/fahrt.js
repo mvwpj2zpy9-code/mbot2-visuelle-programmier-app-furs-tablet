@@ -27,10 +27,7 @@ export async function fahreProgramm(programm, { platz, roboter, signal, warteBis
   const runden = [];
   let gehoert = 0;
 
-  if (roboter) {
-    roboter.wand = null; // Vielleicht hat ihn inzwischen jemand umgesetzt.
-    roboter.gestoppt = signal.aborted;
-  }
+  roboter?.fangAn(signal);
 
   const bewege = (amBildschirm, echt) => Promise.all([amBildschirm, echt]);
   // Sucht er etwas, weiß nur der echte, wann er da ist, und der Übungsplatz ist nicht zu sehen. Ausnahme:

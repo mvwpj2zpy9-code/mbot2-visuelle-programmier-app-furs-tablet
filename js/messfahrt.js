@@ -71,7 +71,7 @@ export class Messung {
     this.roboter = roboter;
     this.signal = signal;
     this.zeilen = [];
-    roboter.gestoppt = false;
+    roboter.fangAn(this.signal);
   }
 
   // Kennt er alle Befehle? Einen unbekannten soll er nie bekommen, danach antwortet er nicht mehr.

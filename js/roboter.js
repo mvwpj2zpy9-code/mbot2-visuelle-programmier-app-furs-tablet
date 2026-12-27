@@ -1038,6 +1038,12 @@ export class Roboter {
   }
 
   // Erst "sofort", dann noch einmal normal, falls die Firmware "sofort" nicht kennt.
+  // Ein neuer Start: Fahrbefehle dürfen wieder hinaus, außer jemand hat schon wieder gestoppt.
+  fangAn(signal) {
+    this.wand = null; // Vielleicht hat ihn inzwischen jemand umgesetzt.
+    this.gestoppt = signal.aborted;
+  }
+
   async stoppe() {
     this.gestoppt = true;
     for (const w of [...this.wartende]) w.scheitert('gestoppt');
