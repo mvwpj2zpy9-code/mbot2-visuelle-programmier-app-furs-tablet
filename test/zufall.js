@@ -23,7 +23,7 @@ function stelle(tue, ms = 0, werte = [], alle = 0) {
 }
 const stopp = (n) => { uhren = uhren.filter((u) => u.nr !== n); };
 
-function spuleVor() {
+export function spuleVor() {
   um = 1e6; uhren = [];
   globalThis.setTimeout = (tue, ms, ...werte) => stelle(tue, ms, werte);
   globalThis.setInterval = (tue, ms, ...werte) => stelle(tue, ms, werte, ms);
@@ -31,12 +31,12 @@ function spuleVor() {
   Date.now = () => Math.round(um);
   performance.now = () => um;
 }
-function normaleZeit() {
+export function normaleZeit() {
   Object.assign(globalThis, { setTimeout: echt.setTimeout, setInterval: echt.setInterval, clearTimeout: echt.clearTimeout, clearInterval: echt.clearInterval });
   Date.now = echt.jetzt; performance.now = echt.leistung;
 }
 // Läuft, bis fertig() stimmt oder die Zeit um ist. Zwischen zwei Uhren kommen alle Versprechen dran.
-async function lauf(fertig, hoechstens) {
+export async function lauf(fertig, hoechstens) {
   const ende = um + hoechstens;
   while (true) {
     await new Promise((ok) => echt.setImmediate(ok));

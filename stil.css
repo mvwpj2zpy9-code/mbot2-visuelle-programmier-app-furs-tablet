@@ -321,7 +321,14 @@ input:focus { border-color: var(--tinte); outline: none; }
 #aktionen button { display: grid; place-items: center; width: 60px; min-height: 52px; margin: 0; padding: 0; background: transparent; }
 #aktionen #loeschen { color: var(--rot); }
 #loeschen-ja { background: var(--rot); color: #fff; }
-#hilfe { width: min(560px, 94vw); }
+#hilfe, #messfahrt { width: min(560px, 94vw); }
+#messfahrt-text { font-size: 21px; line-height: 1.4; }
+#messfahrt.misst #messfahrt-text { font-size: 26px; font-weight: 600; }
+#messfahrt-fehlt { color: var(--rot); font-weight: 600; }
+#messfahrt-weiter { background: var(--ampel); }
+#messfahrt-stopp { background: var(--rot); color: #fff; }
+.knoepfe { display: flex; gap: 10px; }
+.knoepfe button { flex: 1; min-height: 56px; }
 #hilfe ol { padding-left: 1.3em; }
 #hilfe li { padding: 5px 0; }
 #hilfe-zu { background: var(--ampel); }

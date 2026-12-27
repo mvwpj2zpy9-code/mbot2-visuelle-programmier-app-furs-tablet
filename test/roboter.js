@@ -68,7 +68,7 @@ export function falscherRoboter(art) {
         if (text === LOS || nachFarbe && Number(nachFarbe[1]) <= 50 && (!nachFarbe[2] || FARBE.test(nachFarbe[2]))) return;
         if (rolle && Math.abs(rolle[1]) <= 50 && rolle[2] > 0 && rolle[2] <= 600) return;
         if (strecke && Number(strecke[3]) >= 300 && Number(strecke[3]) <= 1000 + Math.abs(strecke[2]) / 0.18) return;
-        if (/neurons_request\(|_mode_|drive_|forward|backward|turn_|EM_(?!stop)/.test(text)) R.ohneEnde = text;
+        if (/neurons_request\(|_mode_|drive_|forward|backward|turn_|EM_(?!stop|get_)/.test(text)) R.ohneEnde = text;
       };
       achteAuf(code);
       // SOFORT geht an der Warteschlange vorbei, auch während er fährt. Etwas Normales hängt
@@ -87,6 +87,13 @@ export function falscherRoboter(art) {
       if (code.startsWith('hasattr(mbot2,"los")')) { antwort(R.unterName ? 'True' : 'False'); return; }
       if (code.startsWith('hasattr(')) { antwort(art === 'dumm' ? 'False' : 'True'); return; }
       if (art === 'taub' && R.rollt && performance.now() - R.rollt.los < R.rollt.ms) return;
+      // Messfahrt: alles auf einmal. Räder in Grad, EM2 läuft andersherum. R.bewegung: x, y, z in m/s², im Stand zieht nur die Schwerkraft.
+      if (code.startsWith('all([hasattr(')) { antwort(art === 'dumm' ? 'False' : 'True'); return; }
+      if (code.startsWith('(lambda c,m:[c.ultrasonic2.get(1),')) {
+        const rad = R.weit() * 17.76613, dreh = R.grad() * 115 / 64.5, a = R.bewegung?.() ?? [-0.1, 0.3, -9.6], v = R.rollt ? R.rollt.tempo : 0;
+        const werte = [vorne(), rad + dreh, dreh - rad, ...(code.includes('get_yaw') ? [...a, -R.grad(), 0] : [v, v, -v, a[0], a[1]])];
+        spaeter(JSON.stringify(werte), 60); return;
+      }
       const steh = () => { if (R.fahrt?.direkt) R.fahrt.fertig(); R.vorher = R.weit(); R.gedreht = R.grad(); R.schlange = []; R.rollt = null; };
       if (code === LOS) { antwort('None'); return; }
       const name = code.match(/^setattr\(mbot2,"unten",lambda:(.*)\)$/);

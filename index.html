@@ -64,7 +64,27 @@
   <details>
     <summary>Für Eltern: technisches Protokoll</summary>
     <pre></pre>
+    <button type="button" class="kopieren">Kopieren</button>
   </details>
+  <details>
+    <summary>Für Eltern: Messfahrt</summary>
+    <p>Der Roboter fährt, misst und wird hochgehoben. Das dauert etwa drei Minuten. Mit den Messwerten lässt sich die App genauer auf euren Roboter abstimmen.</p>
+    <button id="messen" type="button">Messfahrt starten</button>
+    <button id="messwerte" type="button" class="leise" hidden>Messwerte ansehen</button>
+  </details>
+</dialog>
+
+<dialog id="messfahrt" aria-labelledby="messfahrt-titel">
+  <h2 id="messfahrt-titel">Messfahrt</h2>
+  <p id="messfahrt-fehlt" role="alert" hidden></p>
+  <p id="messfahrt-text"></p>
+  <pre hidden></pre>
+  <div class="knoepfe">
+    <button id="messfahrt-weiter" type="button">Weiter</button>
+    <button id="messfahrt-stopp" type="button" hidden>Stopp</button>
+    <button id="messfahrt-kopieren" type="button" class="kopieren" hidden>Kopieren</button>
+    <button id="messfahrt-zu" type="button" class="leise">Beenden</button>
+  </div>
 </dialog>
 
 <!-- Neues Programm: mit welchen Blöcken? -->
@@ -122,6 +142,7 @@
   <details>
     <summary>Für Eltern: technisches Protokoll</summary>
     <pre></pre>
+    <button type="button" class="kopieren">Kopieren</button>
   </details>
   <button id="hilfe-zu" type="button">Verstanden</button>
 </dialog>

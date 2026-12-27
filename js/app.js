@@ -3,6 +3,7 @@
 import { richteEin, lade, speichere, hebeHervor, zeigeRunden, sperre, BEISPIEL, LEER } from './bloecke.js';
 import { programmAus, kurzfassung, tutWas, hatPiepser, ZEICHEN, ZIEL, HANDWEIT, EINZELN, LAUSCHEN } from './programm.js';
 import { fahreProgramm, Gestoppt } from './fahrt.js';
+import { Messung, SCHRITTE } from './messfahrt.js';
 import { weckePiepser, stillePiepser } from './piep.js';
 import { Platz } from './platz.js';
 import { Roboter } from './roboter.js';
@@ -78,7 +79,7 @@ const HILFE = {
 
 // Das Neueste oben, damit es auf ein Bildschirmfoto passt
 function zeigeProtokoll() {
-  for (const e of document.querySelectorAll('pre')) e.textContent = [...protokoll.length ? [...protokoll].reverse() : ['Noch keine Einträge'], `App-Stand ${STAND}`].join('\n');
+  for (const e of document.querySelectorAll('details pre')) e.textContent = [...protokoll.length ? [...protokoll].reverse() : ['Noch keine Einträge'], `App-Stand ${STAND}`].join('\n');
 }
 
 function hilf(grund) {
@@ -428,6 +429,74 @@ async function stelleWiederHer(datei) {
   }
 }
 
+// --- Messfahrt für Eltern --------------------------------------------------
+
+let messwerte = '', messung = null;
+
+// Das Neueste aus dem Kasten darüber in die Zwischenablage. Darf die App das nicht, markiert sie den Text.
+async function kopiere(knopf) {
+  const kasten = knopf.closest('details, dialog').querySelector('pre');
+  let ging = true;
+  try { await navigator.clipboard.writeText(kasten.textContent); } catch {
+    getSelection().selectAllChildren(kasten);
+    ging = document.execCommand('copy');
+  }
+  knopf.textContent = ging ? 'Kopiert' : 'Text ist markiert';
+  setTimeout(() => { knopf.textContent = 'Kopieren'; }, 2500);
+}
+
+function zeigeMessfahrt({ titel, text, fehlt = '', misst = false, fertig = false }) {
+  $('messfahrt').classList.toggle('misst', misst);
+  $('messfahrt-titel').textContent = titel;
+  $('messfahrt-text').textContent = text;
+  $('messfahrt-fehlt').textContent = fehlt;
+  $('messfahrt-fehlt').hidden = !fehlt;
+  $('messfahrt-weiter').hidden = misst || fertig;
+  $('messfahrt-stopp').hidden = !misst;
+  $('messfahrt-zu').hidden = misst;
+  $('messfahrt-zu').textContent = fertig ? 'Schließen' : 'Beenden';
+  $('messfahrt-kopieren').hidden = !fertig;
+  const kasten = $('messfahrt').querySelector('pre');
+  kasten.hidden = !fertig;
+  kasten.textContent = messwerte;
+}
+
+const zeigeMesswerte = () => zeigeMessfahrt({ titel: 'Messwerte', text: 'Tipp auf „Kopieren“ und füge sie dort ein, wo du sie hinschicken willst.', fertig: true });
+
+async function messfahrt() {
+  $('karte').close();
+  $('messfahrt').showModal();
+  const abbruch = new AbortController(), m = new Messung(roboter, abbruch.signal);
+  // Wartet auf „Weiter“ oder „Beenden“.
+  const weiter = () => new Promise((ok) => { messung = { abbruch, weiter: ok }; });
+  try {
+    let fehlt = '';
+    for (let i = 0; i < SCHRITTE.length;) {
+      const { text, dabei, tue } = SCHRITTE[i], titel = `Messfahrt, Schritt ${i + 1} von ${SCHRITTE.length}`;
+      zeigeMessfahrt({ titel, text, fehlt });
+      if (!await weiter()) break;
+      zeigeMessfahrt({ titel, text: dabei, misst: true });
+      if (!i && !fehlt && !await m.bereit()) break;
+      const satz = await tue(m);
+      fehlt = typeof satz === 'string' ? satz : '';
+      if (!fehlt) i++;
+    }
+  } catch (fehler) {
+    m.zeilen.push(fehler.grund === 'gestoppt' ? 'Angehalten' : `Abgebrochen: ${fehler.grund ?? fehler.message}`);
+  }
+  messung = null;
+  await roboter.stoppe().catch(() => {});
+  if (!m.zeilen.length) { $('messfahrt').close(); return; }
+  messwerte = [`Messfahrt, App-Stand ${STAND}, Firmware ${roboter.firmware ?? 'unbekannt'}`, ...m.zeilen].join('\n');
+  $('messwerte').hidden = false;
+  zeigeMesswerte();
+}
+
+function haltMessfahrt() {
+  messung?.abbruch.abort();
+  roboter.stoppe().catch(() => {});
+}
+
 function zeigeVersionen() {
   merke();
   const { versionen } = speicher.aktuell;
@@ -491,6 +560,14 @@ $('zustand').addEventListener('click', () => {
 $('versuch').addEventListener('change', () => { roboter.versuch = $('versuch').checked; });
 for (const id of ['karte', 'programmkarte', 'neukarte']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
 $('trennen').addEventListener('click', trenne);
+for (const knopf of document.querySelectorAll('.kopieren')) knopf.addEventListener('click', () => kopiere(knopf));
+$('messen').addEventListener('click', messfahrt);
+$('messwerte').addEventListener('click', () => { $('karte').close(); zeigeMesswerte(); $('messfahrt').showModal(); });
+$('messfahrt-weiter').addEventListener('click', () => messung?.weiter(true));
+$('messfahrt-zu').addEventListener('click', () => { if (messung) messung.weiter(false); else $('messfahrt').close(); });
+$('messfahrt-stopp').addEventListener('pointerdown', haltMessfahrt);
+$('messfahrt-stopp').addEventListener('click', haltMessfahrt);
+$('messfahrt').addEventListener('cancel', (e) => { e.preventDefault(); $('messfahrt-zu').click(); });
 $('neu').addEventListener('click', () => klappeAuf($('neukarte'), $('neu')));
 $('neu-bilder').addEventListener('click', () => neuesProgramm('bilder'));
 $('neu-woerter').addEventListener('click', () => neuesProgramm('woerter'));

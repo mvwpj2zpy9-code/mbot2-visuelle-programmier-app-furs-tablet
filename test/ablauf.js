@@ -1354,6 +1354,59 @@ pruefe('Fahre bis zur Wand, schnell: Hält er davor, fährt er bei falschem Abst
   ]);
 });
 
+pruefe('Messfahrt für Eltern: Anleitung Schritt für Schritt, Stopp hält ihn an, die Messwerte lassen sich kopieren', async () => {
+  const s = await verbundenMit('gut', strecke('vor', 20));
+  await s.evaluate(() => {
+    R.cm = () => Math.max(3, 40 - R.weit());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.KOPIERT = text; } } });
+  });
+  await s.tap('#zustand');
+  await s.locator('#karte details', { hasText: 'Messfahrt' }).locator('summary').tap();
+  assert.equal(await s.isVisible('#messwerte'), false, 'noch keine da');
+  await s.bild('64-messfahrt-karte');
+  await s.tap('#messen');
+  assert.match(await s.textContent('#messfahrt-titel'), /Schritt 1 von 6/);
+  await s.bild('65-messfahrt-schritt');
+  await s.tap('#messfahrt-weiter');
+  // Er steht zu nah: Das sagt sie und fährt nicht.
+  await s.waitForSelector('#messfahrt-fehlt:not([hidden])', { timeout: 15000 });
+  assert.match(await s.textContent('#messfahrt-fehlt'), /40 cm/);
+  await s.bild('66-messfahrt-zu-nah');
+  assert.equal(await s.evaluate(() => R.weit()), 0);
+  await s.evaluate(() => { R.cm = () => Math.max(3, 100 - R.weit()); });
+  await s.tap('#messfahrt-weiter');
+  await s.waitForFunction(() => R.weit() > 5, null, { timeout: 20000 });
+  await s.bild('67-messfahrt-misst');
+  assert.equal(await s.isVisible('#messfahrt-zu'), false);
+  await s.tap('#messfahrt-stopp');
+  await s.waitForSelector('#messfahrt-kopieren:not([hidden])');
+  await s.waitForTimeout(700);
+  const weit = await s.evaluate(() => R.weit());
+  await s.waitForTimeout(700);
+  assert.equal(await s.evaluate(() => R.weit()), weit, 'er steht');
+  await s.tap('#messfahrt-kopieren');
+  await s.waitForFunction(() => window.KOPIERT);
+  const text = await s.evaluate(() => KOPIERT);
+  assert.match(text, /^Messfahrt, App-Stand .*Firmware 44/);
+  assert.match(text, /# fährt 60, Tempo 80[^]*Angehalten$/);
+  await s.bild('68-messwerte');
+  await s.tap('#messfahrt-zu');
+  // Später noch einmal ansehen, und das Protokoll geht genauso. Danach fährt ein Programm wie immer.
+  await s.tap('#zustand');
+  await s.tap('#messwerte');
+  assert.match(await s.textContent('#messfahrt pre'), /Angehalten$/);
+  await s.tap('#messfahrt-zu');
+  await s.tap('#zustand');
+  if (!await s.isVisible('#karte pre')) await s.locator('#karte details', { hasText: 'Protokoll' }).locator('summary').tap();
+  await s.locator('#karte .kopieren').tap();
+  await s.waitForFunction(() => /App-Stand/.test(KOPIERT) && !/Messfahrt,/.test(KOPIERT));
+  await s.locator('#karte').evaluate((e) => e.close());
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren', 10000);
+  assert.equal(await s.evaluate(() => R.ohneEnde), undefined);
+  await s.ende();
+});
+
 // Der Versuch steht offen auf der Karte unter „Verbunden“ und ist am Anfang aus.
 async function mitVersuch(art, ...bloecke) {
   const s = await verbundenMit(art, ...bloecke), schalter = '.schalter:has(#versuch)';
