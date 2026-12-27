@@ -18,7 +18,20 @@ const BILDER = process.env.BILDER; // Ordner für Bildschirmfotos
 const seiten = await mkdtemp(join(tmpdir(), 'fahrschule-'));
 for (const stand of ['geprueft', 'alt', 'neu']) await baue(join(seiten, stand), stand);
 const server = await starte(Number(process.env.PORT ?? 8124), () => join(seiten, 'geprueft'));
-const browser = await playwright[BROWSER].launch();
+// Auf GitHub stand WebKit einmal vom Start an still, wohl ohne ein Bild zu malen, und jeder Fall scheiterte.
+// Darum erst nachsehen, ob Bilder kommen, sonst einen neuen Browser nehmen.
+async function oeffne(versuche = 3) {
+  const browser = await playwright[BROWSER].launch(), s = await browser.newPage();
+  const malt = await Promise.race([
+    s.evaluate(() => new Promise((ok) => { let n = 0; requestAnimationFrame(function bild() { if (++n < 10) requestAnimationFrame(bild); else ok(true); }); })),
+    new Promise((ok) => setTimeout(ok, 5000, false)),
+  ]);
+  if (malt || versuche === 1) { await s.close(); return browser; }
+  console.log('Der Browser malt keine Bilder, ein neuer kommt.');
+  await Promise.race([browser.close(), new Promise((ok) => setTimeout(ok, 3000))]);
+  return oeffne(versuche - 1);
+}
+const browser = await oeffne();
 
 // Warten, bis etwas nicht mehr hereingleitet, egal wie ausgelastet der Rechner ist.
 async function steht(s, was) {
@@ -146,6 +159,8 @@ const pruefe = (name, tue) => {
   for (let i = 0; i < MAL; i++) faelle.push([name, tue]);
 };
 const LANG = /^(Der |Fahre bis|Wenn |Bilder|Zahlenrad|Stopp hält|Verbinden und live|Probefahrt ohne|Jede Schleife|Fehler wird erklärt: stumm)/;
+// Scheitert ein Fall, während er nebenher noch auf etwas wartet, laufen die anderen trotzdem weiter.
+process.on('unhandledRejection', (e) => { console.log(`FEHL nebenher: ${e.stack}`); process.exitCode = 1; });
 const arbeite = async () => {
   for (let fall; (fall = faelle.shift());) {
     const [name, tue] = fall;
@@ -797,14 +812,6 @@ pruefe('Während der Fahrt gesperrt, langes Programm scrollt mit', async () => {
   await s.waitForSelector('.blocklyDraggable');
   await s.tap('#probefahrt');
   await s.waitForSelector('.laeuft');
-  const vorher = await s.evaluate(() => localStorage['roboter-fahrschule.v1'].length);
-  const b = await s.locator('.blocklySvg > .blocklyWorkspace > .blocklyBlockCanvas .blocklyDraggable').nth(3).boundingBox();
-  await s.mouse.move(b.x + 10, b.y + 20);
-  await s.mouse.down();
-  await s.mouse.move(b.x + 200, b.y + 150, { steps: 5 });
-  await s.mouse.up();
-  await s.meldung('^Erst „Stopp“ drücken', 2000); // Er steht 2,5 Sekunden da.
-  await s.bild('12-gesperrt');
   // Die Seite schreibt selbst mit: Von außen dauert jedes Nachsehen auf einem vollen Prüfrechner zu lange.
   await s.evaluate(() => {
     window.LAGEN = [];
@@ -813,6 +820,14 @@ pruefe('Während der Fahrt gesperrt, langes Programm scrollt mit', async () => {
       if (r) LAGEN.push([r.top, r.bottom]);
     }, 80);
   });
+  const vorher = await s.evaluate(() => localStorage['roboter-fahrschule.v1'].length);
+  const b = await s.locator('.blocklySvg > .blocklyWorkspace > .blocklyBlockCanvas .blocklyDraggable').nth(3).boundingBox();
+  await s.mouse.move(b.x + 10, b.y + 20);
+  await s.mouse.down();
+  await s.mouse.move(b.x + 200, b.y + 150, { steps: 5 });
+  await s.mouse.up();
+  await s.meldung('^Erst „Stopp“ drücken', 2000); // Er steht 2,5 Sekunden da.
+  await s.bild('12-gesperrt');
   await s.waitForFunction(() => document.getElementById('meldung').textContent.startsWith('Fertig'));
   const lagen = await s.evaluate(() => LAGEN);
   assert.ok(lagen.length > 30, `nur ${lagen.length}-mal nachgesehen`);
@@ -1360,7 +1375,10 @@ const wie = (s) => s.evaluate(() => { const t = (x) => (x ? [`${x.type.replace('
 // Tippt links auf einen Block, dort, wo kein Feld ist.
 const tippe = async (s, typ) => {
   const r = await s.locator(`.blocklyFlyout .blocklyDraggable.${typ} > .blocklyPath`).first().boundingBox();
+  const zahl = await s.evaluate(() => Blockly.getMainWorkspace().getAllBlocks().length);
   await s.touchscreen.tap(r.x + 14, r.y + r.height - 12);
+  // Blockly meldet den Tipp erst mit dem nächsten Bild. Steht WebKit auf GitHub kurz still, dauert das.
+  await s.waitForFunction((n) => Blockly.getMainWorkspace().getAllBlocks().length > n, zahl);
   await s.waitForTimeout(120);
 };
 const reiter = (s, i) => s.locator('#gruppen button').nth(i).tap();
