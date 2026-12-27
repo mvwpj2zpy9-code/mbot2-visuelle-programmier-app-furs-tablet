@@ -53,6 +53,9 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - run: npm run test:logik
+      # Die Kennzahlen stehen danach in der Zusammenfassung des Laufs. Rot machen ihn nur die harten Regeln.
+      - shell: bash
+        run: node werkzeug/metriken.js | sed '1s/^/```\n/; $s/$/\n```/' | tee -a "$GITHUB_STEP_SUMMARY"
 
   bedienung:
     name: Bedienung (${{ matrix.browser }}, ${{ matrix.teil }} von 4)

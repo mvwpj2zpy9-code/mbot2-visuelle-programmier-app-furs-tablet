@@ -154,6 +154,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/piep.js` | Der Piepser bei der Probefahrt |
 | `js/speicher.js` | Programme, frühere Versionen, Kopie und Sicherung |
 | `werkzeug/seite.js` | stellt zusammen, was online geht, und stempelt den Stand darauf |
+| `werkzeug/metriken.js` | Kennzahlen: Wird der Code besser oder schlechter? |
 
 Kein Build-Schritt. Wie ein neuer Block entsteht, steht Schritt für Schritt in `.claude/skills/neuer-block/SKILL.md`, wie ein Stand online geht, in `.claude/skills/veroeffentlichen/SKILL.md`. Claude Code liest beides von selbst, und `CLAUDE.md` sagt, was entschieden ist.
 
@@ -173,6 +174,8 @@ Kein Build-Schritt. Wie ein neuer Block entsteht, steht Schritt für Schritt in 
 **Zufallsfahrten:** `node test/zufall.js 20000 1` fährt 20.000 zufällige Programme in etwa einer Minute, ohne Browser und mit vorgespulter Zeit. Zimmer, Tempo, Sensor und Verbindung sind jedes Mal anders und oft schlechter als am echten Roboter: Echos fehlen, Werte bleiben hängen, Antworten gehen verloren, jemand nimmt das Hindernis weg oder drückt Stopp. Gemeldet wird, wenn er gegen die Wand schiebt, viel zu nah oder zu weit weg steht, nach Stopp weiterfährt oder nicht ans Ende kommt. `NR=123 node test/zufall.js` zeigt eine Fahrt mit Protokoll. 3.000 davon gehören zu `npm test`.
 
 **Wie echt ist der nachgebaute Roboter?** `test/echt.js` enthält Protokolle vom echten. Ein Test fährt sie nach und wird rot, wenn der nachgebaute anders fährt oder misst. Neue Protokolle kommen dort dazu.
+
+**Kennzahlen:** `npm run metriken` zeigt in etwa sechs Sekunden, ob etwas schlechter wird, verglichen mit `werkzeug/metriken-ausgang.json`. `npm run metriken -- alles` misst dazu die Testabdeckung und baut 100 kleine Fehler ein, um zu sehen, wie viele die schnellen Tests bemerken, das dauert knapp zwei Minuten. Rot wird es nur bei Kreisen oder falscher Richtung zwischen den Dateien und bei einer missglückten Zufallsfahrt mit gutem Sensor. Alles andere ist ein Hinweis zum Hinsehen: Code nur für eine Zahl zu ändern, macht ihn nicht besser. Neue Ausgangswerte schreibt `npm run metriken -- merke`, der Grund gehört in den Commit. Eine neue Datei in `js/` kommt in die Liste `SCHICHTEN`, sonst wird `test/metriken.test.js` rot.
 
 GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pruefen.yml`). Online geht `main` nur, wenn alles grün ist, auf `main` selbst oder für genau denselben Commit vorher auf `pruefung-github`. Dafür muss in **Settings → Pages** als Source **GitHub Actions** stehen.
 

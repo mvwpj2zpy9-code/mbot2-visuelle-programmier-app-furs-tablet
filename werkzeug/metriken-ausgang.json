@@ -1,0 +1,59 @@
+{
+ "stand": "6e75a4d",
+ "werte": {
+  "richtung": {
+   "name": "Dateien im Kreis oder in der falschen Richtung",
+   "wert": 0,
+   "einheit": "Stellen (von 41 Verbindungen)",
+   "dauer_s": 0
+  },
+  "verstreut": {
+   "name": "Leicht zu übersehender Zustand des Roboters",
+   "wert": 14,
+   "einheit": "Felder",
+   "dauer_s": 0
+  },
+  "last": {
+   "name": "Kognitive Last über 25 im Hardware-Kern, zusammen",
+   "wert": 239,
+   "einheit": "Punkte (9 Funktionen)",
+   "dauer_s": 0.2
+  },
+  "fahrten_gut": {
+   "name": "Zufallsfahrten mit Klage, Sensor gut oder echt",
+   "wert": 0,
+   "einheit": "von 2052",
+   "dauer_s": 5.5
+  },
+  "fahrten_rest": {
+   "name": "Zufallsfahrten mit Klage, Sensor oder Firmware schlecht",
+   "wert": 0.51,
+   "einheit": "je 1000 (von 1948)",
+   "dauer_s": 5.5
+  },
+  "abweichung": {
+   "name": "Nachgebauter gegen echten Roboter, bis zur Wand",
+   "wert": 1.6,
+   "einheit": "cm im Mittel (größte 5.5 cm, 95 Werte)",
+   "dauer_s": 0.5
+  },
+  "wege": {
+   "name": "Fahrwege mit Messwerten vom echten Roboter",
+   "wert": 1,
+   "einheit": "von 10",
+   "dauer_s": 0.5
+  },
+  "abdeckung": {
+   "name": "Zeilen im Hardware-Kern, die ohne Browser laufen",
+   "wert": 81.2,
+   "einheit": "%",
+   "dauer_s": 53.9
+  },
+  "mutationen": {
+   "name": "Eingebaute Fehler im Hardware-Kern, die schon den schnellen Tests auffallen",
+   "wert": 20,
+   "einheit": "% (20 von 100, möglich 1196)",
+   "dauer_s": 51.5
+  }
+ }
+}
