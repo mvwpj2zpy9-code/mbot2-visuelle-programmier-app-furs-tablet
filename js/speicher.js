@@ -90,10 +90,10 @@ export class Speicher {
     return this.programme.find((p) => p.id === this.daten.aktuell) ?? this.programme[0];
   }
 
-  // art: woerter | bilder, welche Blöcke das Programm benutzt
-  neu(name, stand, art = 'woerter') {
+  // art: woerter | bilder, welche Blöcke das Programm benutzt. aufgabe: ihre Nummer in aufgaben.js, 0: keine
+  neu(name, stand, art = 'woerter', aufgabe = 0) {
     const zeit = this.jetzt();
-    const programm = { id: `p${zeit}${Math.floor(Math.random() * 1000)}`, name, art, stand, geaendert: zeit, versionen: [] };
+    const programm = { id: `p${zeit}${Math.floor(Math.random() * 1000)}`, name, art, aufgabe, stand, geaendert: zeit, versionen: [] };
     this.programme.unshift(programm);
     this.daten.aktuell = programm.id;
     this.schreibe();

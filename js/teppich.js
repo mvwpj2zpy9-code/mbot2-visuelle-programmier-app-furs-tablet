@@ -3,6 +3,7 @@
 // ausschnitt: { x1, y1, x2, y2 }, nur was darin liegt, wird gezeichnet.
 // Wo eine Mauer steht, wächst kein Baum.
 
+import { BILDER } from './bilder.js';
 import { FELD, ZIEL } from './programm.js';
 
 const TINTE = '#17332d', SCHATTEN = 'rgba(23,51,45,.16)', STRASSE = '#69768a';
@@ -85,7 +86,8 @@ function nurWennNah(s, a, von, bis, tue) {
   s.globalAlpha = 1;
 }
 
-export function teppich(s, a, mitFeldern, mauer = 0) {
+// frei: Orte, an denen auch nichts steht
+export function teppich(s, a, mitFeldern, mauer = 0, frei = []) {
   if (mitFeldern) {
     nurWennNah(s, a, 300, 450, () => gitter(a, FELD, -FELD / 2, (x, y, i, j) => { if ((i + j) % 2) kasten(s, x, y, FELD, FELD, 0, '#a3e0a5'); }));
   } else {
@@ -98,6 +100,7 @@ export function teppich(s, a, mitFeldern, mauer = 0) {
     const [x, y] = mitFeldern ? [x0, y0] : [x0 + 20, y0 + 16];
     const z = zufall(i, j);
     if (Math.abs(x) < 15 && Math.abs(y) < 15) return; // Hier startet der Roboter.
+    if (frei.some((o) => Math.hypot(x - o.x, y - o.y) < 19)) return;
     if (mauer && Math.abs(Math.max(Math.abs(x), Math.abs(y)) - mauer - 3) < 16) return;
     if (mitFeldern ? z < 0.45 : abstand(x, LAENGS) < 19 || abstand(y, QUER) < 19) return;
     if (z > 0.86) haus(s, x, y);
@@ -139,6 +142,22 @@ export function papier(s, halb, streifen, mitFeldern) {
     s.stroke();
   }
   kasten(s, -9, -9, 18, 18, 3, 'rgba(23,51,45,.1)'); // Hier geht es los.
+}
+
+// Ein Stern zum Einsammeln. geholt: 0 liegt noch da, bis 1 fliegt er davon, danach bleibt ein Umriss.
+export function stern(s, x, y, geholt) {
+  const form = new Path2D(BILDER.stern);
+  const male = (gross, farbe, sicht) => {
+    s.save();
+    s.translate(x, y); s.scale(gross, gross); s.translate(-12, -12);
+    s.globalAlpha = sicht; s.lineJoin = 'round';
+    s.strokeStyle = farbe ? '#17332d' : '#ffffff'; s.lineWidth = farbe ? 1.8 : 1.4;
+    if (farbe) { s.fillStyle = farbe; s.fill(form); }
+    s.stroke(form);
+    s.restore();
+  };
+  if (geholt) male(0.6, '', 0.75);
+  if (geholt < 1) male(0.72 * (1 + 1.4 * geholt), '#ffd23f', 1 - geholt);
 }
 
 // Eine Mauer rundherum, innen ist bis halb Platz.

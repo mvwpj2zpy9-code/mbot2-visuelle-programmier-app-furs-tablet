@@ -21,7 +21,8 @@ description: Einen Block für die Roboter-Fahrschule entwerfen, bauen oder umbau
 | `js/bloecke.js` | `block(…)` und `bildblock(…)`, beide in `GRUPPEN` |
 | `js/bilder.js` | das Bild, Herkunft in `LIZENZEN.md` |
 | `js/fahrt.js` | ein `case` für live. Ein Schalter, der weiter gilt (Tempo, Piepser), ist dort eine Variable, im Python auch |
-| `js/platz.js`, `js/spurbild.js` | wenn er den Roboter bewegt: Übungsplatz und Vorschaubild |
+| `js/platz.js`, `js/spurbild.js` | wenn er den Roboter bewegt: Übungsplatz und Vorschaubild. Bei einer Aufgabe fährt der am Bildschirm auch mit echtem Roboter mit, siehe `beide()` in `js/fahrt.js` |
+| `js/aufgaben.js` | nur, wenn der Block eine eigene Aufgabe verdient. Dazu ihre Lösung im Test „Aufgaben: Jede ist zu schaffen“ |
 | `js/roboter.js` | wenn der Roboter dabei misst oder fährt, siehe 3 |
 | `js/app.js` | nur, wenn beim Fahren etwas zu sagen ist, etwa „nichts gefunden“ |
 

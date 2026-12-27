@@ -5,7 +5,8 @@ import { BILDER } from './bilder.js';
 import { Gestoppt, schlafe } from './fahrt.js';
 import { AUGEN, BUNT, LICHT, SCHALTER, TON, ZIEL, SUCHWEITE, DREHTEMPO, LUECKE, HANDWEIT, HANDSICHT, tempoNachAbstand, PIEPSWEITE, PIEPS, FREI, suchtempo, piepspause, zieleIn, kommtVor } from './programm.js';
 import { piep } from './piep.js';
-import { teppich, papier, mauer, roboter, blick, wellen, hand, massstab, sprechblase } from './teppich.js';
+import { teppich, papier, mauer, roboter, blick, wellen, hand, stern, massstab, sprechblase } from './teppich.js';
+import { NAH } from './aufgaben.js';
 
 const CM_PRO_S = 0.34; // je Umdrehung pro Minute
 const RADSTAND = 11.7;
@@ -18,6 +19,9 @@ export class Platz {
     this.leinwand = leinwand;
     this.stift = leinwand.getContext('2d');
     this.felder = false; // Kästchen zum Zählen, der Roboter steht mitten in einem
+    this.inFeldern = false; // Zählt das Programm Felder statt Zentimeter?
+    this.aufgabe = null; // aus aufgaben.js, dann liegen hier Sterne
+    this.beiStern = () => {};
     this.stelleAuf([]);
     new ResizeObserver(() => this.zeichne()).observe(leinwand);
   }
@@ -39,6 +43,8 @@ export class Platz {
       if (ziele.includes('linie')) this.streifen.splice(zeigt = 1, 0, rundum('linie', 1));
     } else this.streifen = ziele.filter((z) => ZIEL[z].sieht).map(rundum);
     this.mauer = wand ? Math.max((this.streifen.at(-1)?.innen ?? 28) + 32, dreht ? FREI + BUG + 2 : 0) : 0; // Am Start ist es frei.
+    // Bei einer Aufgabe steht die Mauer hinter den Sternen, sonst käme er nicht hin.
+    if (this.aufgabe) this.mauer = this.aufgabe.mauer ?? (this.mauer && Math.max(this.mauer, 30 + Math.max(...this.aufgabe.sterne.flat().map(Math.abs))));
     this.rand = this.mauer ? this.mauer + 7 : this.streifen.length ? this.streifen.at(zeigt).innen + 17 : 0;
     this.zurueck();
   }
@@ -47,6 +53,7 @@ export class Platz {
     this.x = 0; this.y = 0; this.grad = 0; // 0 Grad = nach oben
     this.spur = [[0, 0]];
     this.leuchtet = this.sagt = this.sucht = this.piept = this.hand = null;
+    this.sterne = (this.aufgabe?.sterne ?? []).map(([x, y]) => ({ x, y, geholt: 0 })); // geholt: wann, 0 = liegt noch da
     this.sicht = { x: 0, y: 0, halb: 50 };
     this.passeSichtAn(true);
     this.zeichne();
@@ -228,7 +235,9 @@ export class Platz {
       const bild = (jetzt) => {
         if (signal.aborted) { nein(new Gestoppt()); return; }
         const t = Math.min(1, Math.max(0, (jetzt - beginn) / 1000 / sekunden));
+        const { x, y } = this;
         setze(t);
+        this.sammle(x, y);
         this.passeSichtAn(RUHIG);
         this.zeichne();
         if (t < 1) requestAnimationFrame(bild); else ok();
@@ -253,10 +262,37 @@ export class Platz {
     return jetzt - piept.zuletzt < 100;
   }
 
+  get fehlen() { return this.sterne.filter((s) => !s.geholt).length; }
+
+  // Über welche Sterne ist er seit x, y gefahren? Ruckelt das Bild, liegt dazwischen ein ganzes Stück.
+  sammle(x, y) {
+    const [dx, dy] = [this.x - x, this.y - y], lang = dx * dx + dy * dy;
+    for (const s of this.sterne) {
+      if (s.geholt) continue;
+      const t = lang ? Math.min(1, Math.max(0, ((s.x - x) * dx + (s.y - y) * dy) / lang)) : 0;
+      if (Math.hypot(x + dx * t - s.x, y + dy * t - s.y) > NAH) continue;
+      s.geholt = performance.now();
+      piep(0.12, 1319);
+      this.spiele(600);
+      this.beiStern();
+    }
+  }
+
+  // Zeichnet eine Weile weiter, auch wenn er schon steht.
+  spiele(ms) {
+    const ende = performance.now() + ms;
+    const bild = () => { this.zeichne(); if (performance.now() < ende) requestAnimationFrame(bild); };
+    requestAnimationFrame(bild);
+  }
+
+  // Die übrigen Sterne hüpfen: Hier fehlt noch etwas.
+  rufe() { this.ruft = performance.now(); this.spiele(1500); }
+
   // Zoomt heraus, sobald die Fahrt nicht mehr ins Bild passt.
   passeSichtAn(sofort) {
     let [x1, y1, x2, y2] = [0, 0, 0, 0];
-    for (const [x, y] of this.hand && !this.mauer ? [...this.spur, this.hand] : this.spur) {
+    const sterne = this.sterne.map((s) => [s.x, s.y]);
+    for (const [x, y] of this.hand && !this.mauer ? [...this.spur, this.hand] : [...this.spur, ...sterne]) {
       x1 = Math.min(x1, x); x2 = Math.max(x2, x);
       y1 = Math.min(y1, y); y2 = Math.max(y2, y);
     }
@@ -284,7 +320,7 @@ export class Platz {
     s.translate(-sicht.x, -sicht.y);
 
     const [bcm, hcm] = [b / mass / 2, h / mass / 2];
-    teppich(s, { x1: sicht.x - bcm, x2: sicht.x + bcm, y1: sicht.y - hcm, y2: sicht.y + hcm }, this.felder, this.mauer);
+    teppich(s, { x1: sicht.x - bcm, x2: sicht.x + bcm, y1: sicht.y - hcm, y2: sicht.y + hcm }, this.felder, this.mauer, this.sterne);
     if (this.streifen.length) papier(s, this.mauer || this.streifen.at(-1).innen + 14, this.streifen, this.felder);
     if (this.mauer) mauer(s, this.mauer);
 
@@ -299,6 +335,12 @@ export class Platz {
       s.stroke();
     }
 
+    const jetzt = performance.now(), huepft = (jetzt - (this.ruft ?? -1e9)) / 1500;
+    for (const { x, y, geholt } of this.sterne) {
+      const hoch = !geholt && huepft < 1 && !RUHIG ? Math.abs(Math.sin(huepft * 3 * Math.PI)) * 5 : 0;
+      stern(s, x, y - hoch, geholt && Math.min(1, Math.max(0.001, (jetzt - geholt) / 450)));
+    }
+
     s.save();
     s.translate(this.x, this.y);
     s.rotate((this.grad * Math.PI) / 180);
@@ -310,6 +352,6 @@ export class Platz {
 
     s.setTransform(dichte, 0, 0, dichte, 0, 0);
     if (this.sagt) sprechblase(s, b / 2 + (this.x - sicht.x) * mass, h / 2 + (this.y - sicht.y) * mass, b, 10 * mass, this.sagt);
-    if (!this.felder) massstab(s, h, sicht.halb > 90 ? 50 : 20, mass); // Felder zählt man.
+    if (!this.inFeldern) massstab(s, h, sicht.halb > 90 ? 50 : 20, mass); // Felder zählt man.
   }
 }

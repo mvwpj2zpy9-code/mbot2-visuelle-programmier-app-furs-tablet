@@ -1,14 +1,17 @@
 // Verbindet alles: Blöcke, Übungsplatz, Roboter und gespeicherte Programme.
 
 import { richteEin, lade, speichere, hebeHervor, zeigeRunden, sperre, BEISPIEL, LEER } from './bloecke.js';
-import { programmAus, kurzfassung, tutWas, hatPiepser, ZEICHEN, ZIEL, HANDWEIT, EINZELN, LAUSCHEN } from './programm.js';
-import { fahreProgramm, Gestoppt } from './fahrt.js';
+import { programmAus, kurzfassung, tutWas, hatPiepser, kommtVor, ZEICHEN, ZIEL, HANDWEIT, EINZELN, LAUSCHEN } from './programm.js';
+import { fahreProgramm, Gestoppt, schlafe } from './fahrt.js';
 import { Messung, SCHRITTE } from './messfahrt.js';
 import { weckePiepser, stillePiepser } from './piep.js';
 import { Platz } from './platz.js';
 import { Roboter } from './roboter.js';
 import { Speicher } from './speicher.js';
 import { spurbild } from './spurbild.js';
+import { AUFGABEN, aufgabe, aufgabenbild } from './aufgaben.js';
+import { BILDER } from './bilder.js';
+import { Vormachen } from './vormachen.js';
 import { zeichnung } from './kachelfeld.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +27,8 @@ const flaeche = richteEin($('bloecke'));
 const platz = new Platz($('platz'));
 const STAND = new URL(import.meta.url).searchParams.get('v') ?? 'ohne Nummer'; // kommt beim Veröffentlichen dazu, siehe werkzeug/seite.js
 const protokoll = [];
+// Nur wenn sonst nichts los ist
+const vormachen = new Vormachen(flaeche, () => !abbruch && !document.querySelector('dialog[open]'));
 const roboter = new Roboter({ beiZustand: zeigeZustand, protokolliere: notiere });
 
 function notiere(zeile) {
@@ -143,6 +148,8 @@ function zeigeStopp(an) {
 // dabei zugehen, darum erst danach.
 function raeumePlatz() {
   if (abbruch || $('uebungsplatz').hidden) return;
+  // Bei einer Aufgabe muss man beim Bauen sehen, wo die Sterne liegen. Der Roboter steht wieder am Start.
+  if (platz.aufgabe) { $('geschafft').hidden = true; platz.zurueck(); return; }
   if (globalThis.Blockly.DropDownDiv.isVisible()) setTimeout(raeumePlatz, 250);
   else schliessePlatz();
 }
@@ -153,6 +160,7 @@ function programmZumFahren() {
   const programm = programmAus(speichere(flaeche));
   if (tutWas(programm)) return programm;
   melde('Es fehlt noch ein Block. Zieh einen von links an den grünen Block.', { fehler: true });
+  vormachen.zeige();
   return null;
 }
 
@@ -218,16 +226,27 @@ async function starte(echt) {
   if (abbruch) return;
   const programm = programmZumFahren();
   if (!programm) return;
-  if (!echt && hatPiepser(programm)) weckePiepser();
+  const { aufgabe: spielt } = platz;
+  if (spielt || (!echt && hatPiepser(programm))) weckePiepser();
+  $('geschafft').hidden = true;
   merke();
   speicher.version('gestartet');
   const wo = echt ? 'Der Roboter fährt.' : 'Probefahrt.';
-  let angehalten = false, vermisst = '';
+  let angehalten = false, vermisst = '', geschafft = false;
   abbruch = new AbortController();
   zeigeZustand();
   zeigeStopp(true);
-  flaeche.ansicht.beginneFahrt(ordne({ platz: !echt, faehrt: true }), $('stopp'));
+  // Mit Roboter fährt der am Bildschirm bei einer Aufgabe mit und holt die Sterne.
+  const zeigtPlatz = !echt || Boolean(spielt);
+  flaeche.ansicht.beginneFahrt(ordne({ platz: zeigtPlatz, faehrt: true }), $('stopp'));
   platz.stelleAuf(programm);
+  // Mit „für immer“ wäre die Fahrt sonst nie geschafft.
+  platz.beiStern = () => {
+    if (platz.fehlen || !kommtVor(programm, (s) => s.drin && !s.mal)) return;
+    geschafft = true;
+    const diese = abbruch;
+    setTimeout(() => { if (abbruch === diese) stoppe(); }, 700);
+  };
   melde(wo, { still: true });
   const { signal } = abbruch;
   try {
@@ -254,13 +273,19 @@ async function starte(echt) {
           `${i ? 'Schleife darin: ' : ''}Runde ${r.runde}${r.von ? ` von ${r.von}` : ''}.`))].join(' '), { still: true });
       },
     });
-    if (vermisst) melde(vermisst);
+    if (spielt) {
+      geschafft = !platz.fehlen;
+      await schlafe(500, signal); // damit man den letzten Stern noch fliegen sieht und hört
+    }
+    if (geschafft) feiere();
+    else if (vermisst) melde(vermisst);
+    else if (spielt) { melde('Noch nicht alle Sterne. Bau dein Programm um und versuch es noch einmal!'); platz.rufe(); }
     else if (echt) melde('Fertig gefahren!');
     else melde('Fertig! Zum echten Fahren tippst du oben auf „Roboter verbinden“.');
   } catch (fehler) {
     angehalten = true;
     if (fehler instanceof Gestoppt || fehler.grund === 'gestoppt') {
-      melde('Angehalten.');
+      if (geschafft) feiere(); else melde('Angehalten.');
     } else {
       abbruch.abort();
       roboter.stoppe().catch(() => {});
@@ -274,12 +299,22 @@ async function starte(echt) {
     stillePiepser();
     hebeHervor(flaeche);
     zeigeRunden(flaeche);
-    flaeche.ansicht.beendeFahrt(ordne({ platz: !echt, faehrt: false }));
+    flaeche.ansicht.beendeFahrt(ordne({ platz: zeigtPlatz, faehrt: false }));
     zeigeZustand();
     // Rollt der echte Roboter noch aus, kann man noch einmal auf Stopp drücken.
     zeigeStopp(Boolean(echt && angehalten && roboter.verbunden));
     stoppUhr = setTimeout(zeigeStopp, 6000, false);
   }
+}
+
+// Alle Sterne geholt: Es gibt einen großen, und ein Pfeil führt zur nächsten Aufgabe.
+function feiere() {
+  const p = speicher.aktuell;
+  p.geschafft = true;
+  merke();
+  schweige();
+  $('naechste').hidden = !aufgabe(p.aufgabe + 1, p.art);
+  $('geschafft').hidden = false;
 }
 
 function stoppe() {
@@ -306,10 +341,14 @@ async function leseAkku() {
 }
 
 // Klappt eine Karte unter ihrem Knopf auf. Ein Tipp daneben schließt sie.
-function klappeAuf(karte, knopf) {
+function stelleUnter(karte, knopf) {
   const { left, bottom } = knopf.getBoundingClientRect();
-  karte.style.margin = `${bottom + 8}px auto auto ${Math.max(12, Math.min(left, innerWidth - 292))}px`;
+  karte.style.margin = `${bottom + 8}px auto auto ${Math.max(12, Math.min(left, innerWidth - karte.offsetWidth - 12))}px`;
+}
+
+function klappeAuf(karte, knopf) {
   karte.showModal();
+  stelleUnter(karte, knopf);
 }
 
 async function trenne() {
@@ -329,36 +368,75 @@ function zeigeProgramm() {
   $('name').textContent = speicher.aktuell.name;
   wirdGezeigt = true;
   const { stand, art } = speicher.aktuell;
-  platz.felder = art === 'bilder';
-  document.body.classList.toggle('bilder', platz.felder);
+  platz.inFeldern = art === 'bilder';
+  platz.aufgabe = aufgabe(speicher.aktuell.aufgabe, art);
+  platz.felder = platz.inFeldern || Boolean(platz.aufgabe);
+  document.body.classList.toggle('bilder', platz.inFeldern);
   lade(flaeche, stand, art);
   platz.stelleAuf([]);
-  raeumePlatz();
+  $('geschafft').hidden = true;
+  flaeche.ansicht.umbau(ordne({ platz: Boolean(platz.aufgabe), faehrt: false }));
   merke();
+  vormachen.warte();
 }
 
 const zeitpunkt = (ms) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 // „geladen“ steht in Versionen aus der Zeit, als es Hochladen gab.
 const ANLASS = { gestartet: 'gestartet', geladen: 'hochgeladen', ersetzt: 'vor dem Zurückholen' };
 
-// art: woerter | bilder
-function neuesProgramm(art) {
-  $('neukarte').close();
-  const p = speicher.aktuell;
-  // Ein leeres reicht. Es darf die Blöcke wechseln, solange es keine früheren Versionen hat.
-  if (flaeche.getAllBlocks(false).length === 1 && ((p.art ?? 'woerter') === art || !p.versionen.length)) {
-    p.art = art;
-    zeigeProgramm();
-    melde('Dieses Programm ist noch leer. Zieh Blöcke von links an den grünen Block.');
-    return;
-  }
-  merke();
-  const alt = speicher.aktuell.name, namen = speicher.programme.map((p) => p.name);
+// Erst Bilder oder Wörter, dann ein leeres Blatt oder eine Aufgabe. Ein Stern: schon geschafft.
+function zeigeAufgaben(art) {
+  const blatt = document.createElement('button');
+  blatt.type = 'button';
+  blatt.className = 'leer';
+  blatt.innerHTML = `${$('neu').innerHTML}Leer`;
+  blatt.addEventListener('click', () => neuesProgramm(art));
+  $('neu-aufgaben').replaceChildren(blatt, ...AUFGABEN.flatMap((_, i) => {
+    const a = aufgabe(i + 1, art);
+    if (!a) return [];
+    const knopf = document.createElement('button');
+    knopf.type = 'button';
+    const fertig = speicher.programme.some((p) => p.geschafft && p.aufgabe === i + 1 && p.art === art);
+    knopf.setAttribute('aria-label', `Aufgabe ${i + 1}${fertig ? ', geschafft' : ''}`);
+    knopf.innerHTML = `${aufgabenbild(a)}${i + 1}${fertig ? `<svg class="geschafft" viewBox="0 0 24 24" aria-hidden="true"><path d="${BILDER.stern}"/></svg>` : ''}`;
+    knopf.addEventListener('click', () => neuesProgramm(art, i + 1));
+    return [knopf];
+  }));
+  $('neu-art').hidden = true;
+  $('neu-aufgaben').hidden = false;
+  stelleUnter($('neukarte'), $('neu'));
+}
+
+const freierName = () => {
+  const namen = speicher.programme.map((p) => p.name);
   let nummer = 1;
   while (namen.includes(`Programm ${nummer}`)) nummer++;
-  speicher.neu(`Programm ${nummer}`, LEER, art);
+  return `Programm ${nummer}`;
+};
+
+// art: woerter | bilder. nummer: die Aufgabe, 0: keine
+function neuesProgramm(art, nummer = 0) {
+  $('neukarte').close();
+  const p = speicher.aktuell, alt = p.name;
+  merke();
+  const da = nummer && speicher.programme.find((q) => q.aufgabe === nummer && q.art === art);
+  if (da) { // Hier war man schon: Da geht es weiter.
+    if (da !== p) { speicher.oeffne(da.id); zeigeProgramm(); }
+    melde('Hol alle Sterne!');
+    return;
+  }
+  const gleich = p.art === art && (p.aufgabe || 0) === nummer;
+  // Ein leeres reicht. Es darf Blöcke und Aufgabe wechseln, solange es keine früheren Versionen hat.
+  if (flaeche.getAllBlocks(false).length === 1 && (gleich || !p.versionen.length)) {
+    if ((p.aufgabe || 0) !== nummer && /^(Programm|Aufgabe) \d+$/.test(alt)) p.name = nummer ? `Aufgabe ${nummer}` : freierName();
+    Object.assign(p, { art, aufgabe: nummer });
+    zeigeProgramm();
+    melde(nummer ? 'Hol alle Sterne!' : 'Dieses Programm ist noch leer. Zieh Blöcke von links an den grünen Block.');
+    return;
+  }
+  speicher.neu(nummer ? `Aufgabe ${nummer}` : freierName(), LEER, art, nummer);
   zeigeProgramm();
-  melde(`Ein neues Programm! „${alt}“ ist gespeichert, du findest es oben im Ordner.`);
+  melde(nummer ? 'Hol alle Sterne!' : `Ein neues Programm! „${alt}“ ist gespeichert, du findest es oben im Ordner.`);
 }
 
 function zeigeListe() {
@@ -546,6 +624,10 @@ $('bloecke').addEventListener('pointerdown', (e) => {
   if (abbruch) {
     hinweisBis = Date.now() + 2500;
     melde('Erst „Stopp“ drücken, dann kannst du umbauen.');
+    // Das Stoppschild winkt: So versteht man es auch, ohne zu lesen.
+    $('stopp').classList.remove('winkt');
+    void $('stopp').offsetWidth;
+    $('stopp').classList.add('winkt');
   }
 });
 $('zurueck').addEventListener('click', () => flaeche.undo(false));
@@ -560,7 +642,7 @@ $('zustand').addEventListener('click', () => {
 $('versuch').addEventListener('change', () => { roboter.versuch = $('versuch').checked; });
 for (const id of ['karte', 'programmkarte', 'neukarte']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
 $('trennen').addEventListener('click', trenne);
-for (const knopf of document.querySelectorAll('.kopieren')) knopf.addEventListener('click', () => kopiere(knopf));
+for (const knopf of document.querySelectorAll('.text-kopieren')) knopf.addEventListener('click', () => kopiere(knopf));
 $('messen').addEventListener('click', messfahrt);
 $('messwerte').addEventListener('click', () => { $('karte').close(); zeigeMesswerte(); $('messfahrt').showModal(); });
 $('messfahrt-weiter').addEventListener('click', () => messung?.weiter(true));
@@ -568,9 +650,15 @@ $('messfahrt-zu').addEventListener('click', () => { if (messung) messung.weiter(
 $('messfahrt-stopp').addEventListener('pointerdown', haltMessfahrt);
 $('messfahrt-stopp').addEventListener('click', haltMessfahrt);
 $('messfahrt').addEventListener('cancel', (e) => { e.preventDefault(); $('messfahrt-zu').click(); });
-$('neu').addEventListener('click', () => klappeAuf($('neukarte'), $('neu')));
-$('neu-bilder').addEventListener('click', () => neuesProgramm('bilder'));
-$('neu-woerter').addEventListener('click', () => neuesProgramm('woerter'));
+$('neu').addEventListener('click', () => {
+  $('neu-art').hidden = false;
+  $('neu-aufgaben').hidden = true;
+  klappeAuf($('neukarte'), $('neu'));
+});
+$('neu-bilder').addEventListener('click', () => zeigeAufgaben('bilder'));
+$('neu-woerter').addEventListener('click', () => zeigeAufgaben('woerter'));
+$('geschafft').querySelector('svg').innerHTML = `<path d="${BILDER.stern}"/>`;
+$('naechste').addEventListener('click', () => { const { art, aufgabe: nummer } = speicher.aktuell; neuesProgramm(art, nummer + 1); });
 $('oeffnen').addEventListener('click', zeigeListe);
 $('programme-zu').addEventListener('click', () => $('programme').close());
 $('sichern').addEventListener('click', sichere);
@@ -608,6 +696,7 @@ flaeche.addChangeListener((e) => {
 });
 
 function gebaut() {
+  vormachen.warte();
   schweige(); // Wer weiterbaut, hat die Meldung gelesen.
   raeumePlatz();
   merke();

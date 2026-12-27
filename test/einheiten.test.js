@@ -8,6 +8,7 @@ import { Platz } from '../js/platz.js';
 import { fahreProgramm, Gestoppt } from '../js/fahrt.js';
 import { Speicher } from '../js/speicher.js';
 import { spurVon, spurbild } from '../js/spurbild.js';
+import { AUFGABEN, aufgabe } from '../js/aufgaben.js';
 
 const b = (type, fields = {}, drin, next) => ({ type, id: type, fields, ...(drin && { inputs: { DRIN: { block: drin } } }), ...(next && { next: { block: next } }) });
 const stand = (erster) => ({ blocks: { blocks: [b('fahre', { WOHIN: 'vor', CM: 99 }), { ...b('start'), next: { block: erster } }] } });
@@ -645,6 +646,40 @@ test('Alte Blöcke „für immer“, „warte, bis“ und „drehe, bis … cm f
   const speicher = mit(daten), anderes = mit();
   assert.deepEqual([speicher.schaden, speicher.aktuell.stand, speicher.hole(0)], [null, neu, neu]);
   assert.deepEqual([anderes.stelleWiederHer(daten), anderes.aktuell.stand], [{ dazu: 1, heil: true }, neu]);
+});
+
+test('Aufgaben: Jede ist zu schaffen, mit Bildern und mit Wörtern, und halb gefahren zählt nicht', async () => {
+  const signal = new AbortController().signal;
+  const v = (cm) => ({ tut: 'fahre', cm }), d = (grad) => ({ tut: 'drehe', grad }), wand = { tut: 'fahre_bis', ziel: 'wand', abstand: 10 };
+  const mal = (m, ...drin) => ({ tut: 'wiederhole', mal: m, drin });
+  const LOESUNG = [
+    [v(60)], [v(-40)], [v(40), d(90), v(40)], [v(40), d(-90), v(40), d(90), v(40)],
+    [mal(3, v(20), d(90), v(20), d(-90))], [mal(3, v(40), d(90))], [mal(3, wand, d(90))], [mal(2, v(60), d(120))],
+  ];
+  // schritte: So viele Bilder zeichnet das Tablet je Bewegung. Ruckelt es, ist es nur eins.
+  const fahre = async (nummer, art, programm, schritte = 20) => {
+    const platz = Object.assign(Object.create(Platz.prototype), {
+      zeichne() {}, spiele() {}, beiStern() {}, aufgabe: aufgabe(nummer, art),
+      async bewege(_, __, setze) { for (let t = 1; t <= schritte; t++) { const { x, y } = this; setze(t / schritte); this.sammle(x, y); } },
+    });
+    platz.stelleAuf(programm);
+    await fahreProgramm(programm, { platz, signal, warteBis() {} });
+    return platz.fehlen;
+  };
+  assert.equal(LOESUNG.length, AUFGABEN.length);
+  for (const [i, programm] of LOESUNG.entries()) {
+    for (const art of ['bilder', 'woerter']) {
+      if (!aufgabe(i + 1, art)) { assert.equal(i, 7); continue; }
+      for (const schritte of [1, 20]) assert.equal(await fahre(i + 1, art, programm, schritte), 0, `Aufgabe ${i + 1} ${art}`);
+      assert.ok(await fahre(i + 1, art, [v(20)]) > 0, `Aufgabe ${i + 1} ist nicht geschenkt`);
+    }
+  }
+  // Wer zählt statt misst, kommt an der Wand nicht genau hin. „Fahre bis zur Wand“ geht dagegen überall.
+  for (const cm of [60, 80]) assert.ok(await fahre(7, 'bilder', [mal(3, v(cm), d(90))]) > 0);
+  assert.equal(await fahre(1, 'bilder', [wand]), 0);
+  assert.equal(aufgabe(9, 'woerter'), null);
+  assert.equal(aufgabe(0, 'bilder'), null);
+  assert.equal(aufgabe(undefined, 'bilder'), null);
 });
 
 test('Übungsplatz: drehen, bis frei ist, mit Piepser zur Wand und der Hand folgen', async () => {

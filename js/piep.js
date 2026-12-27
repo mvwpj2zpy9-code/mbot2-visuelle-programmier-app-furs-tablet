@@ -19,10 +19,10 @@ export function stillePiepser() {
   klang = null;
 }
 
-export function piep(sekunden) {
+export function piep(sekunden, hoehe = PIEPS.hoehe) {
   if (klang?.state !== 'running') return;
   const ton = klang.createOscillator(), laut = klang.createGain(), jetzt = klang.currentTime, ende = jetzt + sekunden;
-  ton.frequency.value = PIEPS.hoehe;
+  ton.frequency.value = hoehe;
   laut.gain.setValueAtTime(0.2, jetzt);
   laut.gain.setValueAtTime(0.2, ende - 0.01);
   laut.gain.linearRampToValueAtTime(0, ende); // Sonst knackt es am Ende.

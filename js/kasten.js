@@ -95,8 +95,9 @@ export class Kasten extends Blockly.VerticalFlyout {
     const liste = this.getWorkspace();
     let griff = null;
     addEventListener('pointerdown', (e) => {
-      const hier = e.isPrimary && this.isScrollable() && liste.getParentSvg().contains(e.target);
-      griff = hier ? { id: e.pointerId, x: e.clientX, y: e.clientY, oben: liste.scrollY, rollt: false } : null;
+      const drauf = e.isPrimary && liste.getParentSvg().contains(e.target);
+      if (drauf) this.davor = Blockly.common.getSelected(); // Gleich wählt Blockly etwas anderes aus.
+      griff = drauf && this.isScrollable() ? { id: e.pointerId, x: e.clientX, y: e.clientY, oben: liste.scrollY, rollt: false } : null;
     }, true);
     addEventListener('pointermove', (e) => {
       if (griff?.id !== e.pointerId) return;

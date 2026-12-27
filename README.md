@@ -15,6 +15,22 @@ Links liegen die Blöcke in drei Gruppen: **Fahren**, **Licht & Ton** und **Abla
 
 Beim Fahren zeigt jede Schleife ihre Runde, und das ganze Programm kommt ins Bild. Sonst ist dann nur noch **Stopp** zu sehen, er liegt über den Blöcken. Ein neues Programm gibt es mit **Wörtern** oder mit **Bildern**: Pfeile, ein kleines Wort darunter, Felder statt Zentimeter (ein Feld sind 20 cm) und Vierteldrehungen statt Grad. Zwei Finger verschieben und zoomen die Blöcke. Zahlen stellt man an einem Rad ein, kleine einzeln, große in Fünferschritten (37 cm sind 35 und noch 2). Ein Tipp auf einen Block zeigt Kopieren und Löschen.
 
+Blöcke zieht man von links ins Programm, sie schnappen schon ein, wenn man sie ungefähr an die Stelle legt. Oder man tippt links darauf: Dann hängt sich der Block hinter den mit dem dunklen Rand, sonst ans Ende, und in eine leere Schleife kommt er hinein. Ist ein Programm noch leer, macht nach ein paar Sekunden eine Hand das Ziehen vor.
+
+## Aufgaben
+
+Nach **Bilder** oder **Wörter** zeigt „Neues Programm“ ein leeres Blatt und kleine Aufgaben. Bei einer Aufgabe liegen auf dem Übungsplatz Sterne, und der Roboter soll über alle fahren. Der Platz ist dabei schon beim Bauen zu sehen. Was zu tun ist, sieht man ohne zu lesen, und es gibt immer mehr als eine Lösung.
+
+| Aufgabe | Darum geht es |
+|---|---|
+| 1, 2 | vor und zurück, Felder oder Zentimeter zählen |
+| 3, 4 | um die Ecke, rechts und links |
+| 5, 6 | Treppe und Viereck: Hier wiederholt sich etwas, eine Schleife spart Blöcke |
+| 7 | eine Mauer, dreieinhalb Felder weit weg: Zählen reicht nicht, „fahre bis zur Wand“ schon |
+| 8, nur mit Wörtern | ein Dreieck: Dafür braucht man andere Winkel als 90 Grad |
+
+Sind alle Sterne geholt, führt ein Pfeil zur nächsten Aufgabe, und in der Übersicht bekommt sie einen Stern, getrennt für Bilder und Wörter. Fehlt einer, hüpft er, und man baut um. Mit verbundenem Roboter fährt der echte, und am Bildschirm holt seine Zeichnung die Sterne: Auf dem Boden braucht man dafür nichts.
+
 ## Fahre bis
 
 Der Roboter fährt, bis er sein Ziel selbst bemerkt:
@@ -104,6 +120,10 @@ Hand und Joystick müssen dabei neu kommen: Wer sie vom letzten Mal noch hält, 
 
 Hört der Roboter zu schlecht oder zu gut, ändert man `LAUT` in `js/programm.js`.
 
+## Messfahrt für Eltern
+
+Unter „Verbunden“ steht zugeklappt **Für Eltern: Messfahrt**. In sechs kurzen Schritten steht der Roboter, fährt, wird hochgehoben und drückt kurz gegen eine Wand. Die App schreibt mit, was er dabei misst: Abstand, Räder, Beschleunigung und Drehung. Das dauert etwa drei Minuten, jede Bewegung hat ein festes Ende, und Stopp geht immer. **Kopieren** legt die Zahlen in die Zwischenablage, geschickt wird nichts. Daran wird der nachgebaute Roboter gemessen, und daraus soll kommen, woran die App merkt, dass jemand den Roboter hochhebt.
+
 ## Programme sichern
 
 Die Programme liegen nur im Browser des iPads. Im Ordner oben links steht unten **Für Eltern: Programme sichern**. **Alle sichern** legt alle Programme mit ihren früheren Versionen in eine Datei, am besten in iCloud Drive. **Aus Datei holen** bringt sie zurück, auch auf ein anderes Gerät. Dabei wird nichts überschrieben.
@@ -126,6 +146,9 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/fahrt.js` | führt die Schritte live aus |
 | `js/platz.js` | der Übungsplatz: bewegt den Roboter und zeichnet seine Spur |
 | `js/teppich.js` | malt den Spielteppich darunter und den Roboter von oben |
+| `js/aufgaben.js` | die Aufgaben: wo Sterne und Mauer liegen, und ihr kleines Bild |
+| `js/vormachen.js` | die Hand, die bei einem leeren Programm das Ziehen vormacht |
+| `js/messfahrt.js` | die Messfahrt für Eltern |
 | `js/spurbild.js` | kleines Bild der Spur für „Programm öffnen“ |
 | `js/roboter.js`, `js/protokoll.js` | Bluetooth und das Fahren live |
 | `js/piep.js` | Der Piepser bei der Probefahrt |
@@ -198,6 +221,8 @@ Alles mit Firmware 44.01.011:
 
 ## Noch nicht am echten Roboter geprüft
 
+- **Messfahrt**: Sie lief bisher nur nachgestellt. Die Befehle für Räder, Beschleunigung und Drehung stehen in der Firmware 44.01.011, ein anderes Projekt hat sie an einem mBot2 mit 44.01.013 benutzt.
+- **Aufgabe 7** in echt: Da sucht der Roboter eine echte Wand, während der am Bildschirm seine eigene sucht.
 - Ob **Stopp** jede laufende Bewegung sofort abbricht. Vor der Wand hält ihn derselbe Befehl mitten in der Fahrt an, das klappt, und nach Stopp fährt er gleich wieder los.
 - **Flüssig bis zur Farbe**: andere Farben als Rot, „eine Farbe“, und mit Piepser.
 - **Fahre bis zur Wand in einem Zug** (Versuch): wie genau er nach mehr als 60 cm steht. Auf 60 cm kam er etwa 2 cm weniger weit als gerechnet.

@@ -53,6 +53,12 @@
 
   <section id="uebungsplatz" aria-label="Übungsplatz" hidden>
     <canvas id="platz" role="img" aria-label="Der Roboter von oben zeichnet seine Spur"></canvas>
+    <!-- Alle Sterne einer Aufgabe geholt -->
+    <div id="geschafft" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"></svg>
+      <span role="status">Geschafft!</span>
+      <button id="naechste" type="button" aria-label="Nächste Aufgabe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 5 7 7-7 7"/></svg></button>
+    </div>
     <button id="platz-zu" type="button" aria-label="Übungsplatz schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
   </section>
 </main>
@@ -64,7 +70,7 @@
   <details>
     <summary>Für Eltern: technisches Protokoll</summary>
     <pre></pre>
-    <button type="button" class="kopieren">Kopieren</button>
+    <button type="button" class="text-kopieren">Kopieren</button>
   </details>
   <details>
     <summary>Für Eltern: Messfahrt</summary>
@@ -82,15 +88,19 @@
   <div class="knoepfe">
     <button id="messfahrt-weiter" type="button">Weiter</button>
     <button id="messfahrt-stopp" type="button" hidden>Stopp</button>
-    <button id="messfahrt-kopieren" type="button" class="kopieren" hidden>Kopieren</button>
+    <button id="messfahrt-kopieren" type="button" class="text-kopieren" hidden>Kopieren</button>
     <button id="messfahrt-zu" type="button" class="leise">Beenden</button>
   </div>
 </dialog>
 
 <!-- Neues Programm: mit welchen Blöcken? -->
 <dialog id="neukarte" class="karte" aria-label="Neues Programm">
-  <button id="neu-bilder" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>Bilder</button>
-  <button id="neu-woerter" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Wörter</button>
+  <div id="neu-art">
+    <button id="neu-bilder" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>Bilder</button>
+    <button id="neu-woerter" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Wörter</button>
+  </div>
+  <!-- Danach, gefüllt in app.js: ein leeres Blatt und die Aufgaben als kleine Bilder -->
+  <div id="neu-aufgaben" hidden></div>
 </dialog>
 
 <!-- Klappt unter dem Programmnamen auf: was man mit diesem Programm selten tut. -->
@@ -142,7 +152,7 @@
   <details>
     <summary>Für Eltern: technisches Protokoll</summary>
     <pre></pre>
-    <button type="button" class="kopieren">Kopieren</button>
+    <button type="button" class="text-kopieren">Kopieren</button>
   </details>
   <button id="hilfe-zu" type="button">Verstanden</button>
 </dialog>

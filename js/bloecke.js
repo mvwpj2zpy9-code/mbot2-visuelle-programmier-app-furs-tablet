@@ -206,6 +206,31 @@ export const BEISPIEL = stand({
   },
 });
 
+// Näher als so viele Punkte schnappt ein Block von selbst ein, etwa eine Blockhöhe. Blockly will
+// es viel genauer, mit einem Kinderfinger trifft man das oft nicht.
+Object.assign(Blockly.config, { snapRadius: 72, connectingSnapRadius: 72 });
+
+// Ein Tipp auf einen Block im Kasten hängt ihn gleich ans Programm: hinter den Block mit dem
+// dunklen Rand (nach), sonst ans Ende. In eine leere Schleife kommt er hinein.
+function haengeAn(flaeche, vorlage, nach) {
+  const [start] = flaeche.getBlocksByType('start');
+  const letzter = (b) => { while (b.getNextBlock()) b = b.getNextBlock(); return b; };
+  const innen = (b) => b.getInput('DRIN')?.connection ?? b.getInput('DANN')?.connection;
+  Blockly.Events.setGroup(true);
+  const { id, ...stand } = Blockly.serialization.blocks.save(vorlage);
+  const neu = Blockly.serialization.blocks.append(stand, flaeche, { recordUndo: true });
+  let da = nach && nach !== start && nach.getRootBlock?.() === start ? nach : letzter(start);
+  if (!neu.nextConnection) da = letzter(da); // Nach „für immer“ kommt nichts mehr.
+  let ziel = innen(da)?.targetBlock() === null ? innen(da) : da.nextConnection;
+  while (!ziel) { da = letzter(innen(da).targetBlock()); ziel = da.nextConnection ?? (innen(da).targetBlock() ? null : innen(da)); }
+  ziel.connect(neu.previousConnection);
+  Blockly.Events.setGroup(false);
+  Blockly.common.setSelected(neu);
+  neu.getSvgRoot().classList.add('dazu');
+  setTimeout(() => neu.getSvgRoot()?.classList.remove('dazu'), 400);
+  flaeche.ansicht.folgeDemBauen(neu);
+}
+
 export function richteEin(element) {
   Blockly.Scrollbar.scrollbarThickness = 9;
   const flaeche = Blockly.inject(element, {
@@ -243,7 +268,11 @@ export function richteEin(element) {
   });
   flaeche.ansicht = new Ansicht(flaeche, element, { normal: MASSSTAB, klein: MASSSTAB * 0.65 });
   flaeche.menue = blockmenue(flaeche, element);
-  flaeche.getFlyout().fuelle(gruppen());
+  const kasten = flaeche.getFlyout();
+  kasten.fuelle(gruppen());
+  kasten.getWorkspace().addChangeListener((e) => {
+    if (e.type === Blockly.Events.CLICK && e.targetType === 'block') haengeAn(flaeche, kasten.getWorkspace().getBlockById(e.blockId), kasten.davor);
+  });
   return flaeche;
 }
 

@@ -33,6 +33,9 @@ export async function fahreProgramm(programm, { platz, roboter, signal, warteBis
   }
 
   const bewege = (amBildschirm, echt) => Promise.all([amBildschirm, echt]);
+  // Sucht er etwas, weiß nur der echte, wann er da ist, und der Übungsplatz ist nicht zu sehen. Ausnahme:
+  // Bei einer Aufgabe sucht der am Bildschirm in seiner Welt mit. Es gilt, was der echte findet.
+  const beide = async (tue) => (roboter && platz.sterne?.length ? (await bewege(tue(platz, false), tue(roboter, piepser)))[1] : tue(roboter ?? platz, piepser));
 
   const zeigeRunden = () => beiRunde(runden.map((r) => ({ ...r })));
 
@@ -70,13 +73,11 @@ export async function fahreProgramm(programm, { platz, roboter, signal, warteBis
       if (!s.drin) beiSchritt(s.id);
       switch (s.tut) {
         case 'fahre':
-          // Auch hier ist mit Roboter der Übungsplatz nicht zu sehen.
-          if (nachAbstand) { if (!await (roboter ?? platz).fahreNachAbstand(s.cm, signal, piepser)) beiNichts(s); break; }
+          if (nachAbstand) { if (!await beide((r, piept) => r.fahreNachAbstand(s.cm, signal, piept))) beiNichts(s); break; }
           await bewege(platz.fahre(s.cm, tempo, signal), roboter?.fahre(s.cm, tempo)); break;
         case 'drehe': await bewege(platz.drehe(s.grad, tempo, signal), roboter?.drehe(s.grad, tempo)); break;
-        // Mit Roboter ist der Übungsplatz nicht zu sehen, und nur der echte weiß, wann er da ist.
-        case 'fahre_bis': if (!await (roboter ?? platz).fahreBis(s.ziel, tempo, s.abstand, signal, piepser, nachAbstand)) beiNichts(s); break;
-        case 'drehe_bis': if (!await (roboter ?? platz).dreheBis(s.sinn, signal)) beiNichts(s); break;
+        case 'fahre_bis': if (!await beide((r, piept) => r.fahreBis(s.ziel, tempo, s.abstand, signal, piept, nachAbstand))) beiNichts(s); break;
+        case 'drehe_bis': if (!await beide((r) => r.dreheBis(s.sinn, signal))) beiNichts(s); break;
         // Auf dem Übungsplatz kommt die Hand von selbst.
         case 'folge': if (roboter) await warteBis('hand', true); await (roboter ?? platz).folge(signal, piepser); break;
         case 'augen': await bewege(platz.augen(s.augen, signal), roboter?.augen(s.augen)); break;

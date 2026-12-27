@@ -86,7 +86,8 @@ async function imKasten(s, wort) {
   throw new Error(`${wort} ist im Kasten nicht zu erreichen`);
 }
 
-const neu = async (s, art = 'woerter') => { await s.tap('#neu'); await s.tap(`#neu-${art}`); };
+// nummer: welche Aufgabe, 0: ein leeres Blatt
+const neu = async (s, art = 'woerter', nummer = 0) => { await s.tap('#neu'); await s.tap(`#neu-${art}`); await s.locator('#neu-aufgaben button').nth(nummer).tap(); };
 
 // Hochladen hat in der App gerade keinen Knopf. Damit der Weg dorthin nicht verkommt, laden die
 // Tests das Programm direkt über js/roboter.js. Gibt zurück, was am Roboter angekommen ist.
@@ -602,6 +603,7 @@ pruefe('Bilderblöcke: Felder und Vierteldrehung, live am Roboter, bleiben nach 
   await s.waitForTimeout(150);
   await s.bild('29-neu-wahl');
   await s.tap('#neu-bilder');
+  await s.tap('#neu-aufgaben .leer');
   assert.deepEqual(await alle(), ALLE);
   await zieh(/^\s*vor/, ...await unten());
   await zieh('rechts', ...await unten());
@@ -801,7 +803,7 @@ pruefe('Während der Fahrt gesperrt, langes Programm scrollt mit', async () => {
   await s.mouse.down();
   await s.mouse.move(b.x + 200, b.y + 150, { steps: 5 });
   await s.mouse.up();
-  await s.meldung('^Erst „Stopp“ drücken', 500);
+  await s.meldung('^Erst „Stopp“ drücken', 2000); // Er steht 2,5 Sekunden da.
   await s.bild('12-gesperrt');
   // Die Seite schreibt selbst mit: Von außen dauert jedes Nachsehen auf einem vollen Prüfrechner zu lange.
   await s.evaluate(() => {
@@ -1354,6 +1356,176 @@ pruefe('Fahre bis zur Wand, schnell: Hält er davor, fährt er bei falschem Abst
   ]);
 });
 
+const wie = (s) => s.evaluate(() => { const t = (x) => (x ? [`${x.type.replace('bild_', '')}`, ...(x.getInput('DRIN') ? [t(x.getInputTargetBlock('DRIN'))] : []), ...t(x.getNextBlock())] : []); return JSON.stringify(Blockly.getMainWorkspace().getTopBlocks(true).map(t)).replaceAll('"', ''); });
+// Tippt links auf einen Block, dort, wo kein Feld ist.
+const tippe = async (s, typ) => {
+  const r = await s.locator(`.blocklyFlyout .blocklyDraggable.${typ} > .blocklyPath`).first().boundingBox();
+  await s.touchscreen.tap(r.x + 14, r.y + r.height - 12);
+  await s.waitForTimeout(120);
+};
+const reiter = (s, i) => s.locator('#gruppen button').nth(i).tap();
+
+pruefe('Antippen: Ein Block hängt sich ans Programm, hinter den gewählten und in eine leere Schleife', async () => {
+  const s = await app();
+  await neu(s, 'bilder');
+  await tippe(s, 'bild_vor');
+  await tippe(s, 'bild_links');
+  assert.equal(await wie(s), '[[start,vor,links]]');
+  await s.tap('#zurueck'); // Ein Tipp, ein Schritt zurück
+  assert.equal(await wie(s), '[[start,vor]]');
+  await s.tap('#vor');
+  await reiter(s, 2);
+  await tippe(s, 'bild_wiederhole');
+  await reiter(s, 0);
+  await tippe(s, 'bild_vor');
+  await tippe(s, 'bild_rechts');
+  assert.equal(await wie(s), '[[start,vor,links,wiederhole,[vor,rechts]]]');
+  // Ist nichts gewählt, kommt er ans Ende, sonst hinter den gewählten.
+  await s.touchscreen.tap(900, 600);
+  await tippe(s, 'bild_folge');
+  assert.equal(await wie(s), '[[start,vor,links,wiederhole,[vor,rechts],folge]]');
+  const l = await ort(s, 'links');
+  await s.touchscreen.tap(l.x + l.width / 2, l.y + l.height / 2);
+  await tippe(s, 'bild_zurueck');
+  assert.equal(await wie(s), '[[start,vor,links,zurueck,wiederhole,[vor,rechts],folge]]');
+  // Auch Zahlen und Auswahl aus dem Kasten kommen mit, und auf ein Feld getippt bleibt der Block liegen.
+  await s.locator('.blocklyFlyout .bild_vor .blocklyEditableField').first().tap();
+  await s.waitForSelector('.rad');
+  assert.equal(await wie(s), '[[start,vor,links,zurueck,wiederhole,[vor,rechts],folge]]');
+  await s.touchscreen.tap(900, 700);
+  await s.ende();
+});
+
+pruefe('Antippen: Nach „für immer“ kommt nichts mehr, der nächste Block landet darin', async () => {
+  const s = await app();
+  await neu(s);
+  await mitBloecken(s, { type: 'wiederhole', fields: { WIE: 'immer' } });
+  await tippe(s, 'fahre');
+  await s.touchscreen.tap(900, 700);
+  await tippe(s, 'drehe');
+  assert.equal(await wie(s), '[[start,wiederhole,[fahre,drehe]]]');
+  await s.ende();
+});
+
+pruefe('Ein Block schnappt auch ein, wenn man ihn nur ungefähr an die Stelle legt', async () => {
+  const s = await app();
+  await neu(s, 'bilder');
+  for (const [dx, dy, dran] of [[45, 10, true], [0, 45, true], [-35, 30, true], [160, 120, false]]) {
+    const start = await s.locator('.blocklyBlockCanvas .start > .blocklyPath').first().boundingBox(), k = await s.locator('.blocklyFlyout .bild_vor > .blocklyPath').first().boundingBox();
+    await s.mouse.move(k.x + 14, k.y + 14);
+    await s.mouse.down();
+    await s.mouse.move(k.x + 80, k.y + 14, { steps: 4 });
+    await s.mouse.move(start.x + 14 + dx, start.y + start.height + 8 + dy, { steps: 6 });
+    await s.mouse.up();
+    await s.waitForTimeout(300);
+    assert.equal(await wie(s), dran ? '[[start,vor]]' : '[[start],[vor]]', `${dx} daneben, ${dy} darunter`);
+    await s.evaluate(() => Blockly.getMainWorkspace().getAllBlocks().find((b) => b.type === 'bild_vor').dispose());
+  }
+  await s.ende();
+});
+
+pruefe('Leeres Programm: Eine Hand macht vor, wie man einen Block zieht, und geht bei jeder Berührung weg', async () => {
+  const s = await app();
+  const da = () => s.locator('.vormachen').count();
+  await s.waitForTimeout(3200);
+  assert.equal(await da(), 0, 'Im Beispiel liegen schon Blöcke.');
+  await neu(s, 'bilder');
+  await s.waitForSelector('.vormachen', { state: 'attached', timeout: 16000 });
+  await s.waitForTimeout(1700);
+  await s.bild('70-vormachen');
+  assert.equal(await s.locator('.vormachen .bild_vor').count(), 1);
+  await s.touchscreen.tap(900, 600);
+  assert.equal(await da(), 0);
+  // Wer ohne Block losfahren will, bekommt es gleich noch einmal gezeigt.
+  await s.tap('#probefahrt');
+  await s.meldung('^Es fehlt noch ein Block');
+  assert.equal(await da(), 1);
+  await tippe(s, 'bild_vor');
+  assert.equal(await da(), 0);
+  assert.equal(await wie(s), '[[start,vor]]');
+  await s.ende();
+});
+
+pruefe('Aufgaben: Sterne holen, ohne zu lesen, und der Pfeil führt zur nächsten', async () => {
+  const s = await app('keins');
+  await s.tap('#neu');
+  await s.tap('#neu-bilder');
+  assert.equal(await s.locator('#neu-aufgaben button').count(), 8);
+  await s.bild('71-aufgaben');
+  await s.locator('#neu-aufgaben button').nth(1).tap();
+  await s.meldung('Hol alle Sterne');
+  assert.equal(await s.textContent('#name'), 'Aufgabe 1');
+  assert.ok(await s.isVisible('#uebungsplatz'), 'Die Sterne sieht man schon beim Bauen.');
+  await tippe(s, 'bild_vor');
+  assert.ok(await s.isVisible('#uebungsplatz'), 'auch danach noch');
+  await s.tap('#probefahrt');
+  await s.meldung('^Noch nicht alle Sterne');
+  assert.equal(await s.isVisible('#geschafft'), false);
+  await s.bild('72-stern-fehlt');
+  await tippe(s, 'bild_vor');
+  await tippe(s, 'bild_vor');
+  await s.tap('#probefahrt');
+  await s.waitForSelector('#geschafft:not([hidden])');
+  await s.waitForTimeout(700);
+  await s.bild('73-geschafft');
+  await s.tap('#naechste');
+  assert.equal(await s.textContent('#name'), 'Aufgabe 2');
+  assert.equal(await wie(s), '[[start]]');
+  assert.equal(await s.isVisible('#geschafft'), false);
+  // Zurück zur ersten: Der Stern ist da und das Programm auch, auch nach dem Neuladen.
+  await s.reload();
+  await s.waitForSelector('.blocklyDraggable');
+  assert.ok(await s.isVisible('#uebungsplatz'));
+  await s.tap('#neu');
+  await s.tap('#neu-bilder');
+  assert.deepEqual(await s.locator('#neu-aufgaben button').evaluateAll((l) => l.map((k) => Boolean(k.querySelector('.geschafft')))), [false, true, false, false, false, false, false, false]);
+  await s.locator('#neu-aufgaben button').nth(1).tap();
+  assert.equal(await wie(s), '[[start,vor,vor,vor]]');
+  // Mit Wörtern hat jemand anderes noch nichts geschafft, und eine Aufgabe mehr.
+  await s.tap('#neu');
+  await s.tap('#neu-woerter');
+  assert.equal(await s.locator('#neu-aufgaben button').count(), 9);
+  assert.equal(await s.locator('#neu-aufgaben .geschafft').count(), 0);
+  await s.locator('#neu-aufgaben .leer').tap();
+  assert.equal(await s.isVisible('#uebungsplatz'), false, 'ohne Aufgabe ist der Platz für die Blöcke da');
+  await s.ende();
+});
+
+pruefe('Aufgaben: Auch „für immer“ hört auf, wenn alle Sterne da sind', async () => {
+  const s = await app('keins');
+  await neu(s, 'woerter', 6);
+  await mitBloecken(s, { type: 'wiederhole', fields: { WIE: 'immer' }, inputs: { DRIN: { block: { ...strecke('vor', 40), next: { block: { type: 'drehe', fields: { WOHIN: 'rechts', GRAD: 90 } } } } } } });
+  await s.tap('#probefahrt');
+  await s.waitForSelector('#geschafft:not([hidden])', { timeout: 25000 });
+  assert.equal(await s.isVisible('#stopp'), false);
+  assert.equal(await s.isVisible('#probefahrt'), true);
+  await s.ende();
+});
+
+pruefe('Aufgaben mit Roboter: Er fährt in echt, und am Bildschirm sammelt er die Sterne ein', async () => {
+  const s = await app();
+  const baue = async (nummer, ...bloecke) => {
+    await neu(s, 'bilder', nummer);
+    await mitBloecken(s, ...bloecke);
+    await s.tap('#verbinden');
+    await s.meldung('^Verbunden');
+  };
+  await baue(3, { type: 'bild_vor', fields: { FELDER: 2 } }, { type: 'bild_rechts' }, { type: 'bild_vor', fields: { FELDER: 2 } });
+  await s.tap('#los');
+  await s.waitForTimeout(700);
+  assert.ok(await s.isVisible('#uebungsplatz'));
+  await s.bild('74-aufgabe-in-echt');
+  await s.waitForSelector('#geschafft:not([hidden])', { timeout: 25000 });
+  assert.deepEqual(await raeder(s), ['mbot2.straight(40,50)', 'mbot2.turn(90,50)', 'mbot2.straight(40,50)']);
+  // Bis zur Wand: Der echte misst, der am Bildschirm sucht mit.
+  await baue(7, { type: 'bild_wiederhole', fields: { MAL: 3 }, inputs: { DRIN: { block: { type: 'bild_fahre_bis', fields: { ZIEL: 'wand' }, next: { block: { type: 'bild_rechts' } } } } } });
+  await s.evaluate(() => { R.cm = () => Math.max(3, 70 - R.weit() % 60); });
+  await s.tap('#los');
+  await s.waitForSelector('#geschafft:not([hidden])', { timeout: 40000 });
+  await s.bild('75-wand-geschafft');
+  await s.ende();
+});
+
 pruefe('Messfahrt für Eltern: Anleitung Schritt für Schritt, Stopp hält ihn an, die Messwerte lassen sich kopieren', async () => {
   const s = await verbundenMit('gut', strecke('vor', 20));
   await s.evaluate(() => {
@@ -1398,7 +1570,7 @@ pruefe('Messfahrt für Eltern: Anleitung Schritt für Schritt, Stopp hält ihn a
   await s.tap('#messfahrt-zu');
   await s.tap('#zustand');
   if (!await s.isVisible('#karte pre')) await s.locator('#karte details', { hasText: 'Protokoll' }).locator('summary').tap();
-  await s.locator('#karte .kopieren').tap();
+  await s.locator('#karte .text-kopieren').tap();
   await s.waitForFunction(() => /App-Stand/.test(KOPIERT) && !/Messfahrt,/.test(KOPIERT));
   await s.locator('#karte').evaluate((e) => e.close());
   await s.tap('#los');
@@ -2268,7 +2440,7 @@ pruefe('Beibringen: Der Roboter sagt, dass er übt, und das Protokoll für Elter
     // Weite Wege fährt er in großen Stücken, denn so weit sieht er nicht sicher.
     assert.deepEqual(await s.evaluate(() => R.befehle), [6, 60, 60, 19].map((cm) => `mbot2.straight(${cm},50)`));
     await s.tap('#zustand');
-    await s.locator('#karte summary').tap();
+    await s.locator('#karte summary').first().tap();
     const text = await s.locator('#karte pre').textContent();
     assert.match(text, satz);
     assert.match(text, /Firmware [\d.]+\nApp-Stand geprueft$/, 'das Neueste steht oben');

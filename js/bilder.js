@@ -42,6 +42,7 @@ Object.assign(BILDER, {
   drehe_bis: 'M3 3h11M6 13h5v7H6zM8.5 8.5A9 9 0 0 1 20 13.5M16.2 13.8l4 1.6 2-3.8',
   // Der Roboter piept nach vorne. Lucide: volume-2, volume-x
   piepser: 'M9.5 15h5v6h-5zM8 11.3a5.7 5.7 0 0 1 8 0M4.7 7.2a10.3 10.3 0 0 1 14.6 0',
+  stern: 'M12 2.2l3 6.2 6.8 1-4.9 4.8 1.1 6.7-6-3.2-6 3.2 1.1-6.7L2.2 9.4l6.8-1z',
   piepser_an: BILDER.ton,
   piepser_aus: `${BILDER.ton.slice(0, BILDER.ton.indexOf('z') + 1)}M22 9l-6 6M16 9l6 6`,
   folge: BILDER.hand,
