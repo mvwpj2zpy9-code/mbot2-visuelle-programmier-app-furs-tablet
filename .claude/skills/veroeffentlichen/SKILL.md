@@ -14,13 +14,15 @@ Dann die Zeilen in `js/roboter.js` ansehen, die Räder bewegen: `git diff origin
 - Ersetzt der Stand einen Fahrweg, der in der README unter „Am echten Roboter geprüft“ steht? Dann **nicht** auf `main`. Der neue Weg kommt als Versuch dazu, am Anfang ausgeschaltet, der alte bleibt.
 - „Nur nachgestellt geprüft“ im Bericht reicht dafür nicht. Kinder lesen keine Berichte, sie drücken auf Losfahren.
 - Zufallsfahrten mit neuen Nummern: `node test/zufall.js 20000 NUMMER`, am besten vier Teile nebeneinander. Die Reste ansehen (`NR=…`), vor allem die mit Sensor „gut“ oder „echt“.
-- Der Stand vorher muss dieselben Fahrten schlechter bestehen, sonst prüft die Prüfung nichts: `git archive STAND | tar -x -C ordner`, die Dateien `test/zufall.js`, `test/roboter.js` und `test/echt.js` hinein und dort laufen lassen.
+- Soll sich am Fahren nichts ändern, ist es ein reiner Umbau: jeden Mitschnitt vom echten Roboter abspielen (`node test/abspielen.js DATEI`). Ein anderes Paket heißt: nicht auf `main`, bis klar ist, warum.
+- Soll es besser werden: Der Stand vorher muss dieselben Fahrten schlechter bestehen, sonst prüft die Prüfung nichts: `git archive STAND | tar -x -C ordner`, die Dateien `test/zufall.js`, `test/roboter.js` und `test/echt.js` hinein und dort laufen lassen.
 
 ## 1. Hier prüfen
 
 - `npm run test:logik` und `npm run test:app`, zusammen etwa vier Minuten. Beide können nebeneinander laufen. Das Ergebnis ansehen, bevor es weitergeht: Bei beiden muss am Ende null Fehler stehen.
 - Ändert sich etwas, das unterwegs misst oder fährt, dieselben Fälle auch ausgebremst: `BREMSE=4 NUR='…' npm run test:app`. WebKit auf GitHub ist oft so träge, und ein altes iPad vielleicht auch. Was nur dort rot ist, zeigt sich so schon hier.
 - Bei sichtbaren Änderungen `BILDER=ordner NUR='…' npm run test:app` und die Bilder ansehen: iPad quer, hochkant und Handy.
+- `node werkzeug/metriken.js` laufen lassen und Hinweise im Bericht nennen. Nach Änderungen an `js/roboter.js`, `js/protokoll.js`, `js/fahrt.js` oder `js/messfahrt.js` mit `alles`, das dauert zwei Minuten.
 - Bei neuem Python für den Roboter auch in MicroPython 1.11, siehe Skill `neuer-block`.
 - Den Unterschied durchlesen: keine Namen, Altersangaben, Mailadressen, Netzwerkdaten oder Zugänge. Das Repo ist öffentlich.
 - README: Bedienung, „Aufbau“ und „Noch nicht am echten Roboter geprüft“ stimmen noch.
@@ -55,7 +57,8 @@ Online ist es erst, wenn dort der eigene Stand mit `success` steht. In Settings 
 - Was sich ändert, in den Worten der Blöcke.
 - Was nur nachgestellt geprüft ist, und womit man es am Roboter am schnellsten merkt. Die Seite in Bluefy dafür neu laden. Neue Bewegungen zuerst mit viel Platz und Stopp ausprobieren.
 - Klappt etwas nicht: Steht unten im Protokoll der App-Stand, den du gerade veröffentlicht hast? Sonst erst die Seite neu laden lassen.
-- Welche Zeile im Protokoll („Für Eltern: technisches Protokoll“) zeigt, ob es klappt.
+- Welche Mitschnitte vom echten Roboter der Stand besteht.
+- Welche Zeile im Protokoll („Für Eltern: technisches Protokoll“) zeigt, ob es klappt, und dass zu „klappt“ der Mitschnitt gehört.
 
 ## 5. Wenn es am echten Roboter schlechter ist als vorher
 

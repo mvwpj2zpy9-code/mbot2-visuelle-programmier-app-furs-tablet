@@ -10,7 +10,9 @@ description: Einen Block für die Roboter-Fahrschule entwerfen, bauen oder umbau
 - **Geht es ohne Lesen?** Jeder Block bekommt eine Bildversion. Einzige Ausnahme ist „wenn … sonst“.
 - **Braucht er einen eigenen Platz?** Ist es dasselbe mit anderer Auswahl, gehört es in einen bestehenden Block. Der Kasten zeigt jede Gruppe ganz, am vollsten ist „Fahren“.
 - **Braucht er eine Zahl?** Nur, wenn man den Unterschied am Roboter sieht. Vorher ausrechnen, was zum Beispiel 40 statt 100 cm ändert. Oft reichen zwei oder drei Kacheln.
-- **Was passiert, wenn nichts kommt, die Verbindung abreißt oder jemand Stopp drückt?** Jede Bewegung braucht ein festes Ende. Fahrbefehle nur über `frage()` schicken und in `BEWEGT` (`js/roboter.js`) erfassen: Nur so kommt nach Stopp keiner mehr durch.
+- **Was passiert, wenn nichts kommt, die Verbindung abreißt oder jemand Stopp drückt?** Jede Bewegung braucht ein festes Ende. Fahrbefehle nur über `frage()` schicken und in `BEWEGT` (`js/roboter.js`) erfassen: Nur so kommt nach Stopp keiner mehr durch. Auch angelernte kurze Namen wie `los(` gehören hinein. Ein Test schickt jeden Fahrbefehl mit gesetzter Sperre.
+- **Was, wenn der *Befehl* verloren geht und nicht die Antwort?** Woran merkt die App, dass er gar nicht fuhr?
+- **Wie lange gilt ein Rückfall?** Wegen fehlender Antworten nur bis zum nächsten Start. Nur ein genannter Fehler gilt, bis neu verbunden wird.
 - **Gibt es das wirklich?** Namen von Farben, Tönen und Stimmungen in fremdem Code oder der Doku von Makeblock nachsehen, nicht raten.
 
 ## 2. Die Stellen
@@ -62,6 +64,8 @@ Gemessen am echten Roboter, von anderen Projekten oder in der Firmware nachgeles
 2. Das Vermutete im Stand messen lassen, mit stehenden Rädern: Hand vor dem Sensor bewegen, Werte ins Protokoll.
 3. Ein Ende, das der Roboter ohne Sensor kennt. Der Sensor darf nur früher anhalten.
 4. Als Versuch einbauen, am Anfang ausgeschaltet, mit einem Schalter auf der Karte unter „Verbunden“ (verstecken muss man ihn nicht). Klappt er nicht, schaltet er sich ab. Der alte Weg bleibt der Normalfall, bis am echten Roboter geprüft ist, dass der neue klappt.
+
+Nach „klappt“ gehört zu jedem neuen Fahrweg ein Mitschnitt in die Tests: Knopf „Mitschnitte sichern“ in der App, dann `node test/abspielen.js DATEI`.
 
 Auf dem Roboter läuft MicroPython 1.11, und das kann weniger als Python (`next()` ohne Ersatzwert zum Beispiel). Neues Python dort ausprobieren, bevor es online geht:
 

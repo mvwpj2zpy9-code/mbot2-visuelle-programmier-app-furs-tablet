@@ -42,6 +42,10 @@ Frage vor jedem neuen Block und jedem neuen Bildschirm: Geht das auch, ohne zu l
 - Ein Befehl an den Roboter hat höchstens 240 Bytes (`MAX_SKRIPT`). Längere verschluckt er ohne Antwort. Längeres Python kommt mit `lehre()` in Stücken an.
 - Fragt die App den Roboter etwas mit Ja oder Nein, antwortet er `1` oder `0`, nicht `True` oder `False` (gelesen in der Firmware 44.01.011). Immer mit `ja()` aus `js/protokoll.js` prüfen. Der nachgestellte Roboter antwortet genauso.
 - Live nur Python schicken, das sicher keinen Fehler auslöst: Danach antwortet der Roboter nicht mehr, bis er neu in den Live-Modus kommt.
+- Für neuen Code gilt, für alten nach und nach:
+  - Alles, was auf Bluetooth wartet, hat eine Frist: verbinden, schreiben, fragen.
+  - Zustand gehört in den Konstruktor. Von außen setzt niemand Felder des Roboters, dafür gibt es Methoden.
+  - Zahlen über den echten Roboter stehen in einer Tabelle, mit Herkunft: gemessen, Firmware oder geschätzt.
 
 ## Fahren: was am echten Roboter klappt, bleibt
 
@@ -55,12 +59,20 @@ Einmal ersetzte eine neue, flüssigere Fahrt die alte, die am echten Roboter vor
 - Ändert sich etwas am Fahren oder Messen, viele Zufallsfahrten laufen lassen: `node test/zufall.js 20000 NUMMER`, mit neuen Nummern. Sie dauern etwa eine Minute und finden, woran niemand gedacht hat. Mit gutem oder echtem Sensor darf fast nichts übrig bleiben, jeder Rest wird angesehen (`NR=…`).
 - Der nachgebaute Roboter (`test/roboter.js`) wird an echten Protokollen gemessen (`test/echt.js`). Jedes neue Protokoll vom echten Roboter kommt dort dazu. Passt es nicht, zuerst den nachgebauten berichtigen, dann die App.
 - Eine Fahrt am Sensor mit jedem Tempo prüfen, nicht nur mit „normal“, und gegen `vorMauer()` in `test/ablauf.js`: Dort kommt der Abstand zu spät, er rollt nach, ist nah dran blind und kommt nicht durch die Wand.
+- Ein Umbau, der nichts am Fahren ändern soll, muss bei jedem Mitschnitt dieselben Pakete schicken (`node test/abspielen.js DATEI`). Sonst ist es eine Änderung am Fahren. Umbau und neue Funktion kommen nie in denselben Commit.
+- Zu jedem „klappt“ gehört ein Mitschnitt, und daraus wird ein Test. In der README trennen: „klappt“ (gesehen) und „gemessen“ (Mitschnitt liegt vor).
 - Vorher im Stand genau das messen, worauf sich die Fahrt verlässt. „Stopp kommt durch“ sagt nichts darüber, ob der Abstand sich in der Schleife ändert.
+
+## Qualität messen
+
+- `node werkzeug/metriken.js` zeigt, ob etwas schlechter wird. Hart sind nur Kreise, falsche Richtung zwischen Dateien und Klagen bei gutem Sensor. Alles andere ist ein Hinweis: hinsehen und in einem Satz sagen, warum es in Ordnung ist.
+- Nie Code nur für eine Zahl ändern. Neue Ausgangswerte (`merke`) nur, wenn der Grund im Commit steht.
+- Neue Dateien in `js/` kommen in `SCHICHTEN` in `werkzeug/metriken.js`.
 
 ## Prüfen und veröffentlichen
 
 - Jeder Push auf `main` geht online. Kinder benutzen die App noch nicht (Stand 27.12.2026), geprüft wird trotzdem wie für sie: Jeder Fehler am echten Roboter kostet eine ganze Runde. Lieber mehrere Dinge zusammen und gründlich geprüft als oft und wenig. Vor jedem Push den Skill `veroeffentlichen` befolgen: `npm test`, Bilder ansehen, erst auf `pruefung-github`, dann auf `main`.
-- Klappt etwas am echten Roboter nicht, erst nach den Zeilen im Protokoll fragen („Für Eltern: technisches Protokoll“) und dann ändern. Fährt er schlechter als vorher, erst den letzten guten Stand wieder online stellen, dann suchen.
+- Klappt etwas am echten Roboter nicht, erst nach dem Mitschnitt fragen („Mitschnitte sichern“, sonst die Zeilen im technischen Protokoll) und dann ändern. Fährt er schlechter als vorher, erst den letzten guten Stand wieder online stellen, dann suchen.
 - Playwright bedient Finger und Roboter nur nachgestellt. Was nicht am echten iPad oder Roboter geprüft ist, so sagen und in der README unter „Noch nicht am echten Roboter geprüft“ führen.
 - Aussagen zur Bedienbarkeit mit seriösen Quellen belegen, nicht nur behaupten.
 
