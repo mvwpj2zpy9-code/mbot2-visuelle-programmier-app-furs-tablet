@@ -23,7 +23,7 @@ const KANN_ROLLEN = 'hasattr(getattr(mbot2,"starter_shield",0),"neurons_request"
 
 // 20 Bytes passen immer in ein Bluetooth-Paket.
 const STUECK = 20;
-const STUECK_PAUSE = 8;
+export const STUECK_PAUSE = 8;
 
 export class RoboterFehler extends Error {
   constructor(grund) {
@@ -53,9 +53,11 @@ const LERNSTOFF = [
 
 export class Roboter {
   // zustand: getrennt | verbinde | bereit | laedt
-  constructor({ beiZustand = () => {}, protokolliere = () => {}, zeiten = {} } = {}) {
+  // beiPaket(wohin, bytes): für den Mitschnitt, „>“ hinaus, „<“ herein und „=“ alles draußen
+  constructor({ beiZustand = () => {}, protokolliere = () => {}, beiPaket = () => {}, zeiten = {} } = {}) {
     this.beiZustand = beiZustand;
     this.protokolliere = protokolliere;
+    this.beiPaket = beiPaket;
     this.zeiten = { antwort: 3000, neustart: 4000, neustartBefohlen: 6000, messen: 2000, ton: 12000, blick: 600, ...zeiten };
     this.zustand = 'getrennt';
     this.geraet = null;
@@ -76,6 +78,15 @@ export class Roboter {
   static get moeglich() { return Boolean(globalThis.navigator?.bluetooth?.requestDevice); }
 
   get verbunden() { return this.zustand === 'bereit'; }
+
+  // Was die App von der letzten Fahrt noch weiß. Zum Nachspielen muss es dasselbe sein.
+  stand() {
+    const { nr, kann, klingt, leuchtet, versuch, da, still } = this;
+    return { nr, kann: { ...kann }, klingt, leuchtet, versuch, da, still };
+  }
+
+  // Der Mitschnitt darf eine Fahrt nie aufhalten, auch nicht, wenn in ihm etwas schiefgeht.
+  schneideMit(wohin, bytes) { try { this.beiPaket(wohin, bytes); } catch { /* dann fehlt eine Zeile */ } }
 
   setze(zustand) {
     if (this.zustand === zustand) return;
@@ -127,8 +138,9 @@ export class Roboter {
         if (this.lesen) this.lesen.removeEventListener('characteristicvaluechanged', this.horcher);
         this.lesen = lesen;
         this.horcher = (e) => {
-          const v = e.target.value;
-          leser.fuettern(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+          const v = e.target.value, bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+          this.schneideMit('<', bytes);
+          leser.fuettern(bytes);
         };
         lesen.addEventListener('characteristicvaluechanged', this.horcher);
         await lesen.startNotifications();
@@ -185,6 +197,7 @@ export class Roboter {
       for (let i = 0; i < bytes.length; i += STUECK) {
         if (!this.kanal) throw new RoboterFehler('getrennt');
         const stueck = bytes.slice(i, i + STUECK);
+        this.schneideMit('>', stueck);
         try {
           if (bestaetigt || !this.kanal.writeValueWithoutResponse) await this.kanal.writeValue(stueck);
           else await this.kanal.writeValueWithoutResponse(stueck);
@@ -194,6 +207,7 @@ export class Roboter {
         }
         await pause(STUECK_PAUSE);
       }
+      this.schneideMit('=', []);
     });
     this.schreibkette = auftrag.catch(() => {});
     return auftrag;

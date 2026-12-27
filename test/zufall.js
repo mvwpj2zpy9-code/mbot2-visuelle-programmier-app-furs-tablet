@@ -23,9 +23,10 @@ function stelle(tue, ms = 0, werte = [], alle = 0) {
 }
 const stopp = (n) => { uhren = uhren.filter((u) => u.nr !== n); };
 
-export function spuleVor() {
+// spaet: um wie viele ms eine Uhr jedes Mal zu spät kommt, wie am iPad
+export function spuleVor(spaet = () => 0) {
   um = 1e6; uhren = [];
-  globalThis.setTimeout = (tue, ms, ...werte) => stelle(tue, ms, werte);
+  globalThis.setTimeout = (tue, ms = 0, ...werte) => stelle(tue, ms + spaet(), werte);
   globalThis.setInterval = (tue, ms, ...werte) => stelle(tue, ms, werte, ms);
   globalThis.clearTimeout = globalThis.clearInterval = stopp;
   Date.now = () => Math.round(um);
@@ -92,9 +93,10 @@ function plane(samen) {
   return f;
 }
 
-export async function fahrt(samen, { sag = () => {}, protokoll = () => {}, statt = {} } = {}) {
+// band: ein Mitschnitt, der alles mithört. spaet: siehe spuleVor()
+export async function fahrt(samen, { sag = () => {}, protokoll = () => {}, statt = {}, band, spaet } = {}) {
   const f = { ...plane(samen), ...statt }, { z, ja, zwischen } = f, klagen = [], klage = (was) => { if (!klagen.includes(was)) klagen.push(was); };
-  spuleVor();
+  spuleVor(spaet);
   globalThis.window = globalThis;
   try {
     falscherRoboter(f.art);
@@ -141,7 +143,7 @@ export async function fahrt(samen, { sag = () => {}, protokoll = () => {}, statt
     R.verschluckt = () => { weg = ja(f.verliert) && weg < 2 ? weg + 1 : 0; return weg > 0; };
     Object.defineProperty(R, 'traege', { get: dauert }); Object.defineProperty(R, 'normal', { get: dauert });
 
-    const roboter = new Roboter({ protokolliere: (t) => protokoll(`${((um - 1e6) / 1000).toFixed(1)} s, ${frei().toFixed(1)} cm frei: ${t}`) });
+    const roboter = new Roboter({ beiPaket: (wohin, b) => band?.paket(wohin, b), protokolliere: (t) => protokoll(`${((um - 1e6) / 1000).toFixed(1)} s, ${frei().toFixed(1)} cm frei: ${t}`) });
     let fertig = false, fehler = null;
     const verbunden = roboter.verbinde().then(() => { fertig = true; }, (e) => { fehler = e; fertig = true; });
     await lauf(() => fertig, 20000); await verbunden;
@@ -153,6 +155,7 @@ export async function fahrt(samen, { sag = () => {}, protokoll = () => {}, statt
     sammle(f.programm);
     fertig = false;
     let anfangs = 0;
+    band?.beginne({ art: 'programm', programm: f.programm, roboter: roboter.stand() });
     // Nach „fahre bis zur Wand“ soll er da stehen, wo er soll. Bei schlechtem Sensor darf er weiter weg sein, aber nicht zu nah.
     const pruefe = () => {
       if (schritt?.tut !== 'fahre_bis' || abbruch.signal.aborted) return;
@@ -178,11 +181,12 @@ export async function fahrt(samen, { sag = () => {}, protokoll = () => {}, statt
         // Bekannte Grenze: Steht er gleich nach einer Drehung mit der Nase an einer Wand, hört er sie nicht und weiß nichts von ihr.
         if (['fahre', 'fahre_bis', 'folge', 'drehe', 'drehe_bis'].includes(schritt.tut)) { nase = zuvor.startsWith('drehe') && anfangs < 5; zuvor = schritt.tut; }
       } })
-      .then(() => { pruefe(); fertig = true; }, (e) => { fehler = e; fertig = true; });
+      .then(() => { pruefe(); fertig = true; }, (e) => { fehler = e; fertig = true; }).finally(() => band?.beende('fertig'));
     if (f.stoppt) {
       if (!await lauf(() => fertig, f.stoppt)) {
         nimm();
         const vorher = gefahren, grad = R.grad();
+        band?.marke('stopp');
         abbruch.abort(); roboter.stoppe().catch(() => {});
         await lauf(() => false, 700); nimm();
         const rollte = gefahren - vorher, dann = gefahren, wo = R.grad();

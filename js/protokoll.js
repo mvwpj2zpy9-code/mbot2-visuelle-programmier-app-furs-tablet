@@ -59,7 +59,7 @@ export const APP = '__import__("sys").modules["app"]';
 // 17,76613 Grad am Rad, ein Grad am Roboter 115/64,5, und er beschleunigt mit 1000 Grad/s².
 const platine = (befehl, werte) => `mbot2.starter_shield.neurons_request("m_starter_shield","${befehl}",(${werte}),1)`;
 
-const GRAD_PRO_CM = 17.76613;
+export const GRAD_PRO_CM = 17.76613;
 export function strecke(art, wieweit, tempo) { // art: straight | turn, tempo über 0
   const grad = wieweit * (art === 'straight' ? GRAD_PRO_CM : 115 / 64.5), v = tempo * 6;
   const kurz = Math.abs(grad) <= (v * v) / 1000; // Zu kurz für volles Tempo

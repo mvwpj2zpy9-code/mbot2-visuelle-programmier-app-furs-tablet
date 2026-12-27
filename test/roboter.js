@@ -26,6 +26,10 @@ export function falscherRoboter(art) {
   };
   const trenne = () => { if (verbunden) { verbunden = false; geraet.dispatchEvent(new Event('gattserverdisconnected')); } };
   R.trenne = trenne;
+  // Aus und wieder an. Der Browser wartet auf einen Roboter, der aus ist, ohne Ende.
+  let wartet = null;
+  R.schalteAus = () => { R.stromlos = true; R.rollt = R.fahrt = null; trenne(); };
+  R.schalteAn = () => { R.stromlos = false; wartet?.ok(); wartet = null; };
   const neustart = () => {
     R.neustarts++;
     if (datei) { R.dateien.main = new TextDecoder().decode(Uint8Array.from(datei.daten)); datei = null; }
@@ -84,6 +88,9 @@ export function falscherRoboter(art) {
       // Rollt er mit einem Tempo, bleibt er ansprechbar. Nach der Zeit steht er von selbst.
       const vorne = () => (typeof R.cm === 'function' ? R.cm() : R.cm) ?? 300;
       if (code === 'mbot2._get_use_cail_para()') { antwort(art === 'geeicht' ? 1 : 0); return; }
+      // Messfahrt: Er zählt die Fragen mit.
+      if (code === 'setattr(mbot2,"zz",0)') { R.zz = 0; antwort('None'); return; }
+      if (code.startsWith('(setattr(mbot2,"zz",mbot2.zz+1),mbot2.zz')) { spaeter(++R.zz); return; }
       if (code.startsWith('hasattr(mbot2,"los")')) { antwort(R.unterName ? 'True' : 'False'); return; }
       if (code.startsWith('hasattr(')) { antwort(art === 'dumm' ? 'False' : 'True'); return; }
       if (art === 'taub' && R.rollt && performance.now() - R.rollt.los < R.rollt.ms) return;
@@ -231,10 +238,20 @@ export function falscherRoboter(art) {
   const schreibe = async (v) => {
     if (!verbunden) throw new Error('GATT weg');
     R.groesstes = Math.max(R.groesstes, v.length);
+    if (R.paketWeg?.()) return;
     puffer.push(...v);
-    while (puffer.length >= 4 && puffer.length >= (puffer[2] | puffer[3] << 8) + 6) {
-      const n = puffer[2] | puffer[3] << 8, r = puffer.splice(0, n + 6), inhalt = r.slice(4, 4 + n);
-      if (r[0] !== 0xf3 || r[4 + n] !== summe(inhalt)) { R.falsch = 'Rahmen'; return; }
+    // Fehlt ein Paket, passt nichts mehr zusammen. Wie der echte dann wieder hineinfindet, ist noch nicht gemessen.
+    // R.halb: Er „sucht“ den nächsten Anfang oder „wirft“ alles weg, was bis dahin kam. Ohne R.halb darf es nicht passieren.
+    while (puffer.length >= 4) {
+      const n = puffer[2] | puffer[3] << 8;
+      if (R.halb && (puffer[0] !== 0xf3 || puffer[1] !== ((0xf3 + puffer[2] + puffer[3]) & 255))) { puffer.shift(); continue; }
+      if (puffer.length < n + 6) return;
+      const r = puffer.splice(0, n + 6), inhalt = r.slice(4, 4 + n);
+      if (r[0] !== 0xf3 || r[4 + n] !== summe(inhalt)) {
+        if (!R.halb) { R.falsch = 'Rahmen'; return; }
+        puffer = R.halb === 'sucht' ? [...r.slice(1), ...puffer] : [];
+        continue;
+      }
       setTimeout(() => rahmen(inhalt), 5);
     }
   };
@@ -245,11 +262,12 @@ export function falscherRoboter(art) {
   geraet.gatt = {
     async connect() {
       if (art === 'weg') throw new Error('nicht da');
+      if (R.stromlos) await new Promise((ok, nein) => { wartet = { ok, nein }; });
       if (verbunden) throw new Error('schon verbunden');
       verbunden = true; puffer = []; R.verbindungen++;
       return { getPrimaryService: async () => ({ getCharacteristic: async (id) => kanaele[id.slice(4, 8)] }) };
     },
-    disconnect: trenne,
+    disconnect() { wartet?.nein(new Error('abgebrochen')); wartet = null; trenne(); },
   };
   if (art === 'keins') { Object.defineProperty(navigator, 'bluetooth', { value: undefined, configurable: true }); return; }
   Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async () => {

@@ -361,8 +361,11 @@ input:focus { border-color: var(--tinte); outline: none; }
 #messfahrt-fehlt { color: var(--rot); font-weight: 600; }
 #messfahrt-weiter { background: var(--ampel); }
 #messfahrt-stopp { background: var(--rot); color: #fff; }
-.knoepfe { display: flex; gap: 10px; }
-.knoepfe button { flex: 1; min-height: 56px; }
+#messfahrt-ende .sichern { background: var(--ampel); }
+.mitschnitte { margin-top: 14px; }
+.mitschnitte button { margin: 0 6px 6px 0; }
+.knoepfe { display: flex; flex-wrap: wrap; gap: 10px; }
+.knoepfe button { flex: 1 1 max-content; min-height: 56px; }
 #hilfe ol { padding-left: 1.3em; }
 #hilfe li { padding: 5px 0; }
 #hilfe-zu { background: var(--ampel); }

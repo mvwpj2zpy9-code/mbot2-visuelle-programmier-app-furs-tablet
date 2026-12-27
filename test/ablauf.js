@@ -2,10 +2,12 @@
 // Bluetooth. Er ist streng: falsche Prüfsumme, falsche Blockgröße oder zu langer Befehl,
 // keine Antwort.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { baue } from '../werkzeug/seite.js';
 import { falscherRoboter } from './roboter.js';
 import { starte } from './server.js';
@@ -1544,8 +1546,14 @@ pruefe('Aufgaben mit Roboter: Er fährt in echt, und am Bildschirm sammelt er di
   await s.ende();
 });
 
-pruefe('Messfahrt für Eltern: Anleitung Schritt für Schritt, Stopp hält ihn an, die Messwerte lassen sich kopieren', async () => {
+pruefe('Messfahrt für Eltern: Schritt für Schritt, Stopp hält ihn an, überspringen, und nach dem Neuladen geht es weiter', async () => {
   const s = await verbundenMit('gut', strecke('vor', 20));
+  const starteMessfahrt = async () => {
+    await s.tap('#zustand');
+    await s.locator('#karte details', { hasText: 'Messfahrt' }).locator('summary').tap();
+    await s.tap('#messen');
+  };
+  const schritt = (n) => s.waitForFunction(([n]) => document.getElementById('messfahrt-titel').textContent === `Messfahrt, Schritt ${n} von 12` && !document.getElementById('messfahrt-weiter').hidden, [n], { timeout: 20000 });
   await s.evaluate(() => {
     R.cm = () => Math.max(3, 40 - R.weit());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.KOPIERT = text; } } });
@@ -1555,7 +1563,7 @@ pruefe('Messfahrt für Eltern: Anleitung Schritt für Schritt, Stopp hält ihn a
   assert.equal(await s.isVisible('#messwerte'), false, 'noch keine da');
   await s.bild('64-messfahrt-karte');
   await s.tap('#messen');
-  assert.match(await s.textContent('#messfahrt-titel'), /Schritt 1 von 6/);
+  await schritt(1);
   await s.bild('65-messfahrt-schritt');
   await s.tap('#messfahrt-weiter');
   // Er steht zu nah: Das sagt sie und fährt nicht.
@@ -1569,22 +1577,37 @@ pruefe('Messfahrt für Eltern: Anleitung Schritt für Schritt, Stopp hält ihn a
   await s.bild('67-messfahrt-misst');
   assert.equal(await s.isVisible('#messfahrt-zu'), false);
   await s.tap('#messfahrt-stopp');
-  await s.waitForSelector('#messfahrt-kopieren:not([hidden])');
+  // Derselbe Schritt kommt noch einmal.
+  await schritt(1);
+  assert.match(await s.textContent('#messfahrt-fehlt'), /^Angehalten/);
   await s.waitForTimeout(700);
   const weit = await s.evaluate(() => R.weit());
   await s.waitForTimeout(700);
   assert.equal(await s.evaluate(() => R.weit()), weit, 'er steht');
-  await s.tap('#messfahrt-kopieren');
-  await s.waitForFunction(() => window.KOPIERT);
-  const text = await s.evaluate(() => KOPIERT);
-  assert.match(text, /^Messfahrt, App-Stand .*Firmware 44/);
-  assert.match(text, /# fährt 60, Tempo 80[^]*Angehalten$/);
+  // Wechselt jemand die App, hält er genauso an.
+  await s.evaluate(() => { const von = R.weit(); R.cm = () => Math.max(3, 100 - R.weit() + von); });
+  await s.tap('#messfahrt-weiter');
+  await s.waitForFunction(([von]) => R.weit() > von + 5, [weit], { timeout: 20000 });
+  await s.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; });
+  await schritt(1);
+  assert.match(await s.textContent('#messfahrt-fehlt'), /^Angehalten/);
+  for (let n = 1; n <= 10; n++) { await s.tap('#messfahrt-ueber'); await schritt(n + 1); }
+  assert.equal(await s.isVisible('#messfahrt-fehlt'), false);
+  await s.tap('#messfahrt-weiter');
+  await schritt(12);
+  await s.tap('#messfahrt-zu');
+  // Die Ergebnisse, und darunter lässt sich der Mitschnitt sichern
+  await s.waitForSelector('#messfahrt-ende:not([hidden])');
+  assert.match(await s.textContent('#messfahrt pre'), /^Messfahrt, App-Stand .*Firmware 44.*Akku 87 %\nschräg: \d+ Messungen, 0 ohne Antwort$/);
+  assert.match(await s.textContent('#messfahrt .sichern'), /^\d Mitschnitte sichern$/);
   await s.bild('68-messwerte');
+  await s.tap('#messfahrt .text-kopieren');
+  await s.waitForFunction(() => /schräg/.test(window.KOPIERT));
   await s.tap('#messfahrt-zu');
   // Später noch einmal ansehen, und das Protokoll geht genauso. Danach fährt ein Programm wie immer.
   await s.tap('#zustand');
   await s.tap('#messwerte');
-  assert.match(await s.textContent('#messfahrt pre'), /Angehalten$/);
+  assert.match(await s.textContent('#messfahrt pre'), /schräg/);
   await s.tap('#messfahrt-zu');
   await s.tap('#zustand');
   if (!await s.isVisible('#karte pre')) await s.locator('#karte details', { hasText: 'Protokoll' }).locator('summary').tap();
@@ -1594,6 +1617,65 @@ pruefe('Messfahrt für Eltern: Anleitung Schritt für Schritt, Stopp hält ihn a
   await s.tap('#los');
   await s.meldung('^Fertig gefahren', 10000);
   assert.equal(await s.evaluate(() => R.ohneEnde), undefined);
+  // Nach dem Neuladen kommt der Schritt, der schon da ist, nicht noch einmal.
+  await s.reload();
+  await s.waitForSelector('.blocklyDraggable');
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await starteMessfahrt();
+  for (let n = 1; n <= 9; n++) { await schritt(n); await s.tap('#messfahrt-ueber'); }
+  await schritt(10);
+  await s.tap('#messfahrt-ueber');
+  await schritt(12);
+  await s.tap('#messfahrt-zu');
+  await s.waitForFunction(() => !document.getElementById('messfahrt').open);
+  await s.ende();
+});
+
+pruefe('Mitschnitt: Jede echte Fahrt liegt bereit, übersteht das Neuladen, und nachgespielt schickt die App dasselbe', async () => {
+  const s = await app(), dabei = '#programme .mitschnitte';
+  await mitBloecken(s, bisZurWand(20), { type: 'warte', fields: { SEKUNDEN: 1 } }, strecke('zurueck', 20));
+  await s.tap('#oeffnen');
+  assert.equal(await s.isVisible(dabei), false, 'Ohne Fahrt gibt es nichts zu sichern.');
+  await s.locator('#programme').evaluate((e) => e.close());
+  await s.tap('#verbinden');
+  await s.meldung('^Verbunden');
+  await s.evaluate(() => { R.cm = () => Math.max(3, 90 - R.weit()); });
+  await s.tap('#los');
+  await s.meldung('^Fertig gefahren');
+  await s.tap('#los');
+  await s.waitForFunction(() => R.weit() > 60, null, { timeout: 15000 }).catch(() => {});
+  if (await s.isVisible('#stopp')) await s.tap('#stopp');
+  await s.waitForTimeout(1800);
+  await s.reload();
+  await s.waitForSelector('.blocklyDraggable');
+  await s.tap('#oeffnen');
+  await s.waitForSelector(`${dabei}:not([hidden])`);
+  await s.locator(`${dabei} summary`).tap();
+  assert.equal(await s.textContent(`${dabei} .sichern`), '3 Mitschnitte sichern'); // verbinden und zwei Fahrten
+  await s.bild('76-mitschnitte');
+  await s.evaluate(() => { navigator.canShare = undefined; });
+  const [geladen] = await Promise.all([s.waitForEvent('download'), s.locator(`${dabei} .sichern`).tap()]);
+  assert.match(geladen.suggestedFilename(), /^mitschnitt-\d{4}-\d\d-\d\d-\d{4}\.txt$/);
+  assert.equal(await s.textContent(`${dabei} .sichern`), 'Noch einmal sichern (3)');
+  await s.bild('77-mitschnitte-gesichert');
+  // Kommt keine Datei an, geht es mit Kopieren.
+  await s.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.KOPIERT = text; } } }));
+  await s.locator(`${dabei} .kopieren`).tap();
+  await s.waitForFunction(() => window.KOPIERT?.startsWith('= {'));
+  const text = await readFile(await geladen.path(), 'utf8');
+  if (BILDER) await writeFile(`${BILDER}/mitschnitt.txt`, text);
+  assert.equal(await s.evaluate(() => KOPIERT), text);
+  assert.ok(!text.includes('Programm 1') && !text.includes('Quadrat'), 'Der Name des Programms geht niemanden etwas an.');
+  const { stdout } = await promisify(execFile)(process.execPath, [new URL('abspielen.js', import.meta.url).pathname, await geladen.path()]).catch((e) => e);
+  assert.equal(stdout.match(/gleich: \d+ Pakete/g)?.length, 2, stdout);
+  // Mit Teilen-Menü wie auf dem iPad
+  await s.evaluate(() => { navigator.canShare = () => true; navigator.share = async ({ files }) => { window.GETEILT = [files[0].name, files[0].type, files[0].size]; }; });
+  await s.locator(`${dabei} .sichern`).tap();
+  await s.waitForFunction(() => window.GETEILT);
+  assert.match((await s.evaluate(() => GETEILT)).join(' '), /^mitschnitt-.*\.txt text\/plain \d{4,}$/);
+  assert.match(await s.textContent(`${dabei} p`), /^Gesichert/);
+  assert.equal(await s.isVisible(`${dabei} .kopieren`), false);
   await s.ende();
 });
 

@@ -4,6 +4,7 @@ import { richteEin, lade, speichere, hebeHervor, zeigeRunden, sperre, BEISPIEL, 
 import { programmAus, kurzfassung, tutWas, hatPiepser, kommtVor, ZEICHEN, ZIEL, HANDWEIT, EINZELN, LAUSCHEN } from './programm.js';
 import { fahreProgramm, Gestoppt, schlafe } from './fahrt.js';
 import { Messung, SCHRITTE } from './messfahrt.js';
+import { Mitschnitte } from './mitschnitt.js';
 import { weckePiepser, stillePiepser } from './piep.js';
 import { Platz } from './platz.js';
 import { Roboter } from './roboter.js';
@@ -29,9 +30,15 @@ const STAND = new URL(import.meta.url).searchParams.get('v') ?? 'ohne Nummer'; /
 const protokoll = [];
 // Nur wenn sonst nichts los ist
 const vormachen = new Vormachen(flaeche, () => !abbruch && !document.querySelector('dialog[open]'));
-const roboter = new Roboter({ beiZustand: zeigeZustand, protokolliere: notiere });
+const mitschnitte = new Mitschnitte({ beiAenderung: zeigeMitschnitte });
+const roboter = new Roboter({
+  beiZustand(z) { mitschnitte.marke(`zustand ${z}`); zeigeZustand(); },
+  protokolliere: notiere,
+  beiPaket: (wohin, bytes) => mitschnitte.paket(wohin, bytes),
+});
 
 function notiere(zeile) {
+  mitschnitte.notiz(zeile);
   protokoll.push(`${new Date().toLocaleTimeString('de-DE')} ${zeile}`);
   protokoll.splice(0, protokoll.length - 60);
 }
@@ -249,6 +256,8 @@ async function starte(echt) {
   };
   melde(wo, { still: true });
   const { signal } = abbruch;
+  if (echt) schneideMit({ art: 'programm', programm });
+  let wie = 'fertig';
   try {
     await echt?.bereite(programm, () => melde('Der Roboter übt noch kurz …', { bleibt: true }));
     melde(wo, { still: true });
@@ -284,6 +293,7 @@ async function starte(echt) {
     else melde('Fertig! Zum echten Fahren tippst du oben auf „Roboter verbinden“.');
   } catch (fehler) {
     angehalten = true;
+    wie = fehler.grund ?? fehler.name;
     if (fehler instanceof Gestoppt || fehler.grund === 'gestoppt') {
       if (geschafft) feiere(); else melde('Angehalten.');
     } else {
@@ -296,6 +306,7 @@ async function starte(echt) {
     }
   } finally {
     abbruch = null;
+    if (echt) mitschnitte.beende(wie);
     stillePiepser();
     hebeHervor(flaeche);
     zeigeRunden(flaeche);
@@ -318,6 +329,7 @@ function feiere() {
 }
 
 function stoppe() {
+  mitschnitte.marke('stopp');
   abbruch?.abort();
   roboter.stoppe().catch(() => {});
 }
@@ -325,11 +337,14 @@ function stoppe() {
 // --- Verbinden -------------------------------------------------------------
 
 async function verbinde() {
+  schneideMit({ art: 'verbinden' });
   try {
     await roboter.verbinde();
     melde('Verbunden! Stell den Roboter auf den Boden. „Roboter los!“ fährt in echt.');
     await leseAkku();
+    mitschnitte.beende('fertig');
   } catch (fehler) {
+    mitschnitte.beende(fehler.grund);
     if (fehler.grund === 'abgebrochen') melde('Kein Roboter ausgewählt.');
     else { notiere(`Verbinden geht nicht: ${fehler.grund}`); melde('Verbinden hat nicht geklappt.', { fehler: true }); hilf(fehler.grund); }
   }
@@ -470,17 +485,12 @@ function zeigeSicherung(text) {
 }
 
 // Das iPad fragt beim Teilen, wohin die Datei soll. Wo es das nicht gibt, wird sie geladen.
-async function sichere() {
-  const name = `roboter-fahrschule-${new Date().toLocaleDateString('sv-SE')}.json`;
-  const datei = new File([speicher.sicherung()], name, { type: 'application/json' });
+// Gibt zurück, wie es ausging: geteilt | abgebrochen | geladen
+async function gibHinaus(text, name, type) {
+  const datei = new File([text], name, { type });
   if (navigator.canShare?.({ files: [datei] })) {
-    try {
-      await navigator.share({ files: [datei] });
-      speicher.merkeSicherung();
-      zeigeSicherung();
-      return;
-    } catch (fehler) {
-      if (fehler.name === 'AbortError') { zeigeSicherung('Nicht gesichert: Du hast abgebrochen.'); return; }
+    try { await navigator.share({ files: [datei] }); return 'geteilt'; } catch (fehler) {
+      if (fehler.name === 'AbortError') return 'abgebrochen';
     }
   }
   const link = document.createElement('a');
@@ -488,8 +498,14 @@ async function sichere() {
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-  speicher.merkeSicherung();
-  zeigeSicherung(`Schau nach, ob „${name}“ bei den Downloads liegt.`);
+  return 'geladen';
+}
+
+async function sichere() {
+  const name = `roboter-fahrschule-${new Date().toLocaleDateString('sv-SE')}.json`;
+  const wie = await gibHinaus(speicher.sicherung(), name, 'application/json');
+  if (wie !== 'abgebrochen') speicher.merkeSicherung();
+  zeigeSicherung({ abgebrochen: 'Nicht gesichert: Du hast abgebrochen.', geladen: `Schau nach, ob „${name}“ bei den Downloads liegt.` }[wie]);
 }
 
 async function stelleWiederHer(datei) {
@@ -507,71 +523,114 @@ async function stelleWiederHer(datei) {
   }
 }
 
+// --- Mitschnitte für Eltern -------------------------------------------------
+
+// Bei jeder Fahrt mit dem echten Roboter läuft ein Mitschnitt mit, siehe mitschnitt.js.
+function schneideMit(was) {
+  mitschnitte.beginne({ ...was, app: STAND, firmware: roboter.firmware, akku: roboter.akkuStand, roboter: roboter.stand() });
+}
+
+let gesichert = ''; // was zuletzt in der Datei stand, falls es nur mit Kopieren geht
+
+// Die Knöpfe gibt es erst, wenn es etwas zu sichern gibt.
+function zeigeMitschnitte(text = '') {
+  const neue = mitschnitte.neue.length, alle = mitschnitte.alle.length;
+  for (const teil of document.querySelectorAll('.mitschnitte')) {
+    teil.hidden = !alle;
+    teil.querySelector('.sichern').textContent = !neue ? `Noch einmal sichern (${alle})` : neue === 1 ? 'Mitschnitt sichern' : `${neue} Mitschnitte sichern`;
+    teil.querySelector('p').textContent = text || 'Der Mitschnitt zeigt, was App und Roboter sich bei jeder Fahrt gesagt haben. Er bleibt auf diesem Gerät, bis du ihn sicherst.';
+    teil.querySelector('.kopieren').hidden = !gesichert;
+  }
+}
+
+async function sichereMitschnitte() {
+  const liste = mitschnitte.auswahl(), text = liste.map((m) => m.text).join('');
+  const name = `mitschnitt-${new Date().toLocaleString('sv-SE').slice(0, 16).replace(' ', '-').replace(':', '')}.txt`;
+  const wie = await gibHinaus(text, name, 'text/plain');
+  if (wie === 'abgebrochen') { zeigeMitschnitte('Nicht gesichert: Du hast abgebrochen.'); return; }
+  gesichert = wie === 'geladen' ? text : '';
+  mitschnitte.merkeGesichert(liste);
+  zeigeMitschnitte(wie === 'geteilt' ? 'Gesichert.' : `Schau nach, ob „${name}“ bei den Downloads liegt. Wenn nicht: Tipp auf „Mitschnitte kopieren“ und füge den Text in eine leere Notiz ein.`);
+}
+
 // --- Messfahrt für Eltern --------------------------------------------------
 
-let messwerte = '', messung = null;
+let ergebnisse = '', messung = null; // messung: { abbruch, tipp, misst }
 
-// Das Neueste aus dem Kasten darüber in die Zwischenablage. Darf die App das nicht, markiert sie den Text.
-async function kopiere(knopf) {
-  const kasten = knopf.closest('details, dialog').querySelector('pre');
+// Kopiert text oder sonst, was im Kasten darüber steht. Darf die App das nicht, markiert sie es.
+async function kopiere(knopf, text) {
+  const kasten = text ? element('textarea', text) : knopf.closest('details, dialog').querySelector('pre');
+  knopf.dataset.name ??= knopf.textContent;
   let ging = true;
   try { await navigator.clipboard.writeText(kasten.textContent); } catch {
-    getSelection().selectAllChildren(kasten);
+    if (text) { knopf.before(kasten); kasten.select(); } else getSelection().selectAllChildren(kasten);
     ging = document.execCommand('copy');
+    if (text && ging) kasten.remove();
   }
   knopf.textContent = ging ? 'Kopiert' : 'Text ist markiert';
-  setTimeout(() => { knopf.textContent = 'Kopieren'; }, 2500);
+  setTimeout(() => { knopf.textContent = knopf.dataset.name; }, 2500);
 }
 
 function zeigeMessfahrt({ titel, text, fehlt = '', misst = false, fertig = false }) {
   $('messfahrt').classList.toggle('misst', misst);
+  $('messfahrt').classList.toggle('fertig', fertig);
   $('messfahrt-titel').textContent = titel;
   $('messfahrt-text').textContent = text;
   $('messfahrt-fehlt').textContent = fehlt;
   $('messfahrt-fehlt').hidden = !fehlt;
-  $('messfahrt-weiter').hidden = misst || fertig;
+  $('messfahrt-weiter').hidden = $('messfahrt-ueber').hidden = misst || fertig;
   $('messfahrt-stopp').hidden = !misst;
   $('messfahrt-zu').hidden = misst;
   $('messfahrt-zu').textContent = fertig ? 'Schließen' : 'Beenden';
-  $('messfahrt-kopieren').hidden = !fertig;
-  const kasten = $('messfahrt').querySelector('pre');
-  kasten.hidden = !fertig;
-  kasten.textContent = messwerte;
+  $('messfahrt-ende').hidden = !fertig;
+  $('messfahrt').querySelector('pre').textContent = ergebnisse;
 }
 
-const zeigeMesswerte = () => zeigeMessfahrt({ titel: 'Messwerte', text: 'Tipp auf „Kopieren“ und füge sie dort ein, wo du sie hinschicken willst.', fertig: true });
+function zeigeErgebnisse() {
+  zeigeMessfahrt({ titel: 'Messfahrt: Ergebnisse', text: 'Alle Messwerte stecken in den Mitschnitten. Sichere sie und schick die Datei weiter.', fertig: true });
+}
+
+// Was schon gemessen, aber noch nicht gesichert ist, kommt nicht noch einmal dran, auch nicht nach dem Neuladen.
+function offeneSchritte() {
+  const da = new Set(mitschnitte.neue.filter((m) => m.text.includes('!ende geschafft')).map((m) => m.schritt));
+  const offen = SCHRITTE.filter((s) => !da.has(s.name));
+  return offen.length ? offen : [...SCHRITTE];
+}
 
 async function messfahrt() {
   $('karte').close();
   $('messfahrt').showModal();
-  const abbruch = new AbortController(), m = new Messung(roboter, abbruch.signal);
-  // Wartet auf „Weiter“ oder „Beenden“.
-  const weiter = () => new Promise((ok) => { messung = { abbruch, weiter: ok }; });
-  try {
-    let fehlt = '';
-    for (let i = 0; i < SCHRITTE.length;) {
-      const { text, dabei, tue } = SCHRITTE[i], titel = `Messfahrt, Schritt ${i + 1} von ${SCHRITTE.length}`;
-      zeigeMessfahrt({ titel, text, fehlt });
-      if (!await weiter()) break;
-      zeigeMessfahrt({ titel, text: dabei, misst: true });
-      if (!i && !fehlt && !await m.bereit()) break;
-      const satz = await tue(m);
-      fehlt = typeof satz === 'string' ? satz : '';
-      if (!fehlt) i++;
+  const m = new Messung(roboter, { notiere: (zeile) => mitschnitte.notiz(zeile), sage: (text) => { $('messfahrt-text').textContent = text; } });
+  let fehlt = '';
+  for (const offen = offeneSchritte(); offen.length;) {
+    const [schritt] = offen, titel = `Messfahrt, Schritt ${SCHRITTE.indexOf(schritt) + 1} von ${SCHRITTE.length}`;
+    zeigeMessfahrt({ titel, text: schritt.text, fehlt });
+    messung = { abbruch: new AbortController() };
+    const tipp = await new Promise((ok) => { messung.tipp = ok; });
+    if (tipp === 'zu') break;
+    fehlt = '';
+    if (tipp === 'weiter') {
+      zeigeMessfahrt({ titel, text: schritt.dabei, misst: true });
+      messung.misst = true;
+      schneideMit({ art: 'messfahrt', schritt: schritt.name });
+      fehlt = await m.mache(schritt, messung.abbruch.signal);
+      mitschnitte.beende(fehlt ? 'mit Einwand' : 'geschafft');
+      mitschnitte.schliesse(); // Jeder Schritt liegt gleich auf dem Gerät.
     }
-  } catch (fehler) {
-    m.zeilen.push(fehler.grund === 'gestoppt' ? 'Angehalten' : `Abgebrochen: ${fehler.grund ?? fehler.message}`);
+    if (!fehlt) offen.shift();
   }
   messung = null;
-  await roboter.stoppe().catch(() => {});
-  if (!m.zeilen.length) { $('messfahrt').close(); return; }
-  messwerte = [`Messfahrt, App-Stand ${STAND}, Firmware ${roboter.firmware ?? 'unbekannt'}`, ...m.zeilen].join('\n');
+  if (roboter.verbunden) await roboter.stoppe().catch(() => {});
+  if (!m.ergebnisse.length) { $('messfahrt').close(); return; }
+  ergebnisse = [`Messfahrt, App-Stand ${STAND}, Firmware ${roboter.firmware ?? 'unbekannt'}, Akku ${roboter.akkuStand ?? '?'} %`, ...m.ergebnisse].join('\n');
   $('messwerte').hidden = false;
-  zeigeMesswerte();
+  zeigeErgebnisse();
 }
 
 function haltMessfahrt() {
-  messung?.abbruch.abort();
+  if (!messung?.misst) return;
+  mitschnitte.marke('stopp');
+  messung.abbruch.abort();
   roboter.stoppe().catch(() => {});
 }
 
@@ -644,9 +703,14 @@ for (const id of ['karte', 'programmkarte', 'neukarte']) $(id).addEventListener(
 $('trennen').addEventListener('click', trenne);
 for (const knopf of document.querySelectorAll('.text-kopieren')) knopf.addEventListener('click', () => kopiere(knopf));
 $('messen').addEventListener('click', messfahrt);
-$('messwerte').addEventListener('click', () => { $('karte').close(); zeigeMesswerte(); $('messfahrt').showModal(); });
-$('messfahrt-weiter').addEventListener('click', () => messung?.weiter(true));
-$('messfahrt-zu').addEventListener('click', () => { if (messung) messung.weiter(false); else $('messfahrt').close(); });
+for (const teil of document.querySelectorAll('.mitschnitte')) {
+  teil.querySelector('.sichern').addEventListener('click', sichereMitschnitte);
+  teil.querySelector('.kopieren').addEventListener('click', (e) => kopiere(e.target, gesichert));
+}
+$('messwerte').addEventListener('click', () => { $('karte').close(); zeigeErgebnisse(); $('messfahrt').showModal(); });
+$('messfahrt-weiter').addEventListener('click', () => messung?.tipp('weiter'));
+$('messfahrt-ueber').addEventListener('click', () => messung?.tipp('ueber'));
+$('messfahrt-zu').addEventListener('click', () => { if (messung) messung.tipp('zu'); else $('messfahrt').close(); });
 $('messfahrt-stopp').addEventListener('pointerdown', haltMessfahrt);
 $('messfahrt-stopp').addEventListener('click', haltMessfahrt);
 $('messfahrt').addEventListener('cancel', (e) => { e.preventDefault(); $('messfahrt-zu').click(); });
@@ -703,8 +767,13 @@ function gebaut() {
 }
 
 // Ist die App nicht mehr zu sehen, soll auch der Roboter nicht weiterfahren.
-document.addEventListener('visibilitychange', () => { if (document.hidden && abbruch) stoppe(); });
-addEventListener('pagehide', () => { if (abbruch) stoppe(); });
+function gehtWeg() {
+  if (abbruch) stoppe();
+  haltMessfahrt();
+  mitschnitte.zwischenstand();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) gehtWeg(); });
+addEventListener('pagehide', gehtWeg);
 
 // Bittet den Browser, die Programme nicht von selbst wegzuräumen.
 navigator.storage?.persist?.().catch(() => {});

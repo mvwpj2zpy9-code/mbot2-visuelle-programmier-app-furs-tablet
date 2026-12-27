@@ -71,12 +71,17 @@
     <summary>Für Eltern: technisches Protokoll</summary>
     <pre></pre>
     <button type="button" class="text-kopieren">Kopieren</button>
+    <div class="mitschnitte" hidden>
+      <button type="button" class="sichern"></button>
+      <button type="button" class="kopieren leise" hidden>Mitschnitte kopieren</button>
+      <p role="status"></p>
+    </div>
   </details>
   <details>
     <summary>Für Eltern: Messfahrt</summary>
-    <p>Der Roboter fährt, misst und wird hochgehoben. Das dauert etwa drei Minuten. Mit den Messwerten lässt sich die App genauer auf euren Roboter abstimmen.</p>
+    <p>Der Roboter fährt, misst und wird hochgehoben, in zwölf Schritten und etwa zehn Minuten. Mit den Messwerten lässt sich die App genauer auf euren Roboter abstimmen.</p>
     <button id="messen" type="button">Messfahrt starten</button>
-    <button id="messwerte" type="button" class="leise" hidden>Messwerte ansehen</button>
+    <button id="messwerte" type="button" class="leise" hidden>Ergebnisse ansehen</button>
   </details>
 </dialog>
 
@@ -84,11 +89,19 @@
   <h2 id="messfahrt-titel">Messfahrt</h2>
   <p id="messfahrt-fehlt" role="alert" hidden></p>
   <p id="messfahrt-text"></p>
-  <pre hidden></pre>
+  <div id="messfahrt-ende" hidden>
+    <pre></pre>
+    <button type="button" class="text-kopieren leise">Ergebnisse kopieren</button>
+    <div class="mitschnitte" hidden>
+      <button type="button" class="sichern"></button>
+      <button type="button" class="kopieren leise" hidden>Mitschnitte kopieren</button>
+      <p role="status"></p>
+    </div>
+  </div>
   <div class="knoepfe">
     <button id="messfahrt-weiter" type="button">Weiter</button>
     <button id="messfahrt-stopp" type="button" hidden>Stopp</button>
-    <button id="messfahrt-kopieren" type="button" class="text-kopieren" hidden>Kopieren</button>
+    <button id="messfahrt-ueber" type="button" class="leise">Überspringen</button>
     <button id="messfahrt-zu" type="button" class="leise">Beenden</button>
   </div>
 </dialog>
@@ -135,6 +148,12 @@
     <button id="wiederherstellen" type="button" class="leise">Aus Datei holen</button>
     <input id="sicherungsdatei" type="file" accept=".json,application/json" hidden>
   </details>
+  <details class="mitschnitte" hidden>
+    <summary>Für Eltern: Mitschnitte sichern</summary>
+    <p role="status"></p>
+    <button type="button" class="sichern"></button>
+    <button type="button" class="kopieren leise" hidden>Mitschnitte kopieren</button>
+  </details>
 </dialog>
 
 <dialog id="frueher" aria-labelledby="frueher-titel">
@@ -153,6 +172,11 @@
     <summary>Für Eltern: technisches Protokoll</summary>
     <pre></pre>
     <button type="button" class="text-kopieren">Kopieren</button>
+    <div class="mitschnitte" hidden>
+      <button type="button" class="sichern"></button>
+      <button type="button" class="kopieren leise" hidden>Mitschnitte kopieren</button>
+      <p role="status"></p>
+    </div>
   </details>
   <button id="hilfe-zu" type="button">Verstanden</button>
 </dialog>

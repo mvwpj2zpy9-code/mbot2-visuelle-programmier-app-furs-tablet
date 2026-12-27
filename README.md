@@ -120,9 +120,27 @@ Hand und Joystick müssen dabei neu kommen: Wer sie vom letzten Mal noch hält, 
 
 Hört der Roboter zu schlecht oder zu gut, ändert man `LAUT` in `js/programm.js`.
 
+## Mitschnitte für Eltern
+
+Bei jeder Fahrt mit dem echten Roboter schreibt die App mit: jedes Bluetooth-Paket hin und zurück mit seiner Zeit, das Programm ohne seinen Namen, den App-Stand, die Firmware und den Akku. Das kostet kaum Zeit, etwa eine Millionstelsekunde je Paket. Der Mitschnitt bleibt auf dem iPad, geschickt wird nichts.
+
+**Mitschnitte sichern** legt alles Neue zusammen in eine Textdatei. Den Knopf gibt es, sobald etwas da ist: unter „Verbunden“ im technischen Protokoll, im Ordner oben links unter **Für Eltern: Mitschnitte sichern** und am Ende der Messfahrt. Kommt keine Datei an, geht es danach mit **Mitschnitte kopieren**. Ist der Platz voll (etwa acht Millionen Zeichen, das sind Stunden), gehen zuerst die alten, die schon gesichert sind.
+
+Mit so einer Datei lässt sich die Fahrt später ohne Roboter nachspielen, siehe „Prüfen“. Zu jedem „klappt“ gehört darum ein Mitschnitt.
+
 ## Messfahrt für Eltern
 
-Unter „Verbunden“ steht zugeklappt **Für Eltern: Messfahrt**. In sechs kurzen Schritten steht der Roboter, fährt, wird hochgehoben und drückt kurz gegen eine Wand. Die App schreibt mit, was er dabei misst: Abstand, Räder, Beschleunigung und Drehung. Das dauert etwa drei Minuten, jede Bewegung hat ein festes Ende, und Stopp geht immer. **Kopieren** legt die Zahlen in die Zwischenablage, geschickt wird nichts. Daran wird der nachgebaute Roboter gemessen, und daraus soll kommen, woran die App merkt, dass jemand den Roboter hochhebt.
+Unter „Verbunden“ steht zugeklappt **Für Eltern: Messfahrt**: zwölf Schritte, etwa zehn Minuten. Vor jedem steht, was zu tun ist.
+
+| Schritt | Was die App misst |
+|---|---|
+| fahren, bremsen | Abstand, Räder, Beschleunigung und Drehung beim Fahren, und wie weit er nach einem Halt noch rollt, mit jedem Tempo dreimal |
+| fragen nah und fern | wie lange eine Antwort dauert und wie viele fehlen, aus der Nähe und aus acht Metern. Der Roboter zählt mit, darum ist zu sehen, ob der Befehl oder nur die Antwort verloren ging. |
+| halbes Paket, abreißen, aus und an | wie er sich fängt, wenn unterwegs etwas verloren geht, die Verbindung mitten in der Fahrt abreißt oder er aus war |
+| hochheben im Stand und beim Fahren, stupsen | woran die App merken könnte, dass ihn jemand hochhebt |
+| Nase an der Wand, schräg | was er sieht, wenn er nichts Richtiges sieht |
+
+Jede Bewegung hat ein festes Ende. Vor jeder Fahrt nach vorne sieht er nach, ob die Wand sicher 70 bis 160 cm weg ist, und ohne Messwert fährt er nicht. **Stopp** geht immer, auch wenn jemand die App wechselt. Klappt etwas nicht, sagt die App warum, und nur dieser Schritt kommt noch einmal. **Überspringen** lässt einen aus. Was schon gemessen und noch nicht gesichert ist, kommt nach dem Neuladen nicht wieder dran.
 
 ## Programme sichern
 
@@ -149,6 +167,7 @@ Von selbst hebt die App vor der ersten Änderung des Tages eine Kopie auf und ho
 | `js/aufgaben.js` | die Aufgaben: wo Sterne und Mauer liegen, und ihr kleines Bild |
 | `js/vormachen.js` | die Hand, die bei einem leeren Programm das Ziehen vormacht |
 | `js/messfahrt.js` | die Messfahrt für Eltern |
+| `js/mitschnitt.js` | hebt von jeder echten Fahrt alle Bluetooth-Pakete auf |
 | `js/spurbild.js` | kleines Bild der Spur für „Programm öffnen“ |
 | `js/roboter.js`, `js/protokoll.js` | Bluetooth und das Fahren live |
 | `js/piep.js` | Der Piepser bei der Probefahrt |
@@ -174,6 +193,8 @@ Kein Build-Schritt. Wie ein neuer Block entsteht, steht Schritt für Schritt in 
 **Zufallsfahrten:** `node test/zufall.js 20000 1` fährt 20.000 zufällige Programme in etwa einer Minute, ohne Browser und mit vorgespulter Zeit. Zimmer, Tempo, Sensor und Verbindung sind jedes Mal anders und oft schlechter als am echten Roboter: Echos fehlen, Werte bleiben hängen, Antworten gehen verloren, jemand nimmt das Hindernis weg oder drückt Stopp. Gemeldet wird, wenn er gegen die Wand schiebt, viel zu nah oder zu weit weg steht, nach Stopp weiterfährt oder nicht ans Ende kommt. `NR=123 node test/zufall.js` zeigt eine Fahrt mit Protokoll. 3.000 davon gehören zu `npm test`.
 
 **Wie echt ist der nachgebaute Roboter?** `test/echt.js` enthält Protokolle vom echten. Ein Test fährt sie nach und wird rot, wenn der nachgebaute anders fährt oder misst. Neue Protokolle kommen dort dazu.
+
+**Mitschnitte nachspielen:** `node test/abspielen.js DATEI` lässt die App dieselben Programme fahren und gibt ihr dieselben Antworten im selben Abstand wie damals. Jedes Paket, das sie schickt, muss dasselbe sein. Sonst steht da, ab wo es anders ist, was sie damals schickte und was heute. So lässt sich der Code umbauen, ohne dass jemand jedes Mal neu fahren muss. Es schützt nur Umbauten, die am Fahren nichts ändern sollen: Fährt er danach anders, passen auch die alten Antworten nicht mehr. `ZEIGE=1` zeigt alle Fragen und Antworten. Von 3.000 nachgestellten Fahrten mit ungenau gehender Uhr lassen sich 2.990 nachspielen, bei den übrigen fielen zwei Dinge auf dieselbe Millisekunde.
 
 **Kennzahlen:** `npm run metriken` zeigt in etwa sechs Sekunden, ob etwas schlechter wird, verglichen mit `werkzeug/metriken-ausgang.json`. `npm run metriken -- alles` misst dazu die Testabdeckung und baut 100 kleine Fehler ein, um zu sehen, wie viele die schnellen Tests bemerken, das dauert knapp zwei Minuten. Rot wird es nur bei Kreisen oder falscher Richtung zwischen den Dateien und bei einer missglückten Zufallsfahrt mit gutem Sensor. Alles andere ist ein Hinweis zum Hinsehen: Code nur für eine Zahl zu ändern, macht ihn nicht besser. Neue Ausgangswerte schreibt `npm run metriken -- merke`, der Grund gehört in den Commit. Eine neue Datei in `js/` kommt in die Liste `SCHICHTEN`, sonst wird `test/metriken.test.js` rot.
 
@@ -211,7 +232,11 @@ Neues Fahrverhalten kommt zuerst als Versuch dazu, mit einem Schalter auf der Ka
 
 ## Am echten Roboter geprüft
 
-Alles mit Firmware 44.01.011:
+Alles mit Firmware 44.01.011. „Klappt“ heißt, jemand hat es gesehen, und manchmal gibt es dazu ein Protokoll. „Gemessen“ ist es erst mit einem Mitschnitt, der sich nachspielen lässt.
+
+**Gemessen:** noch nichts, die ersten Mitschnitte kommen mit der Messfahrt.
+
+**Klappt:**
 
 - Fahren, Farben erkennen, Klatschen, der Piepser.
 - Bis zur Wand durchfahren und dort halten, dabei messen und piepsen: zehn Messungen, etwa alle 0,1 Sekunden, von 49 bis 10 cm.
@@ -224,7 +249,8 @@ Alles mit Firmware 44.01.011:
 
 ## Noch nicht am echten Roboter geprüft
 
-- **Messfahrt**: Sie lief bisher nur nachgestellt. Die Befehle für Räder, Beschleunigung und Drehung stehen in der Firmware 44.01.011, ein anderes Projekt hat sie an einem mBot2 mit 44.01.013 benutzt.
+- **Messfahrt**: Sie lief bisher nur nachgestellt. Die Befehle für Räder, Beschleunigung und Drehung stehen in der Firmware 44.01.011, ein anderes Projekt hat sie an einem mBot2 mit 44.01.013 benutzt. Wie er sich nach einem halben Paket fängt und wie lange Bluefy auf einen ausgeschalteten Roboter wartet, ist nicht bekannt, genau das misst sie.
+- **Mitschnitte**: ob Bluefy die Datei teilen oder laden kann.
 - **Aufgabe 7** in echt: Da sucht der Roboter eine echte Wand, während der am Bildschirm seine eigene sucht.
 - Ob **Stopp** jede laufende Bewegung sofort abbricht. Vor der Wand hält ihn derselbe Befehl mitten in der Fahrt an, das klappt, und nach Stopp fährt er gleich wieder los.
 - **Flüssig bis zur Farbe**: andere Farben als Rot, „eine Farbe“, und mit Piepser.

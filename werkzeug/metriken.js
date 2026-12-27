@@ -26,7 +26,7 @@ const SCHWER = 25; // SonarSource schlägt höchstens 15 vor, für C 25. Hier gi
 // steht, fällt auf: Neue Dateien hier eintragen, dabei überlegt man sich, wohin sie gehören.
 export const SCHICHTEN = [
   ['protokoll.js', 'programm.js', 'bilder.js'], // reine Rechnung und Tabellen
-  ['roboter.js', 'piep.js', 'aufgaben.js', 'speicher.js'], // Geräte und Speicher
+  ['roboter.js', 'piep.js', 'aufgaben.js', 'speicher.js', 'mitschnitt.js'], // Geräte und Speicher
   ['fahrt.js', 'messfahrt.js', 'teppich.js', 'spurbild.js'], // Abläufe und Zeichnen
   ['platz.js', 'ansicht.js', 'bildfeld.js', 'kachelfeld.js', 'zahlenrad.js', 'kasten.js', 'blockmenue.js', 'vormachen.js'], // Teile der Oberfläche
   ['bloecke.js'],
