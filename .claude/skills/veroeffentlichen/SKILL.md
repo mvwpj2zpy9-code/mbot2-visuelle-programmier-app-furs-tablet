@@ -5,7 +5,7 @@ description: Einen fertigen Stand der Roboter-Fahrschule prüfen, einchecken, on
 
 # Veröffentlichen
 
-Was auf `main` liegt, benutzen Kinder sofort. Darum geht jeder Stand erst über den Zweig `pruefung-github`.
+Was auf `main` liegt, ist die App, die alle benutzen. Darum geht jeder Stand erst über den Zweig `pruefung-github`.
 
 ## 0. Ändert sich, wie der Roboter fährt?
 
@@ -13,6 +13,8 @@ Dann die Zeilen in `js/roboter.js` ansehen, die Räder bewegen: `git diff origin
 
 - Ersetzt der Stand einen Fahrweg, der in der README unter „Am echten Roboter geprüft“ steht? Dann **nicht** auf `main`. Der neue Weg kommt als Versuch dazu, am Anfang ausgeschaltet, der alte bleibt.
 - „Nur nachgestellt geprüft“ im Bericht reicht dafür nicht. Kinder lesen keine Berichte, sie drücken auf Losfahren.
+- Zufallsfahrten mit neuen Nummern: `node test/zufall.js 20000 NUMMER`, am besten vier Teile nebeneinander. Die Reste ansehen (`NR=…`), vor allem die mit Sensor „gut“ oder „echt“.
+- Der Stand vorher muss dieselben Fahrten schlechter bestehen, sonst prüft die Prüfung nichts: `git archive STAND | tar -x -C ordner`, die Dateien `test/zufall.js`, `test/roboter.js` und `test/echt.js` hinein und dort laufen lassen.
 
 ## 1. Hier prüfen
 
@@ -36,7 +38,7 @@ gh api "repos/$R/actions/runs/$LAUF/jobs" --jq '.jobs[] | [.name, .status, .conc
 
 **Nicht auf das Ergebnis des ganzen Laufs schauen.** Auf diesem Zweig ist es immer grün, damit bei einem roten Test keine Mail verschickt wird. Es zählt, dass hinter „rot:“ bei keinem Teil etwas steht. Und erst wieder pushen, wenn der Lauf fertig ist: Ein neuer Push bricht den alten ab, auch das kann eine Mail auslösen.
 
-Weiter nur, wenn „Logik“ und „Bedienung“ mit Chromium und WebKit grün sind. WebKit ist die Technik im iPad und läuft nur dort. „Online stellen“ wird auf diesem Zweig übersprungen.
+Weiter nur, wenn „Logik“ und alle acht Teile von „Bedienung“ (Chromium und WebKit, je vier) grün sind. WebKit ist die Technik im iPad und läuft nur dort. „Online stellen“ wird auf diesem Zweig übersprungen.
 
 ## 3. Online stellen und nachsehen
 
@@ -46,7 +48,7 @@ gh api "repos/$R/deployments?per_page=1" --jq '.[] | [.id,.sha[0:7]] | @tsv'
 gh api "repos/$R/deployments/NUMMER/statuses" --jq '.[0].state'
 ```
 
-Online ist es erst, wenn dort der eigene Stand mit `success` steht. In Settings → Pages steht seit dem 26.12.2026 „GitHub Actions“ als Quelle: `main` geht erst online, wenn dort alles grün ist, also gut fünf Minuten nach dem Push. Erst dann melden, dass es online ist.
+Online ist es erst, wenn dort der eigene Stand mit `success` steht. In Settings → Pages steht seit dem 26.12.2026 „GitHub Actions“ als Quelle: `main` geht erst online, wenn alles grün ist. War genau dieser Commit auf `pruefung-github` schon ganz grün, prüft GitHub ihn auf `main` nicht noch einmal („Schon geprüft?“), dann dauert es etwa eine Minute. Erst danach melden, dass es online ist.
 
 ## 4. Berichten
 

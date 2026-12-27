@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node test/server.js",
     "test": "npm run test:logik && npm run test:app",
-    "test:logik": "node --test test/einheiten.test.js",
+    "test:logik": "node --test test/einheiten.test.js test/zufall.test.js",
     "test:app": "node test/ablauf.js"
   },
   "devDependencies": {

@@ -16,8 +16,35 @@ concurrency:
 # Scheitert auf dem Prüfzweig ein Test, gilt der Lauf trotzdem als bestanden: Sonst schickt GitHub
 # jedes Mal eine Mail. Der Schritt selbst bleibt rot, siehe Skill „veroeffentlichen“. Auf main zählt er.
 jobs:
+  # Denselben Stand nicht zweimal prüfen: War genau dieser Commit auf dem Prüfzweig schon ganz grün, geht
+  # main gleich online. Es zählen die einzelnen Schritte, denn der Lauf dort ist immer „bestanden“.
+  schon:
+    name: Schon geprüft?
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+    outputs:
+      gruen: ${{ steps.sehen.outputs.gruen }}
+    steps:
+      - id: sehen
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gruen=false
+          for lauf in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pruefen.yml/runs?branch=pruefung-github&event=push&status=completed&head_sha=$GITHUB_SHA" --jq '.workflow_runs[].id'); do
+            gruen=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$lauf/jobs?per_page=100" --jq '
+              [.jobs[] | select(.name | test("^(Logik|Bedienung)"))]
+              | length == 9 and all(.[]; .conclusion == "success" and (.steps | length > 0 and all(.[]; .conclusion == "success" or .conclusion == "skipped")))')
+            [ "$gruen" = true ] && break
+          done
+          echo "gruen=$gruen" | tee -a "$GITHUB_OUTPUT"
+
   logik:
     name: Logik
+    needs: schon
+    if: ${{ !cancelled() && needs.schon.outputs.gruen != 'true' }}
     continue-on-error: ${{ github.ref == 'refs/heads/pruefung-github' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -28,7 +55,9 @@ jobs:
       - run: npm run test:logik
 
   bedienung:
-    name: Bedienung (${{ matrix.browser }})
+    name: Bedienung (${{ matrix.browser }}, ${{ matrix.teil }} von 4)
+    needs: schon
+    if: ${{ !cancelled() && needs.schon.outputs.gruen != 'true' }}
     continue-on-error: ${{ github.ref == 'refs/heads/pruefung-github' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -38,8 +67,10 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit] # webkit ist die Technik im iPad
+        teil: [1, 2, 3, 4] # nebeneinander, das geht viermal so schnell. Mit „schon“ oben zusammen ändern.
     env:
       BROWSER: ${{ matrix.browser }}
+      TEIL: ${{ matrix.teil }}/4
       BILDER: bilder
     steps:
       - uses: actions/checkout@v7
@@ -48,14 +79,16 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: bilder-${{ matrix.browser }}
+          name: bilder-${{ matrix.browser }}-${{ matrix.teil }}
           path: bilder
           retention-days: 7
 
   online:
     name: Online stellen
-    needs: [logik, bedienung]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [schon, logik, bedienung]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      && (needs.schon.outputs.gruen == 'true' || needs.logik.result == 'success' && needs.bedienung.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

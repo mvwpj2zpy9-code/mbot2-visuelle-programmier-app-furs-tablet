@@ -50,12 +50,14 @@ Einmal ersetzte eine neue, flüssigere Fahrt die alte, die am echten Roboter vor
 - Ein Messwert, der fehlt (0), hängt oder zu spät kommt, darf nie zu einer Fahrt ohne Ende führen. Dafür gibt es Tests mit totem und mit hängendem Sensor.
 - Ein Sensorwert darf ihn nie weiter schicken, als die Wand am Anfang weg war. Der echte Roboter hielt mit Tempo „schnell“ 20 cm davor, fuhr wieder an und schob dagegen, wahrscheinlich wegen eines falschen Abstands im Stand. Wer im Stand nach vorne misst, nimmt `vorne()`, das rechnet die gefahrene Strecke mit.
 - Eine Erklärung für einen Fehler muss zu allem passen, was am echten Roboter zu sehen war. „Unter 5 cm blind“ klang gut, er hielt aber bei 20 cm.
+- Ändert sich etwas am Fahren oder Messen, viele Zufallsfahrten laufen lassen: `node test/zufall.js 20000 NUMMER`, mit neuen Nummern. Sie dauern etwa eine Minute und finden, woran niemand gedacht hat. Mit gutem oder echtem Sensor darf fast nichts übrig bleiben, jeder Rest wird angesehen (`NR=…`).
+- Der nachgebaute Roboter (`test/roboter.js`) wird an echten Protokollen gemessen (`test/echt.js`). Jedes neue Protokoll vom echten Roboter kommt dort dazu. Passt es nicht, zuerst den nachgebauten berichtigen, dann die App.
 - Eine Fahrt am Sensor mit jedem Tempo prüfen, nicht nur mit „normal“, und gegen `vorMauer()` in `test/ablauf.js`: Dort kommt der Abstand zu spät, er rollt nach, ist nah dran blind und kommt nicht durch die Wand.
 - Vorher im Stand genau das messen, worauf sich die Fahrt verlässt. „Stopp kommt durch“ sagt nichts darüber, ob der Abstand sich in der Schleife ändert.
 
 ## Prüfen und veröffentlichen
 
-- Jeder Push auf `main` geht online, und Kinder benutzen den Stand sofort. Darum vor jedem Push den Skill `veroeffentlichen` befolgen: `npm test`, Bilder ansehen, erst auf `pruefung-github`, dann auf `main`.
+- Jeder Push auf `main` geht online. Kinder benutzen die App noch nicht (Stand 27.12.2026), geprüft wird trotzdem wie für sie: Jeder Fehler am echten Roboter kostet eine ganze Runde. Lieber mehrere Dinge zusammen und gründlich geprüft als oft und wenig. Vor jedem Push den Skill `veroeffentlichen` befolgen: `npm test`, Bilder ansehen, erst auf `pruefung-github`, dann auf `main`.
 - Klappt etwas am echten Roboter nicht, erst nach den Zeilen im Protokoll fragen („Für Eltern: technisches Protokoll“) und dann ändern. Fährt er schlechter als vorher, erst den letzten guten Stand wieder online stellen, dann suchen.
 - Playwright bedient Finger und Roboter nur nachgestellt. Was nicht am echten iPad oder Roboter geprüft ist, so sagen und in der README unter „Noch nicht am echten Roboter geprüft“ führen.
 - Aussagen zur Bedienbarkeit mit seriösen Quellen belegen, nicht nur behaupten.

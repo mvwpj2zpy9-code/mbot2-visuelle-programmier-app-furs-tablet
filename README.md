@@ -145,8 +145,13 @@ Kein Build-Schritt. Wie ein neuer Block entsteht, steht Schritt für Schritt in 
 | `BREMSE=4 …` | Chromium viermal langsamer, so träge wie WebKit auf GitHub |
 | `BILDER=ordner …` | Bildschirmfotos ablegen |
 | `BROWSER=webkit …` | mit der Technik des iPads statt Chromium |
+| `TEIL=2/4 …` | nur das zweite Viertel aller Fälle |
 
-GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pruefen.yml`). Online geht `main` nur, wenn alles grün ist. Dafür muss in **Settings → Pages** als Source **GitHub Actions** stehen.
+**Zufallsfahrten:** `node test/zufall.js 20000 1` fährt 20.000 zufällige Programme in etwa einer Minute, ohne Browser und mit vorgespulter Zeit. Zimmer, Tempo, Sensor und Verbindung sind jedes Mal anders und oft schlechter als am echten Roboter: Echos fehlen, Werte bleiben hängen, Antworten gehen verloren, jemand nimmt das Hindernis weg oder drückt Stopp. Gemeldet wird, wenn er gegen die Wand schiebt, viel zu nah oder zu weit weg steht, nach Stopp weiterfährt oder nicht ans Ende kommt. `NR=123 node test/zufall.js` zeigt eine Fahrt mit Protokoll. 3.000 davon gehören zu `npm test`.
+
+**Wie echt ist der nachgebaute Roboter?** `test/echt.js` enthält Protokolle vom echten. Ein Test fährt sie nach und wird rot, wenn der nachgebaute anders fährt oder misst. Neue Protokolle kommen dort dazu.
+
+GitHub prüft jeden Stand von selbst mit beiden Browsern (`.github/workflows/pruefen.yml`). Online geht `main` nur, wenn alles grün ist, auf `main` selbst oder für genau denselben Commit vorher auf `pruefung-github`. Dafür muss in **Settings → Pages** als Source **GitHub Actions** stehen.
 
 Beim Veröffentlichen hängt `werkzeug/seite.js` den Stand (Datum und Commit) an die Adresse jeder Datei: `js/app.js?v=2026-12-26-abc1234`. Ohne das mischt das iPad nach einer neuen Version bis zu zehn Minuten lang neue Dateien mit gemerkten alten. Genau so brach „Tempo nach Abstand“ beim ersten Versuch wahrscheinlich ab: Die Blöcke waren neu, der Rest noch alt. Die Tests im Browser laufen mit derselben fertigen Seite. Beim Entwickeln braucht es den Schritt nicht.
 
@@ -158,7 +163,7 @@ Oben auf **Verbunden** tippen, dann **Für Eltern: technisches Protokoll**. Das 
 
 Die App misst im Stand und schickt dann ein Stück mit festem Ende. Der Roboter hält also von selbst an, auch wenn die Verbindung abreißt. Bis zur Wand fährt er so am Stück, höchstens 60 cm. Unterwegs fragt die App etwa zehnmal in der Sekunde nach dem Abstand, lässt ihn piepsen und hält ihn früher an, wenn etwas im Weg ist. Das geht an der Warteschlange der Befehle vorbei. Antwortet er unterwegs nicht, fährt er in kleinen Stücken und piept dazwischen.
 
-Mit Tempo „schnell“ hielt der echte Roboter 20 cm vor der Wand, fuhr wieder an und schob dagegen. Ein Protokoll davon gibt es nicht. Nachgestellt passiert genau das, wenn der Sensor im Stand kein Echo bekommt oder ein alter Abstand stehen bleibt. Darum zählt jetzt, was er schon gefahren ist: Die App rechnet mit, wie weit die zuletzt gesehene Wand noch weg sein muss. Näher glaubt sie dem Sensor sofort, weiter weg im selben Block gar nicht. Erst beim nächsten Mal, etwa in „für immer“, zählt „weiter weg“ wieder, wenn drei neue Werte zusammenpassen. Dann hat wohl jemand das Hindernis weggenommen. Ohne Echo bleibt er stehen, auch in „für immer“. Dasselbe hilft unter 5 cm, dort ist der Ultraschall blind. Und ist die Wand näher, als die Fahrt lang ist, hält die App ihn umso früher an, je schneller er ist. Beim Start eines Programms fängt sie von vorn an: Steht er dann schon mit der Nase an der Wand, sieht er sie nicht.
+Mit Tempo „schnell“ hielt der echte Roboter 20 cm vor der Wand, fuhr wieder an und schob dagegen. Ein Protokoll davon gibt es nicht. Nachgestellt passiert genau das, wenn der Sensor im Stand kein Echo bekommt oder ein alter Abstand stehen bleibt. Darum zählt jetzt, was er schon gefahren ist: Die App rechnet mit, wie weit die zuletzt gesehene Wand noch weg sein muss. Näher glaubt sie dem Sensor sofort, weiter weg im selben Block gar nicht. Erst beim nächsten Mal, etwa in „für immer“, zählt „weiter weg“ wieder, wenn drei neue Werte zusammenpassen. Dann hat wohl jemand das Hindernis weggenommen. Ohne Echo bleibt er erst einmal stehen, denn eine schräge Wand gibt auch keins. Kam im Stand vorher aber viermal ein Echo, fast ohne Lücke, und fehlt es jetzt drei Sekunden lang, hat jemand das Hindernis weggenommen, und er fährt weiter. Nimmt es jemand weg, während er noch darauf zurollt, und kommt danach gar kein Echo, bleibt er stehen, bis er wieder etwas sieht. Dieselbe Rechnung gilt mit Tempo „nach Abstand“ und von einem Block zum nächsten. Dasselbe hilft unter 5 cm, dort ist der Ultraschall blind. Und ist die Wand näher, als die Fahrt lang ist, hält die App ihn umso früher an, je schneller er ist. Beim Start eines Programms fängt sie von vorn an: Steht er dann schon mit der Nase an der Wand, sieht er sie nicht. Dasselbe gilt gleich nach einer Drehung.
 
 Ein erster Versuch, flüssig zu fahren, ist am echten Roboter gescheitert: Er lenkte in einer Schleife und sollte während der Fahrt selbst messen, hielt aber nicht vor der Wand, sondern fuhr weiter. Bewiesen ist die Ursache nicht. Wahrscheinlich bekam die Schleife immer denselben alten Abstand, denn `get()` liest nur den zuletzt gemeldeten Wert, und ohne Pause in der Schleife kam wohl kein neuer an.
 
@@ -197,6 +202,8 @@ Alles mit Firmware 44.01.011:
 - **Flüssig bis zur Farbe**: andere Farben als Rot, „eine Farbe“, und mit Piepser.
 - **Fahre bis zur Wand in einem Zug** (Versuch): wie genau er nach mehr als 60 cm steht. Auf 60 cm kam er etwa 2 cm weniger weit als gerechnet.
 - **Wand und fehlendes Echo**: Warum er mit einem alten Stand bei „schnell“ gegen die Wand fuhr, ist nicht bewiesen. Der neue hält nachgestellt immer davor, am echten Roboter fehlte im Stand aber noch kein Echo. Im Protokoll stünde dann „Der Sensor sagt“.
+- **Hindernis weggenommen**: ob er in einem großen Zimmer nach drei Sekunden wirklich weiterfährt. Im Protokoll steht dann „Das Hindernis ist weg“.
+- **Tempo nach Abstand bis zur Wand**: Er bremst jetzt etwas früher, weil die Messwerte beim Rollen älter sind als gedacht.
 - Nachgemessen, ob 100 cm und 90 Grad mit dem Motorbefehl genauso stimmen wie mit `straight()` und `turn()`. Die Rechnung ist dieselbe.
 - Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.
 - Licht, Töne, Hand und Joystick.

@@ -71,7 +71,8 @@ $(.claude/skills/neuer-block/micropython.sh /tmp/mp111) datei.py
 ## 4. Tests
 
 - `test/einheiten.test.js`: Wörter und Bilder ergeben dasselbe Python. Fahrten im Modell: Ziel erreicht, Stopp, nichts da. Der nachgestellte Sensor muss schlechter sein als der echte: Er kommt zu spät, rauscht, bleibt hängen, meldet 0.
-- `test/ablauf.js`: `falscherRoboter()` muss den neuen Befehl kennen. Auf Unbekanntes antwortet er nicht, und der Fall wird rot. Räder ohne festes Ende lässt er nicht durchgehen, diese Prüfung nicht aufweichen. Unterwegs braucht er wie der echte etwa 0,1 Sekunden je Frage, und alles Normale hängt fest, bis die Fahrzeit um ist. Dazu die Zahl der Blöcke im Fall „Reiter“ und die Liste `ALLE` anpassen.
+- `test/zufall.js`: Fährt oder misst der Block, gehört er in `plane()`, und was dabei nie passieren darf, in die Klagen. Fragen mit Motorbefehl dauern am echten Roboter 0,2 bis 0,3 Sekunden, ein Piep hält ihn etwa 0,2 Sekunden auf, und im Stand sagt der Sensor meist genau denselben Wert.
+- `test/ablauf.js`: `falscherRoboter()` (in `test/roboter.js`) muss den neuen Befehl kennen. Auf Unbekanntes antwortet er nicht, und der Fall wird rot. Räder ohne festes Ende lässt er nicht durchgehen, diese Prüfung nicht aufweichen. Unterwegs braucht er wie der echte etwa 0,1 Sekunden je Frage, und alles Normale hängt fest, bis die Fahrzeit um ist. Dazu die Zahl der Blöcke im Fall „Reiter“ und die Liste `ALLE` anpassen.
 - Immer beide Wege: Der Roboter kann es selbst, und er kann es nicht (`'dumm'`, `'stur'`).
 - Grüne Tests zeigen nur, dass die App zum nachgestellten Roboter passt. Wer beides schreibt, macht in beidem denselben Denkfehler.
 
