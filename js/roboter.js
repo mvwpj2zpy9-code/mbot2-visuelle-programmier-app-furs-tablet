@@ -11,7 +11,7 @@ import {
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-const FERN = 60; // cm: So weit fährt er höchstens, bis die App im Stand wieder nach der Wand schaut.
+const FERN = 60; // cm: So weit fährt er höchstens ohne frischen Blick nach vorne.
 
 // Der Hand nach: Tempo mit festem Ende. Die Motorplatine hält nach ROLLT Millisekunden von selbst
 // an, wenn nichts Neues kommt. Das sind höchstens 10 cm und nie mehr als zwei Drittel des Wegs zur
@@ -67,6 +67,7 @@ export class Roboter {
     this.leuchtet = this.klingt = false; // muss Stopp auch das beenden?
     this.kann = {}; // was die App ihm schon beigebracht hat, false: klappt bei ihm nicht
     this.unterwegs = null; // die Fahrt, die gerade läuft, siehe direkt()
+    this.versuch = false; // „in einem Zug bis zur Wand“, siehe fahreBis()
   }
 
   static get moeglich() { return Boolean(globalThis.navigator?.bluetooth?.requestDevice); }
@@ -315,7 +316,7 @@ export class Roboter {
   // Abstand, piept dazu und hält früher an, wenn etwas im Weg ist. Sein Python wartet beim Fahren
   // nur, darum kommt das durch: Am echten Roboter (44.01.011) kam etwa alle 0,1 Sekunden ein
   // frischer Abstand. Nichts Normales dazwischen schicken: Das hinge in der Schlange fest und mit
-  // ihm alles danach, auch Stopp.
+  // ihm alles danach, auch Stopp. Gibt zurück, wie viele cm davon zählen.
   async fahreMitBlick(cm, tempo, abstand, piept) {
     await this.kannDirekt(); // vorher, damit ein früher Halt nie vor der Fahrt ankommt
     const werte = [], zeiten = [], anfang = Date.now(), kannte = Boolean(this.wand);
@@ -327,7 +328,9 @@ export class Roboter {
     };
     // Wo die Wand steht, vom Anfang dieses Stücks aus. Im Stand gemessen ist das genau. Unterwegs ist es aus
     // der Zeit geschätzt und gilt nur, wenn er sie vorher nicht sah oder etwas sicher näher steht.
-    let wo = this.wand?.x ?? Infinity, faehrt = true, toene = 0, stumm = 0, frueher = false;
+    let wo = this.wand?.x ?? Infinity, faehrt = true, toene = 0, stumm = 0, frueher = false, gesehenBei = 0, blind = false;
+    // Wie weit er nach dem frühen Halt noch rollt, weiß die App nicht. Sieht er danach nichts mehr, zieht sie es ab.
+    const merke = (frueh, roh = this.wand?.roh) => { this.wand = { x: wo - (frueh ? weg(Date.now() + 150) : cm), roh, rollt: frueh ? 0.15 * tempo : 0 }; };
     const fahrt = this.fahre(cm, tempo).finally(() => { faehrt = false; });
     fahrt.catch(() => {}); // Bei Stopp scheitert vielleicht zuerst die Messung.
     while (faehrt && !frueher && stumm < 2) {
@@ -342,13 +345,15 @@ export class Roboter {
         // Was dann noch fehlt, fährt er danach aus dem Stand. Der Abstand kommt etwas verzögert,
         // wie sehr, ist nicht gemessen. Sah er beim Losfahren noch keine Wand, hält er im Zweifel an.
         const dort = x + weg(los - (kannte ? 75 : 150)), zuWeit = dort - abstand < cm - (kannte ? 4 : 0);
-        frueher = gesehen && x < abstand + 2 + (zuWeit ? 0.15 * tempo : 0);
+        // In einem Zug fährt er weiter als FERN. Passt so lange kein neuer Abstand zur gefahrenen Strecke, hält er an.
+        if (gesehen && x !== werte.at(-2) && Math.abs(dort - wo) < 20) gesehenBei = weg(Date.now());
+        blind = cm > FERN && weg(Date.now()) - gesehenBei > FERN - 15;
+        frueher = blind || gesehen && x < abstand + 2 + (zuWeit ? 0.15 * tempo : 0);
         if (gesehen) {
           const steht = kannte ? x + weg(Date.now()) : dort;
           if (steht < wo - (kannte ? 10 : 0)) wo = steht;
-          // Wie weit er nach dem frühen Halt noch rollt, weiß die App nicht. Sieht er danach nichts mehr, zieht sie es ab.
-          this.wand = { x: wo - (frueher ? weg(Date.now() + 150) : cm), roh: x, rollt: frueher ? 0.15 * tempo : 0 };
-        }
+          merke(frueher, x);
+        } else if (blind) merke(true);
         if (frueher) await this.halteFrueher();
         else if (piept && x > 0 && this.piepDran(x - abstand)) {
           this.piep = Date.now();
@@ -362,12 +367,21 @@ export class Roboter {
         stumm++;
       }
     }
+    // Auf dem langen Weg nicht ohne Blick weiter. Ob der Halt ankam, weiß die App dann nicht: Sie rechnet mit der ganzen
+    // Strecke und wartet so lange. Danach darf der Sensor auch „weiter weg“ sagen, siehe vorne().
+    const taub = stumm > 1 && cm > FERN, schaffte = Math.max(1, Math.round(weg(Date.now() + 150)));
+    if (taub) {
+      this.wand = { ...this.wand, x: wo - cm, unsicher: true };
+      if (faehrt) await this.sende(skript(HALT, SOFORT, 0));
+    }
     await fahrt; // Mit straight() antwortet er auch nach dem frühen Halt erst, wenn die Fahrzeit um wäre.
     const mittel = Math.round(zeiten.reduce((a, b) => a + b, 0) / zeiten.length);
-    this.protokolliere(`Flüssig ${cm} cm: ${werte.length} Messungen${werte.length ? ` in je ${mittel} ms, Abstand ${werte.join(' ')}` : ''}, ${toene} Pieptöne${frueher ? ', früher angehalten' : ''}`);
-    if (stumm < 2) return;
-    this.kann.blick = false;
-    this.protokolliere('Flüssig klappt nicht: Beim Fahren antwortet er nicht. Ab jetzt in Stücken.');
+    this.protokolliere(`Flüssig ${cm} cm: ${werte.length} Messungen${werte.length ? ` in je ${mittel} ms, Abstand ${werte.join(' ')}` : ''}, ${toene} Pieptöne${blind ? ', angehalten, weil lange nichts Passendes zu sehen war' : frueher ? ', früher angehalten' : ''}`);
+    if (stumm > 1) {
+      this.kann.blick = false;
+      this.protokolliere('Flüssig klappt nicht: Beim Fahren antwortet er nicht. Ab jetzt in Stücken.');
+    }
+    return cm > FERN && (frueher || taub) ? schaffte : cm;
   }
 
   // Wie viel ist vorne frei? Ab und zu fehlt dem echten Sensor ein Echo, dann sagt er 300, auch
@@ -382,9 +396,9 @@ export class Roboter {
     const { wand } = this, rechnet = wand && Math.max(1, wand.x);
     for (let mal = 1, fern = 0, vorher = 0; ; mal++) {
       const x = await this.miss(VORNE), gut = x > 0 && x < 300, haengt = gut && x === wand?.roh;
-      if (gut && !haengt && wand && !unterwegs && x > rechnet + 15) { fern = Math.abs(x - vorher) < 5 ? fern + 1 : 1; vorher = x; }
+      if (gut && !haengt && wand && (!unterwegs || wand.unsicher) && x > rechnet + 15) { fern = Math.abs(x - vorher) < 5 ? fern + 1 : 1; vorher = x; }
       if (gut && !haengt && (!wand || x <= rechnet + 15 || fern === 3)) { this.wand = { x, roh: x }; return x; }
-      if (haengt && x <= rechnet) return x;
+      if (haengt && x <= rechnet + 5) return x; // Er steht nur still. Auf 60 cm verrechnet sich die App am echten Roboter um knapp 3.
       if (mal < 3 && !haengt || fern && mal < 6) { await pause(100); continue; } // So oft kommt etwa ein neuer Wert.
       if (!wand) return x;
       const gilt = Math.max(1, rechnet - (wand.rollt ?? 0));
@@ -419,7 +433,8 @@ export class Roboter {
       if (weg && !sieht) await pause(200); // Der Abstand kommt etwas verzögert.
       if (signal.aborted) throw new RoboterFehler('gestoppt');
       const x = await (sieht ? this.miss(messung(sieht)) : this.vorne(weg > 0));
-      const da = sieht ? x > 1 : x > 0 && x < abstand + 2;
+      // Als Versuch zur Wand in einem Zug, wenn er sie sieht. Auf dem langen Weg fehlen am Ende leicht ein paar cm, das reicht dann.
+      const da = sieht ? x > 1 : x > 0 && x < abstand + (this.versuch ? 4 : 2);
       if (piept) {
         const vorne = sieht ? await this.miss(VORNE) : x;
         if (da && frei && !sieht) await this.piepse(0, true);
@@ -428,10 +443,11 @@ export class Roboter {
       if (da && frei) return true;
       frei ||= !da;
       if (weg >= SUCHWEITE) return false;
-      const blick = !sieht && this.kann.blick !== false;
-      stueck = sieht ? 2 : Math.min(piept && !blick ? 10 : FERN, // Sonst piept er nur zwischen den Stücken.
+      const blick = !sieht && this.kann.blick !== false, weit = this.versuch && blick && this.wand ? SUCHWEITE : FERN;
+      stueck = sieht ? 2 : Math.min(piept && !blick ? 10 : weit, // Sonst piept er nur zwischen den Stücken.
         SUCHWEITE - weg, x > 0 ? Math.round(x - abstand) : FERN);
-      await (blick ? this.fahreMitBlick(stueck, tempo, abstand, piept) : this.fahre(stueck, tempo));
+      if (blick) stueck = await this.fahreMitBlick(stueck, tempo, abstand, piept);
+      else await this.fahre(stueck, tempo);
     }
   }
 

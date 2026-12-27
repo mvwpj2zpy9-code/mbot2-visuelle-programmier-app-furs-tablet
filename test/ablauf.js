@@ -1501,20 +1501,20 @@ pruefe('Fahre bis am Roboter: Er misst und fährt genau bis davor, Stopp beendet
 // bei vollem Tempo „schnell“ nachlauf cm.
 // Am echten Roboter fuhr er mit Tempo „schnell“ dagegen und schob weiter, als das hier noch nicht nachgestellt war.
 // fehlt(n, x, faehrt): ob bei der so vielten Messung das Echo fehlt. haengt: Näher als so viele cm kommt kein neuer Wert
-// mehr. irrt: Näher als so viele cm sieht er im Stand etwas, das viel weiter weg ist. R.druck: wie viel cm er gegen die Wand schiebt.
-const vorMauer = (s, wand, { nachlauf = 5, sicht = 300, haengt = 0, irrt = 0, fehlt = () => false } = {}) => s.evaluate(([wand, nachlauf, sicht, haengt, irrt, fehlt]) => {
+// mehr. irrt: Näher als so viele cm sieht er im Stand etwas, das viel weiter weg ist. mass: So viel cm kommt er je cm wirklich voran, am echten Roboter etwa 0,965. R.druck: wie viel cm er gegen die Wand schiebt.
+const vorMauer = (s, wand, { nachlauf = 5, sicht = 300, haengt = 0, irrt = 0, mass = 1, fehlt = () => false } = {}) => s.evaluate(([wand, nachlauf, sicht, haengt, irrt, mass, fehlt]) => {
   const war = [], ohneEcho = (0, eval)(fehlt);
   let n = 0, zuletzt = 300;
   R.nachlauf = nachlauf;
-  R.noch = () => Math.max(0, wand - R.weit());
-  setInterval(() => { war.push([performance.now(), R.noch()]); R.druck = Math.max(R.druck ?? 0, R.weit() - wand); }, 10);
+  R.noch = () => Math.max(0, wand - mass * R.weit());
+  setInterval(() => { war.push([performance.now(), R.noch()]); R.druck = Math.max(R.druck ?? 0, mass * R.weit() - wand); }, 10);
   R.cm = () => {
     const x = war.findLast(([um]) => um < performance.now() - 150)?.[1] ?? wand;
     if (x < irrt && !R.fahrt) return 116 + Math.random();
     if (x >= haengt) zuletzt = x < 5 || x > sicht || ohneEcho(++n, x, Boolean(R.fahrt)) ? 300 : Math.round(x * 10) / 10;
     return zuletzt;
   };
-}, [wand, nachlauf, sicht, haengt, irrt, String(fehlt)]);
+}, [wand, nachlauf, sicht, haengt, irrt, mass, String(fehlt)]);
 const schnell = { type: 'tempo', fields: { TEMPO: 'schnell' } };
 const bisZurWand = (cm) => ({ type: 'fahre_bis', fields: { ZIEL: 'wand', ABSTAND: cm } });
 
@@ -1596,6 +1596,87 @@ pruefe('Fahre bis zur Wand, schnell: Hält er davor, fährt er bei falschem Abst
       await s.ende();
     })(),
   ]);
+});
+
+// Der Versuch steht offen auf der Karte unter „Verbunden“ und ist am Anfang aus.
+async function mitVersuch(art, ...bloecke) {
+  const s = await verbundenMit(art, ...bloecke), schalter = '.schalter:has(#versuch)';
+  await s.tap('#zustand');
+  assert.equal(await s.locator('.schalter input:checked').count(), 0, 'am Anfang aus');
+  await s.tap(schalter);
+  assert.equal(await s.isChecked('#versuch'), true);
+  assert.ok((await s.locator(schalter).boundingBox()).height >= 44);
+  if (art === 'gut') await s.bild('49-versuch');
+  await s.keyboard.press('Escape');
+  return s;
+}
+
+pruefe('Versuch in einem Zug bis zur Wand: Ein Stück ohne Halt, und blind fährt er trotzdem nie weiter als bisher', async () => {
+  const immer = (drin) => ({ type: 'wiederhole', fields: { WIE: 'immer' }, inputs: { DRIN: { block: drin } } });
+  // [Name, Wand, Störung, wie es ausgehen soll]
+  const faelle = [
+    ['sieht sie', 97, {}, ([a, ...rest], noch) => a === 77 && !rest.length && noch > 16 && noch < 24.5],
+    ['wie am echten Roboter', 97, { mass: 0.965 }, ([a, ...rest], noch) => a === 77 && !rest.length && noch > 16 && noch < 24.5],
+    ['weit weg', 170, { mass: 0.965 }, ([a, ...rest], noch) => a === 150 && rest.reduce((x, y) => x + y, 0) <= 6 && noch > 16 && noch < 27],
+    ['erst spät zu sehen', 150, { sicht: 100 }, ([a, b], noch) => a === 60 && b > 60 && noch > 14 && noch < 24.5],
+    ['kein Echo', 170, { fehlt: (n, x) => x < 140 }, (alle, noch, text) => alle.length > 1 && noch > 8 && noch < 32 && /lange nichts Passendes/.test(text)],
+    ['hängt', 170, { haengt: 140 }, (alle, noch, text) => alle.length > 1 && noch > 8 && noch < 32 && /lange nichts Passendes/.test(text)],
+  ];
+  const schlecht = [], sieh = async (s, name, gut) => {
+    const [noch, druck] = await s.evaluate(() => [R.noch(), R.druck]), text = await protokoll(s);
+    const alle = await s.evaluate(() => R.befehle.filter((c) => c.startsWith('mbot2.straight')).map((c) => Number(c.match(/-?\d+/g)[1])));
+    const zeile = `${name}: fährt ${alle.join(' + ')}, steht ${noch.toFixed(1)} cm davor, schiebt ${Math.max(0, druck).toFixed(1)}`;
+    if (process.env.ZEIG) console.log(zeile);
+    if (druck > 0 || !gut(alle, noch, text)) schlecht.push(`${zeile}\n${text}`);
+    await s.ende();
+  };
+  await Promise.all([
+    ...faelle.map(async ([name, wand, stoerung, gut]) => {
+      const s = await mitVersuch('gut', schnell, bisZurWand(20));
+      await vorMauer(s, wand, stoerung);
+      await s.tap('#los');
+      await s.meldung('^Fertig gefahren', 20000);
+      await sieh(s, name, gut);
+    }),
+    // In der Schleife rückt er danach nicht nach.
+    (async () => {
+      const s = await mitVersuch('gut', schnell, immer(bisZurWand(20)));
+      await vorMauer(s, 97, { mass: 0.965 });
+      await s.tap('#los');
+      await s.waitForFunction(() => R.noch() < 25);
+      await s.waitForTimeout(4000);
+      await s.tap('#stopp');
+      await s.meldung('^Angehalten');
+      await sieh(s, 'für immer', ([a, ...rest]) => a === 77 && !rest.length);
+    })(),
+    // Unterwegs stellt jemand etwas hin.
+    (async () => {
+      const s = await mitVersuch('gut', schnell, bisZurWand(20));
+      await vorMauer(s, 170);
+      await s.tap('#los');
+      await s.waitForFunction(() => R.weit() > 35);
+      await vorMauer(s, 100);
+      await s.meldung('^Fertig gefahren', 20000);
+      await sieh(s, 'etwas im Weg', (alle, noch) => alle[0] === 150 && noch > 12 && noch < 24.5);
+    })(),
+    // Antwortet er beim Fahren nicht, hält die App ihn an, und es geht in Stücken weiter.
+    (async () => {
+      const s = await mitVersuch('taub', schnell, bisZurWand(20));
+      await vorMauer(s, 170);
+      await s.tap('#los');
+      await s.meldung('^Fertig gefahren', 40000);
+      await sieh(s, 'antwortet nicht', (alle, noch, text) => alle.slice(1).every((cm) => cm <= 60) && noch > 5 && /Flüssig klappt nicht/.test(text));
+    })(),
+    // Ohne den Schalter bleibt es bei 60 cm am Stück. Am echten Roboter rückte er danach noch 3 cm nach, das ist weg.
+    (async () => {
+      const s = await verbundenMit('gut', schnell, bisZurWand(20));
+      await vorMauer(s, 97, { mass: 0.965 });
+      await s.tap('#los');
+      await s.meldung('^Fertig gefahren', 20000);
+      await sieh(s, 'ausgeschaltet', ([a, b, ...rest], noch) => a === 60 && b >= 18 && b <= 20 && !rest.length && noch > 17 && noch < 23);
+    })(),
+  ]);
+  assert.deepEqual(schlecht, []);
 });
 
 pruefe('Fahre bis zur Wand mit kaputtem Sensor: Meldet er nichts, ist nach 2 Metern Schluss, hängt er, dort, wo die Wand am Anfang war', async () => {

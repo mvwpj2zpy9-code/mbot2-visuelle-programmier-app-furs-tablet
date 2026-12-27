@@ -484,9 +484,11 @@ $('vor').addEventListener('click', () => flaeche.undo(true));
 $('hilfe-zu').addEventListener('click', () => $('hilfe').close());
 $('zustand').addEventListener('click', () => {
   zeigeProtokoll();
+  $('versuch').checked = roboter.versuch;
   klappeAuf($('karte'), $('zustand'));
   leseAkku();
 });
+$('versuch').addEventListener('change', () => { roboter.versuch = $('versuch').checked; });
 for (const id of ['karte', 'programmkarte', 'neukarte']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
 $('trennen').addEventListener('click', trenne);
 $('neu').addEventListener('click', () => klappeAuf($('neukarte'), $('neu')));

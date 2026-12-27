@@ -172,7 +172,9 @@ Fahrten und Drehungen gehen gleich an die Motoren, mit derselben Strecke, Zeit u
 
 Bis frei ist, dreht er sich in einem Zug, mit einem Tempo, das wie beim Folgen nach 0,6 Sekunden von selbst endet, und die App misst dabei. War 40 Grad lang nichts im Weg, hält er und sieht im Stand nach. Klappt es nicht oder hängt der Sensor, dreht er in Schritten von 30 Grad. Im Protokoll steht eine Zeile „Flüssig drehen“ mit allen Abständen.
 
-Neues Fahrverhalten kommt zuerst als Versuch dazu, mit einem Schalter auf der Karte unter **Verbunden**, am Anfang ausgeschaltet. Gerade gibt es keinen.
+Neues Fahrverhalten kommt zuerst als Versuch dazu, mit einem Schalter auf der Karte unter **Verbunden**, am Anfang ausgeschaltet. Gerade gibt es einen:
+
+**In einem Zug bis zur Wand:** Sieht er die Wand beim Losfahren, kennt die App die Strecke und schickt sie als ein Stück, statt nach 60 cm kurz anzuhalten. Das Stück hat weiter ein festes Ende, und die App misst die ganze Zeit mit. Damit er trotzdem nie weiter als bisher ohne Blick fährt, hält sie ihn an, wenn auf etwa 45 cm Weg kein neuer Abstand zur gefahrenen Strecke passt. Antwortet er gar nicht, schickt sie Stopp, wartet die ganze Fahrzeit ab und misst neu. Fehlen am Ende bis zu 4 cm, rückt er nicht nach. Im Protokoll steht dann nur eine Zeile „Flüssig“ mit der ganzen Strecke.
 
 ## Am echten Roboter geprüft
 
@@ -183,6 +185,7 @@ Alles mit Firmware 44.01.011:
 - Der Hand flüssig folgen: 51 Messungen, etwa alle 0,2 Sekunden, Tempo von 7 bis 50 vorwärts und bis 50 rückwärts. Die Regel mit den zwei Messungen kam danach dazu.
 - Flüssig fahren bis Rot. Wie oft er dabei misst, ist noch nicht bekannt, das steht im Protokoll.
 - Fahrten gleich an die Motoren: Nach Stopp fährt er sofort wieder los.
+- Fahre bis zur Wand mit Tempo „schnell“, 20 cm Abstand: Er fährt bis zu 60 cm am Stück und hält bei 20 bis 22 cm. In „für immer“ bleibt er dort stehen, und nimmt jemand das Hindernis weg, fährt er weiter. Beim Fahren fehlte einmal ein Echo bei etwa 35 cm.
 - Tempo nach Abstand: „funktioniert ganz ordentlich“, Messwerte aus dem Protokoll liegen noch nicht vor.
 - Sich flüssig drehen, bis frei ist: acht Messungen in 2,3 Sekunden, etwa 122 Grad, an der Wand in 10 bis 14 cm Abstand vorbei.
 
@@ -190,7 +193,8 @@ Alles mit Firmware 44.01.011:
 
 - Ob **Stopp** jede laufende Bewegung sofort abbricht. Vor der Wand hält ihn derselbe Befehl mitten in der Fahrt an, das klappt, und nach Stopp fährt er gleich wieder los.
 - **Flüssig bis zur Farbe**: andere Farben als Rot, „eine Farbe“, und mit Piepser.
-- **Fahre bis zur Wand mit Tempo „schnell“**: Mit dem alten Stand fuhr er dagegen. Der neue hält nachgestellt immer davor. Wie weit er nach dem Anhalten wirklich noch rollt, ist nicht gemessen. Im Protokoll stehen Zeilen mit „Flüssig“ und „Der Sensor sagt“.
+- **Fahre bis zur Wand in einem Zug** (Versuch): wie genau er nach mehr als 60 cm steht. Auf 60 cm kam er etwa 2 cm weniger weit als gerechnet.
+- **Wand und fehlendes Echo**: Warum er mit einem alten Stand bei „schnell“ gegen die Wand fuhr, ist nicht bewiesen. Der neue hält nachgestellt immer davor, am echten Roboter fehlte im Stand aber noch kein Echo. Im Protokoll stünde dann „Der Sensor sagt“.
 - Nachgemessen, ob 100 cm und 90 Grad mit dem Motorbefehl genauso stimmen wie mit `straight()` und `turn()`. Die Rechnung ist dieselbe.
 - Was passiert, wenn der Abstandssensor nichts meldet. Live fährt er dann höchstens 2 Meter, in Stücken von 60 cm.
 - Licht, Töne, Hand und Joystick.
