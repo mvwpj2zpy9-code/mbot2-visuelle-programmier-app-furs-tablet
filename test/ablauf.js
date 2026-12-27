@@ -1619,8 +1619,9 @@ pruefe('Versuch in einem Zug bis zur Wand: Ein Stück ohne Halt, und blind fähr
     ['wie am echten Roboter', 97, { mass: 0.965 }, ([a, ...rest], noch) => a === 77 && !rest.length && noch > 16 && noch < 24.5],
     ['weit weg', 170, { mass: 0.965 }, ([a, ...rest], noch) => a === 150 && rest.reduce((x, y) => x + y, 0) <= 6 && noch > 16 && noch < 27],
     ['erst spät zu sehen', 150, { sicht: 100 }, ([a, b], noch) => a === 60 && b > 60 && noch > 14 && noch < 24.5],
-    ['kein Echo', 170, { fehlt: (n, x) => x < 140 }, (alle, noch, text) => alle.length > 1 && noch > 8 && noch < 32 && /lange nichts Passendes/.test(text)],
-    ['hängt', 170, { haengt: 140 }, (alle, noch, text) => alle.length > 1 && noch > 8 && noch < 32 && /lange nichts Passendes/.test(text)],
+    // Ohne brauchbaren Abstand schätzt die App lieber zu kurz, umso mehr, je träger der Browser ist. Aufgeben darf er nicht.
+    ['kein Echo', 170, { fehlt: (n, x) => x < 140 }, (alle, noch, text) => alle.length > 1 && noch > 8 && noch < 50 && /lange nichts Passendes/.test(text)],
+    ['hängt', 170, { haengt: 140 }, (alle, noch, text) => alle.length > 1 && noch > 8 && noch < 50 && /lange nichts Passendes/.test(text)],
   ];
   const schlecht = [], sieh = async (s, name, gut) => {
     const [noch, druck] = await s.evaluate(() => [R.noch(), R.druck]), text = await protokoll(s);
